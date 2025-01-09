@@ -10,6 +10,7 @@
     "node": ">=16"
   },
   "scripts": {
+    "prestart": "yarn build",
     "start": "node dist/cli.js",
     "build": "tsc",
     "dev": "tsc --watch",
@@ -18,15 +19,21 @@
     "lint:fix": "prettier --write . && xo --fix",
     "pretest": "yarn build",
     "test": "ava",
-    "test:fix": "yarn lint:fix && ava --update-snapshots"
+    "test:fix": "yarn lint:fix && ava --update-snapshots",
+    "generate-notes": "node src/scripts/generate-notes.js"
   },
   "files": [
     "dist"
   ],
   "dependencies": {
+    "@types/play-sound": "^1.1.2",
     "ink": "^5.1.0",
+    "ink-use-stdout-dimensions": "^1.0.5",
     "meow": "^11.0.0",
-    "react": "^18.2.0"
+    "play-sound": "^1.1.6",
+    "react": "^18.2.0",
+    "tonegenerator": "^0.3.3",
+    "waveheader": "^0.0.2"
   },
   "devDependencies": {
     "@ava/typescript": "^5.0.0",
