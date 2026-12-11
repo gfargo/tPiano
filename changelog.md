@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.2](https://github.com/gfargo/tPiano/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+
+### 🐞 Bug Fixes
+
+* give SoX a smaller read buffer so notes start sooner ([9bc3564](https://github.com/gfargo/tPiano/commit/9bc3564877f92db64326fcaa2ea30f426f32b3e1))
+* keep the stream only a little ahead of SoX and ffplay ([ff76b04](https://github.com/gfargo/tPiano/commit/ff76b046e67f3987660cf0a3e1c94dbffef38c02))
+* keep the stream only a little ahead of SoX and ffplay ([6664c7d](https://github.com/gfargo/tPiano/commit/6664c7dc6a01648fb0e072b3218b73a1510e4816))
+
 ## [0.3.1](https://github.com/gfargo/tPiano/compare/v0.3.0...v0.3.1) (2026-12-11)
 
 
