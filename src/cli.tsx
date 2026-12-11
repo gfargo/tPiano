@@ -34,7 +34,12 @@ const cli = meow(
     Z / X, ↓ / ↑                octave down / up
     ← / →                       show fewer / more octaves
     M                           mute,  Esc  all notes off,  ?  toggle help
+    Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
+
+  Colors
+    Set NO_COLOR=1 to draw without colors: black keys in inverse video and
+    held keys shaded.
 
   Holding and releasing notes needs a terminal that reports key releases
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
@@ -60,6 +65,13 @@ const soundsDirectory = path.resolve(
 )
 
 const player = detectPlayer(cli.flags.player ?? process.env['TPIANO_PLAYER'])
+
+// Ink asks the terminal about key-release support as soon as it starts, before
+// its input hook switches the terminal to raw mode. Switching early keeps the
+// terminal's answer from being echoed onto the screen.
+if (process.stdin.isTTY) {
+  process.stdin.setRawMode(true)
+}
 
 render(
   <App

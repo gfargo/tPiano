@@ -42,17 +42,20 @@ Hold several keys for a chord, and hold `Space` for the sustain pedal.
 
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
 
-| Keys                   | What they do                 |
-| ---------------------- | ---------------------------- |
-| `A`–`K` `L` `;` `'`    | Play notes (white keys)      |
-| `W E T Y U O P`        | Play the sharps (black keys) |
-| `Space`                | Sustain pedal                |
-| `Z` / `X` or `↓` / `↑` | Octave down / up             |
-| `←` / `→`              | Show fewer / more octaves    |
-| `M`                    | Mute                         |
-| `Esc`                  | All notes off                |
-| `?`                    | Show or hide the help        |
-| `Ctrl+C`               | Quit                         |
+| Keys                   | What they do                  |
+| ---------------------- | ----------------------------- |
+| `A`–`K` `L` `;` `'`    | Play notes (white keys)       |
+| `W E T Y U O P`        | Play the sharps (black keys)  |
+| `Space`                | Sustain pedal                 |
+| `Z` / `X` or `↓` / `↑` | Octave down / up              |
+| `←` / `→`              | Show fewer / more octaves     |
+| `M`                    | Mute                          |
+| `Esc`                  | All notes off, or close help  |
+| `?`                    | Show or hide the help         |
+| `Ctrl+Z`               | Suspend (`fg` brings it back) |
+| `Ctrl+C`               | Quit                          |
+
+The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Screens
 
