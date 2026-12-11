@@ -22,13 +22,13 @@ A piano you play from your computer keyboard, right in the terminal. Hold keys t
 tPiano needs Node.js 22 or newer.
 
 ```bash
-npx tpiano
+npx @gfargo/tpiano
 ```
 
 Or install it globally:
 
 ```bash
-npm install --global tpiano
+npm install --global @gfargo/tpiano
 tpiano
 ```
 
