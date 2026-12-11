@@ -6,10 +6,11 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import App from './app.js'
-import { detectPlayer } from './audio.js'
+import { installHint, openOutput } from './audio/output.js'
+import { SampleLibrary } from './audio/samples.js'
 import { clampOctave } from './notes.js'
 
-/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows the literal {file} placeholder */
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
 const cli = meow(
   `
   Usage
@@ -19,14 +20,22 @@ const cli = meow(
     --octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
     --octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
     --mute, -m     Start with sound off
-    --player       Command that plays a .wav file, e.g. "ffplay -nodisp -autoexit"
+    --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
+                   or none
+    --stream       Command that plays raw audio from stdin, e.g.
+                   "pacat --raw --rate={rate} --channels={channels}"
+                   Also read from the TPIANO_STREAM environment variable.
+    --player       Command that plays a .wav file, e.g. "mpv {file}"
                    Use {file} where the file path goes, otherwise it is appended.
                    Also read from the TPIANO_PLAYER environment variable.
 
   Sound
-    tPiano plays notes through a command-line audio player it finds on your
-    PATH: afplay on macOS; pw-play, paplay or aplay on Linux; ffplay, sox (play)
-    or mpv anywhere; PowerShell on Windows as a last resort (slower to start).
+    tPiano mixes its own audio and streams it to a player on your PATH:
+    pacat or aplay on Linux, SoX (play) or ffplay anywhere. Notes start within
+    a few hundredths of a second and fade out when you let go. Without one it
+    plays each note through afplay (macOS), pw-play/paplay (Linux) or
+    PowerShell (Windows): slower to start, and notes ring out. Install SoX for
+    the best sound: brew install sox, apt install sox, or winget install sox.
 
   Keys
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
@@ -51,20 +60,37 @@ const cli = meow(
       octave: { type: 'number', shortFlag: 'o', default: 4 },
       octaves: { type: 'number', default: 2 },
       mute: { type: 'boolean', shortFlag: 'm', default: false },
+      output: { type: 'string' },
+      stream: { type: 'string' },
       player: { type: 'string' },
     },
   }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
-const soundsDirectory = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'assets',
-  'piano-sounds'
+const here = path.dirname(fileURLToPath(import.meta.url))
+const samples = new SampleLibrary(
+  path.resolve(here, '..', 'assets', 'piano-sounds')
 )
 
-const player = detectPlayer(cli.flags.player ?? process.env['TPIANO_PLAYER'])
+const nonEmpty = (value: string | undefined): string | undefined =>
+  value === undefined || value.trim() === '' ? undefined : value
+
+const prefer = nonEmpty(cli.flags.output)
+const { output, problems } = await openOutput(samples, {
+  prefer,
+  streamCommand: nonEmpty(cli.flags.stream ?? process.env['TPIANO_STREAM']),
+  fileCommand: nonEmpty(cli.flags.player ?? process.env['TPIANO_PLAYER']),
+})
+
+let notice: string | undefined
+if (problems.length > 0) {
+  notice = `Sound: ${problems.join('; ')}`
+} else if (output.kind === 'file') {
+  notice = `Notes start late through ${output.name}. For instant notes: ${installHint()}`
+} else if (prefer !== 'none' && prefer !== 'off' && output.kind === 'silent') {
+  notice = `No sound player found. For sound: ${installHint()}`
+}
 
 // Ink asks the terminal about key-release support as soon as it starts, before
 // its input hook switches the terminal to raw mode. Switching early keeps the
@@ -73,13 +99,13 @@ if (process.stdin.isTTY) {
   process.stdin.setRawMode(true)
 }
 
-render(
+const app = render(
   <App
     initialOctave={clampOctave(cli.flags.octave)}
     initialOctaves={Math.max(1, Math.min(4, cli.flags.octaves))}
-    player={player}
+    output={output}
     muted={cli.flags.mute}
-    soundsDirectory={soundsDirectory}
+    notice={notice}
   />,
   {
     alternateScreen: true,
@@ -94,3 +120,6 @@ render(
     },
   }
 )
+
+await app.waitUntilExit()
+output.close()

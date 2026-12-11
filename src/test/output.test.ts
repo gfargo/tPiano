@@ -1,0 +1,284 @@
+import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { spawn } from 'node:child_process'
+import test from 'ava'
+import {
+  FileOutput,
+  installHint,
+  openOutput,
+  panFor,
+  RELEASE_FADE,
+  SAMPLE_RATE,
+  StreamOutput,
+  type NoteSamples,
+} from '../audio/output.js'
+import { filePlayers, streamPlayers } from '../audio/players.js'
+import { SampleLibrary } from '../audio/samples.js'
+import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
+
+const LEAD = 0.03
+
+const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
+  file: (midi) => `/samples/${midi}.wav`,
+  sound: (midi) => (midi === 99 ? undefined : sound),
+})
+
+const streamOutput = (samples = fakeSamples()) => {
+  const time = new FakeTime()
+  const sink = new RecordingSink()
+  const output = new StreamOutput({
+    name: 'test',
+    sink,
+    samples,
+    lead: LEAD,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  // Move time on in 5 ms steps, as the real pump does.
+  const run = (seconds: number) => {
+    const end = time.time + seconds
+    while (time.time < end - 1e-9) {
+      time.time = Math.min(end, time.time + 0.005)
+      output.pump()
+    }
+  }
+
+  return { time, sink, output, run }
+}
+
+const firstSound = (samples: number[], from = 0): number =>
+  samples.findIndex((value, index) => index >= from && value !== 0)
+
+test('a note is in the stream within the lead time of the key press', (t) => {
+  const { time, sink, output, run } = streamOutput()
+  run(0.5)
+  const pressedAt = time.time
+  output.noteOn(60)
+  run(0.1)
+  const startFrame = firstSound(sink.mono)
+  t.true(startFrame > 0)
+  const delay = startFrame / SAMPLE_RATE - pressedAt
+  // The whole wait inside tPiano is the lead; the old player-per-note path
+  // added a process start and a sound device open on top of the player.
+  t.true(delay >= 0)
+  t.true(delay <= LEAD + 1 / SAMPLE_RATE, `${delay}`)
+})
+
+test('releasing a key fades the note out with no click', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.noteOn(60)
+  run(0.2)
+  const steady = biggestJump(sink.mono)
+  output.noteOff(60)
+  run(0.5)
+  t.true(biggestJump(sink.mono) <= steady + 1e-3)
+  // Quiet again once the fade is done.
+  const tail = sink.mono.slice(
+    Math.round((0.2 + LEAD + RELEASE_FADE + 0.01) * SAMPLE_RATE)
+  )
+  t.true(tail.every((value) => value === 0))
+})
+
+test('tapping a key and letting go at once leaves no blip', (t) => {
+  const held = streamOutput()
+  held.output.noteOn(72)
+  held.run(0.4)
+  const steady = biggestJump(held.sink.mono)
+
+  for (const holdFor of [0, 0.005, 0.02]) {
+    const { sink, output, run } = streamOutput()
+    run(0.1)
+    output.noteOn(72)
+    run(holdFor)
+    output.noteOff(72)
+    run(0.4)
+    t.true(firstSound(sink.mono) > 0)
+    t.true(biggestJump(sink.mono) <= steady + 1e-3, `held ${holdFor}s`)
+    // A hard cut at the release would jump by most of the wave's height.
+    t.true(biggestJump(sink.mono) < 0.2)
+  }
+})
+
+test('says when a note has died away', (t) => {
+  const { output, run } = streamOutput(fakeSamples(sine(440, 0.1, SAMPLE_RATE)))
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+
+  output.noteOn(60)
+  output.noteOn(64)
+  output.noteOff(64)
+  run(0.05)
+  t.deepEqual(ended, [])
+  run(0.2)
+  t.deepEqual(
+    ended.toSorted((a, b) => a - b),
+    [60, 64]
+  )
+})
+
+test('a note without a sample is skipped', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.noteOn(99)
+  run(0.1)
+  t.is(firstSound(sink.mono), -1)
+})
+
+test('closing the stream closes the player', (t) => {
+  const { sink, output } = streamOutput()
+  output.close()
+  t.true(sink.closed)
+})
+
+test('low notes lean left and high notes right, gently', (t) => {
+  t.true(panFor(36) < 0)
+  t.is(panFor(64), 0)
+  t.true(panFor(96) > 0)
+  t.true(Math.abs(panFor(21)) <= 0.35)
+  t.true(Math.abs(panFor(108)) <= 0.35)
+})
+
+const fakeSpawn = () => {
+  const started: Array<{ args: string[]; killed: boolean; exit: () => void }> =
+    []
+  const spawnProcess = ((_command: string, commandArguments: string[]) => {
+    const child = new EventEmitter()
+    const record = {
+      args: commandArguments,
+      killed: false,
+      exit() {
+        child.emit('exit', 0)
+      },
+    }
+    started.push(record)
+    return Object.assign(child, {
+      kill() {
+        record.killed = true
+        child.emit('exit', null)
+        return true
+      },
+    })
+  }) as unknown as typeof spawn
+  return { started, spawnProcess }
+}
+
+test('the file fallback lets released notes ring instead of cutting them', (t) => {
+  const fake = fakeSpawn()
+  const output = new FileOutput(
+    { name: 'afplay', command: 'afplay', args: (file) => [file] },
+    fakeSamples(),
+    { spawnProcess: fake.spawnProcess }
+  )
+  t.false(output.canDamp)
+  output.noteOn(60)
+  t.deepEqual(fake.started[0]!.args, ['/samples/60.wav'])
+  output.noteOff(60)
+  t.false(fake.started[0]!.killed)
+
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+
+  output.noteOn(60)
+  fake.started[0]!.exit()
+  t.deepEqual(ended, [])
+  fake.started[1]!.exit()
+  t.deepEqual(ended, [60])
+})
+
+test('the file fallback caps how many notes ring at once', (t) => {
+  const fake = fakeSpawn()
+  const output = new FileOutput(
+    { name: 'afplay', command: 'afplay', args: (file) => [file] },
+    fakeSamples(),
+    { spawnProcess: fake.spawnProcess, maxProcesses: 2 }
+  )
+  output.noteOn(60)
+  output.noteOn(62)
+  output.noteOn(64)
+  t.true(fake.started[0]!.killed)
+  t.false(fake.started[1]!.killed)
+  output.stopAll()
+  t.true(fake.started.every((record) => record.killed))
+})
+
+test('prefers a stream player on every platform', (t) => {
+  t.deepEqual(
+    streamPlayers('darwin').map((player) => player.name),
+    ['sox', 'ffplay']
+  )
+  t.is(streamPlayers('linux')[0]?.name, 'pacat')
+  t.is(filePlayers('darwin')[0]?.name, 'afplay')
+  t.is(filePlayers('win32')[0]?.name, 'PowerShell')
+  t.is(installHint('darwin'), 'brew install sox')
+})
+
+test('asking for no sound gives the silent output', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    prefer: 'none',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [])
+})
+
+test('a stream player that quits at once is reported', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    streamCommand: 'false',
+  })
+  t.is(output.kind, 'silent')
+  t.is(problems.length, 1)
+  t.regex(problems[0]!, /false/v)
+})
+
+test('a stream player that keeps running is used', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    streamCommand: 'sleep 5',
+  })
+  t.is(output.kind, 'stream')
+  t.is(output.name, 'sleep')
+  t.deepEqual(problems, [])
+  output.close()
+})
+
+test('a missing file player falls back to no sound', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    fileCommand: 'tpiano-no-such-player {file}',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["Couldn't find tpiano-no-such-player"])
+})
+
+const assets = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'assets',
+  'piano-sounds'
+)
+
+test('loads each piano sample once, at the mixing rate', (t) => {
+  let reads = 0
+  const library = new SampleLibrary(assets, (file) => {
+    reads++
+    return fs.readFileSync(file)
+  })
+  const a4 = library.sound(69, SAMPLE_RATE)
+  t.truthy(a4)
+  t.true(a4!.length > SAMPLE_RATE)
+  t.is(library.sound(69, SAMPLE_RATE), a4)
+  t.is(reads, 1)
+  t.is(library.file(69), path.join(assets, 'A4.wav'))
+})
+
+test('a missing sample is undefined, not a crash', (t) => {
+  const library = new SampleLibrary('/nonexistent')
+  t.is(library.sound(60, SAMPLE_RATE), undefined)
+})

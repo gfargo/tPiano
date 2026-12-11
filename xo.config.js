@@ -35,6 +35,25 @@ const xoConfig = [
     files: ['scripts/**'],
     rules: { 'no-bitwise': 'off' },
   },
+  {
+    // WAV decoding reads 24-bit samples byte by byte.
+    files: ['src/audio/wav.ts'],
+    rules: { 'no-bitwise': 'off' },
+  },
+  {
+    // Outputs expose their kind and name as plain readonly fields.
+    files: ['src/audio/**'],
+    rules: { '@typescript-eslint/class-literal-property-style': 'off' },
+  },
+  {
+    // Shared fakes live next to the tests; they hold no tests of their own.
+    files: ['src/test/**'],
+    rules: {
+      'node-test/no-import-test-files': 'off',
+      // Fake child processes mirror Node's EventEmitter-based API.
+      'unicorn/prefer-event-target': 'off',
+    },
+  },
 ]
 
 export default xoConfig

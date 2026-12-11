@@ -1,7 +1,6 @@
-import path from 'node:path'
 import { useApp, useInput, useWindowSize } from 'ink'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AudioEngine, type Player } from './audio.js'
+import { SilentOutput, type NoteOutput } from './audio/output.js'
 import { Box, Text } from './components/ink.js'
 import Keyboard, {
   WHITE_KEY_WIDTH,
@@ -14,19 +13,23 @@ import {
   MAX_OCTAVE,
   midiForKey,
   noteLabel,
-  sampleFileName,
 } from './notes.js'
 import { suspendToShell } from './terminal.js'
 
 export type AppProps = {
   readonly initialOctave?: number
   readonly initialOctaves?: number
-  readonly player?: Player
+  readonly output?: NoteOutput
   readonly muted?: boolean
-  readonly soundsDirectory: string
+  /**
+  A line to show under the keyboard until something else needs the space,
+  e.g. how to get faster sound.
+  */
+  readonly notice?: string
 }
 
 const PEDAL = ' '
+const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 
 /**
@@ -62,10 +65,12 @@ const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 export default function App({
   initialOctave = 4,
   initialOctaves = 2,
-  player,
+  output = NO_SOUND,
   muted: initiallyMuted = false,
-  soundsDirectory,
+  // A blank line keeps the footer still when there is nothing to say.
+  notice = ' ',
 }: AppProps) {
+  const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
   const { suspendTerminal } = useApp()
 
@@ -74,11 +79,9 @@ export default function App({
   const [down, setDown] = useState<ReadonlyMap<string, number>>(() => new Map())
   const [sounding, setSounding] = useState<ReadonlySet<number>>(() => new Set())
   const [sustain, setSustain] = useState(false)
-  const [muted, setMuted] = useState(initiallyMuted || !player)
+  const [muted, setMuted] = useState(initiallyMuted || !hasSound)
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
-  // The status line shows a blank when there is no error, so it can't default.
-  // eslint-disable-next-line unicorn/prefer-default-parameters
   const [error, setError] = useState<string | undefined>()
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
@@ -102,16 +105,15 @@ export default function App({
     setSustain(on)
   }, [])
 
-  const engine = useMemo(
+  useEffect(
     () =>
-      new AudioEngine(
-        player,
-        (midi) => {
+      output.listen({
+        noteEnd(midi) {
           setSounding((previous) => without(previous, midi))
         },
-        setError
-      ),
-    [player]
+        problem: setError,
+      }),
+    [output]
   )
 
   const startNote = useCallback(
@@ -121,17 +123,17 @@ export default function App({
         return
       }
 
-      engine.play(midi, path.join(soundsDirectory, sampleFileName(midi)))
+      output.noteOn(midi)
     },
-    [engine, soundsDirectory]
+    [output]
   )
 
   const stopNote = useCallback(
     (midi: number) => {
-      engine.stop(midi)
+      output.noteOff(midi)
       setSounding((previous) => without(previous, midi))
     },
-    [engine]
+    [output]
   )
 
   const stopUnheldNotes = useCallback(() => {
@@ -142,13 +144,13 @@ export default function App({
         if (held.has(midi)) {
           kept.add(midi)
         } else {
-          engine.stop(midi)
+          output.noteOff(midi)
         }
       }
 
       return kept
     })
-  }, [engine])
+  }, [output])
 
   // The tracker's callbacks read liveRef only when a key event arrives, never
   // while rendering.
@@ -197,9 +199,9 @@ export default function App({
   useEffect(
     () => () => {
       tracker.dispose()
-      engine.stopAll()
+      output.stopAll()
     },
-    [tracker, engine]
+    [tracker, output]
   )
 
   const maxOctaves = Math.max(
@@ -274,7 +276,7 @@ export default function App({
         // Let go of every note first: nothing can stop them while suspended.
         tracker.releaseAll()
         changeSustain(false)
-        engine.stopAll()
+        output.stopAll()
         setSounding(new Set())
         void suspendToShell(suspendTerminal)
       }
@@ -291,13 +293,13 @@ export default function App({
     } else if (key.leftArrow) {
       setOctaves(Math.max(1, shownOctaves - 1))
     } else if (character === 'm') {
-      if (!player) {
+      if (!hasSound) {
         return
       }
 
       const nextMuted = !liveRef.current.muted
       if (nextMuted) {
-        engine.stopAll()
+        output.stopAll()
       }
 
       liveRef.current.muted = nextMuted
@@ -307,7 +309,7 @@ export default function App({
     } else if (key.escape) {
       tracker.releaseAll()
       changeSustain(false)
-      engine.stopAll()
+      output.stopAll()
       setSounding(new Set())
     } else if (character === '?' || character === '/') {
       setShowHelp((previous) => !previous)
@@ -331,8 +333,8 @@ export default function App({
     .toSorted((a, b) => a - b)
     .map((midi) => noteLabel(midi))
 
-  let soundText = `sound: ${player?.name ?? 'off'}`
-  if (!player) {
+  let soundText = `sound: ${output.name}`
+  if (!hasSound) {
     soundText = 'sound: no player found (see --help)'
   } else if (muted) {
     soundText = 'sound: muted'
@@ -372,7 +374,7 @@ export default function App({
           <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
             sustain {sustain ? 'on' : 'off'}
           </Text>
-          <Text dimColor={muted || !player}>{`  ${soundText}`}</Text>
+          <Text dimColor={muted || !hasSound}>{`  ${soundText}`}</Text>
           {mode === 'estimated' ? (
             <Text dimColor>{'  releases estimated'}</Text>
           ) : null}
@@ -403,10 +405,16 @@ export default function App({
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
-        <Text color="red" wrap="truncate-end">
-          {/* A blank line keeps the footer still when an error comes and goes. */}
-          {error ?? ' '}
-        </Text>
+        {/* An error takes the notice's line, so the footer stays still. */}
+        {error === undefined ? (
+          <Text dimColor wrap="truncate-end">
+            {notice}
+          </Text>
+        ) : (
+          <Text color="red" wrap="truncate-end">
+            {error}
+          </Text>
+        )}
         <Text dimColor wrap="truncate-end">
           {showHelp
             ? '? or Esc closes help'
