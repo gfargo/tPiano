@@ -327,7 +327,7 @@ export default function App({
       {showHelp ? (
         <Box flexDirection="column" marginTop={1}>
           <Text dimColor>
-            A-K, O L P ; &apos; play notes · W E T Y U play sharps · Space
+            A-K, L ; &apos; play notes · W E T Y U O P play sharps · Space
             sustain pedal
           </Text>
           <Text dimColor>
