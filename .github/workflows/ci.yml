@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Test
+        run: yarn test
+
+      - name: Check package contents
+        # The samples ship in the package, so a broken `files` list would
+        # publish a silent piano. Fail if no sample or no CLI is packed.
+        run: |
+          npm pack --dry-run --json --ignore-scripts > pack.json
+          node -e '
+            const [pack] = require("./pack.json");
+            const paths = pack.files.map((file) => file.path);
+            const samples = paths.filter((path) => path.startsWith("assets/piano-sounds/"));
+            if (!paths.includes("dist/cli.js")) throw new Error("dist/cli.js is not in the package");
+            if (samples.length === 0) throw new Error("no piano samples in the package");
+            console.log(`${pack.name}@${pack.version}: ${paths.length} files, ${samples.length} samples, ${pack.size} bytes`);
+          '
