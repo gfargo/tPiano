@@ -80,8 +80,10 @@ export const streamPlayers = (
     name: 'sox',
     command: 'play',
     args: (rate, channels) => [
+      // A small read buffer: SoX's default holds tens of milliseconds of
+      // audio before it reaches the speakers.
       '--buffer',
-      '2048',
+      '512',
       // Report progress (and only failures besides), so tPiano can tell how
       // far behind the speakers are.
       '-V1',
