@@ -7,7 +7,7 @@
 
 A piano for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
-Play it from your computer keyboard: hold keys to sustain notes, play chords, use a sustain pedal and move across all 88 keys. Every note is a sample synthesized by tPiano's own script, and it plays through an audio player you already have.
+Play it from your computer keyboard: hold keys to sustain notes, play chords, use a sustain pedal and move across all 88 keys. Every note is a sample synthesized by tPiano's own script. tPiano mixes the notes itself and streams them to an audio player you already have, or can install in one line.
 
 ![tPiano playing a short melody, then C, F and G major chords, then an arpeggio with the sustain pedal down and a run an octave higher](docs/screenshots/demo.gif)
 
@@ -15,7 +15,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 - **A sustain pedal** on `Space` that keeps notes ringing after you let go
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
 - **Any terminal**: exact releases where the terminal reports them, an estimate from auto-repeat everywhere else
-- **No audio libraries**: notes play through `afplay`, `pw-play`, `ffplay` or another player on your `PATH`
+- **No audio libraries**: tPiano mixes its own sound and streams it to `pacat`, `aplay`, SoX or `ffplay`, so notes start at once and fade out cleanly when you let go
 
 ## Install
 
@@ -27,6 +27,8 @@ npx @gfargo/tpiano
 npm install --global @gfargo/tpiano
 tpiano
 ```
+
+For the quickest notes on macOS and Windows, install [SoX](https://sourceforge.net/projects/sox/) too (`brew install sox` or `winget install sox`). Linux usually has a player already. See [Sound](#sound).
 
 ## Playing
 
@@ -77,12 +79,14 @@ Run `tpiano --help` for every option and key:
 
 ### Options
 
-| Option           | What it does                                                             |
-| ---------------- | ------------------------------------------------------------------------ |
-| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                 |
-| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)       |
-| `--mute`, `-m`   | Start with the sound off                                                 |
-| `--player`       | Command that plays a .wav file, for example `"ffplay -nodisp -autoexit"` |
+| Option           | What it does                                                                     |
+| ---------------- | -------------------------------------------------------------------------------- |
+| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                         |
+| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)               |
+| `--mute`, `-m`   | Start with the sound off                                                         |
+| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
+| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
+| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |
 
 ## Key releases and your terminal
 
@@ -100,14 +104,24 @@ In other terminals, such as macOS Terminal, GNOME Terminal and anything inside t
 
 ## Sound
 
-tPiano plays each note through a command-line audio player it finds on your `PATH`:
+tPiano mixes every note itself and streams the result to one audio player that keeps running while you play, the same way tDrums and tBand do. A key press only adds a note to the mix, so you hear it within a few hundredths of a second, and letting go fades the note out over 0.15 seconds, like a damper settling on a string, instead of cutting it off with a click.
 
-- **macOS:** `afplay`, which is built in
-- **Linux:** `pw-play`, `paplay` or `aplay`
-- **Anywhere:** `ffplay`, `play` (from SoX) or `mpv`
-- **Windows:** any of the above, or PowerShell as a last resort, which is slower to start each note
+It uses the first of these it finds on your `PATH`:
 
-To use another player, pass `--player` or set `TPIANO_PLAYER`. Put `{file}` where the sound file goes, or leave it out and the file is added at the end:
+- **Linux:** `pacat` (PulseAudio or PipeWire) or `aplay` (ALSA)
+- **Anywhere:** `play` from [SoX](https://sourceforge.net/projects/sox/), or `ffplay` from FFmpeg
+
+macOS and Windows don't come with one, so install SoX for the best sound: `brew install sox` or `winget install sox`.
+
+Without any of them, tPiano falls back to starting a player for each note: `afplay` on macOS, `pw-play` or `paplay` on Linux, or PowerShell on Windows. Notes then start noticeably later, and they ring out after you let go, since stopping that player mid-note would click. The line under the keyboard says so and tells you what to install.
+
+To use another player, pass `--stream` (or set `TPIANO_STREAM`) with a command that plays signed 16-bit little-endian stereo audio from its standard input. `{rate}` and `{channels}` are filled in:
+
+```bash
+tpiano --stream "pacat --raw --rate={rate} --channels={channels}"
+```
+
+Or pass `--player` (or set `TPIANO_PLAYER`) with a command that plays a .wav file. Put `{file}` where the sound file goes, or leave it out and the file is added at the end:
 
 ```bash
 tpiano --player "mpv --no-video --really-quiet {file}"
@@ -136,7 +150,12 @@ src/
 ├── app.tsx                  The app: input handling, state and layout
 ├── components/keyboard.tsx  Draws the piano
 ├── key-tracker.ts           Turns key events into note on and off
-├── audio.ts                 Finds a player and runs one process per note
+├── audio/
+│   ├── output.ts            Finds a player; streams the mix, or plays files
+│   ├── mixer.ts             Mixes notes and fades them out on release
+│   ├── players.ts           The players tPiano knows how to run
+│   ├── samples.ts           Loads the note samples on first use
+│   └── wav.ts               Reads WAV files
 ├── notes.ts                 Note names, MIDI numbers and the key map
 └── test/                    Tests (AVA and ink-testing-library)
 scripts/generate-notes.mjs   Note sample generator
