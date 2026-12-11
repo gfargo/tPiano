@@ -63,9 +63,13 @@ The footer shows the main keys, and `?` lists all of them. tPiano needs a window
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | ![C, E and G held, lit in blue on two octaves](docs/screenshots/held-chord.png) | ![Released notes ringing in light blue with the pedal down](docs/screenshots/sustain-pedal.png) |
 
-| Four octaves                                                                          | Estimated releases                                                                   |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| ![Four octaves from C2 to C6 with the help hidden](docs/screenshots/four-octaves.png) | ![The status line reads Key release: estimated](docs/screenshots/estimated-mode.png) |
+| Four octaves                                                     | Estimated releases                                                          |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| ![Four octaves from C2 to C6](docs/screenshots/four-octaves.png) | ![The header reads releases estimated](docs/screenshots/estimated-mode.png) |
+
+Press `?` for the list of keys:
+
+![The help screen listing every key](docs/screenshots/help-screen.png)
 
 Run `tpiano --help` for every option and key:
 
