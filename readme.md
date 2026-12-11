@@ -1,5 +1,7 @@
 # tPiano 🎹
 
+[![npm](https://img.shields.io/npm/v/@gfargo/tpiano)](https://www.npmjs.com/package/@gfargo/tpiano)
+
 A playable piano for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
 Hold keys to sustain notes, play chords, use a sustain pedal, and move across all 88 keys of a piano.
