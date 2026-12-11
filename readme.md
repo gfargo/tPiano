@@ -13,6 +13,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 
 - **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
 - **A sustain pedal** on `Space` that keeps notes ringing after you let go
+- **A looper**: record a few bars over a click, then keep playing on top while they repeat, layer by layer
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
 - **Any terminal**: exact releases where the terminal reports them, an estimate from auto-repeat everywhere else
 - **No audio libraries**: tPiano mixes its own sound and streams it to `pacat`, `aplay`, SoX or `ffplay`, so notes start at once and fade out cleanly when you let go
@@ -51,6 +52,9 @@ Hold several keys for a chord, and hold `Space` for the sustain pedal.
 | `Space`                | Sustain pedal                 |
 | `Z` / `X` or `↓` / `↑` | Octave down / up              |
 | `←` / `→`              | Show fewer / more octaves     |
+| `Enter`                | Loop: record, close, overdub  |
+| `Tab`                  | Loop: play / stop             |
+| `Backspace`            | Loop: undo the last layer     |
 | `M`                    | Mute                          |
 | `Esc`                  | All notes off, or close help  |
 | `?`                    | Show or hide the help         |
@@ -58,6 +62,27 @@ Hold several keys for a chord, and hold `Space` for the sustain pedal.
 | `Ctrl+C`               | Quit                          |
 
 The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+
+### Looping
+
+Record a short part, then play over it while it repeats. The looper works like [tBand](https://github.com/gfargo/tBand)'s, so a loop lines up with tBand and tDrums at the same tempo.
+
+1. Press `Enter`. A click counts the beat.
+2. Play. Your first note starts the loop; played close to a click, the loop starts on that click.
+3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
+4. Press `Enter` to stop recording and just listen, and again to record more.
+
+| Keys        | What they do                                                  |
+| ----------- | ------------------------------------------------------------- |
+| `Enter`     | Count in, close the first loop, start or stop overdubbing     |
+| `Tab`       | Stop the loop, or play it again from the top                  |
+| `Backspace` | Undo the newest layer                                         |
+| `\`         | Clear the loop (press it twice)                               |
+| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)           |
+| `5`         | Click on / off while the loop plays (it always counts in)     |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off) |
+
+Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install.
 
 ### Screens
 
@@ -149,10 +174,13 @@ src/
 ├── cli.tsx                  Entry point and command-line options
 ├── app.tsx                  The app: input handling, state and layout
 ├── components/keyboard.tsx  Draws the piano
+├── components/loop-line.tsx Shows where the loop is
 ├── key-tracker.ts           Turns key events into note on and off
+├── looper.ts                Records and plays back the loop
 ├── audio/
 │   ├── output.ts            Finds a player; streams the mix, or plays files
 │   ├── mixer.ts             Mixes notes and fades them out on release
+│   ├── click.ts             The metronome click
 │   ├── players.ts           The players tPiano knows how to run
 │   ├── samples.ts           Loads the note samples on first use
 │   └── wav.ts               Reads WAV files

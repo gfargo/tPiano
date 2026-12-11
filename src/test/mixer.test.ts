@@ -100,3 +100,43 @@ test('a key let go in the same moment it went down still fades out', (t) => {
   mixer.render(Math.round(RATE * 0.05) + 1)
   t.is(mixer.activeVoices, 0)
 })
+
+test('one sound can be released ahead of time, apart from its group', (t) => {
+  const mixer = new Mixer(RATE)
+  const first = mixer.play(sine(440, 2, RATE), 100, { group: 'a' })!
+  mixer.releaseVoice(first, 1000, 0.01)
+  const audio = leftChannel(mixer.render(4000))
+  t.true(audio.slice(900, 1000).some((value) => value !== 0))
+  const fadeEnd = 1000 + Math.round(RATE * 0.01)
+  t.true(audio.slice(fadeEnd).every((value) => value === 0))
+  t.true(biggestJump(audio) < 0.2)
+})
+
+test('stopping groups drops sounds that have not started yet', (t) => {
+  const mixer = new Mixer(RATE)
+  const ended: string[] = []
+  mixer.onGroupEnd = (group) => {
+    ended.push(group)
+  }
+
+  mixer.play(sine(440, 2, RATE), 0, { group: 'loop 60' })
+  mixer.play(sine(440, 2, RATE), 0, { group: '60' })
+  mixer.render(500)
+  // Scheduled for later: it must never start, not even half-faded.
+  mixer.play(sine(440, 2, RATE), 510, { group: 'loop 62' })
+  mixer.stopGroups((group) => group.startsWith('loop'), 0.01)
+  t.is(mixer.activeVoices, 2)
+  mixer.render(Math.round(RATE * 0.01) + 1)
+  t.is(mixer.activeVoices, 1)
+  t.true(mixer.hasGroup('60'))
+  t.deepEqual(ended.toSorted(), ['loop 60', 'loop 62'])
+})
+
+test('stopping everything drops sounds that have not started yet', (t) => {
+  const mixer = new Mixer(RATE)
+  mixer.render(100)
+  mixer.play(sine(440, 2, RATE), 102)
+  mixer.stopAll()
+  t.is(mixer.activeVoices, 0)
+  t.true(leftChannel(mixer.render(100)).every((value) => value === 0))
+})

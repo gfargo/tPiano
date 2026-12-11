@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import type { LoopEngine } from '../looper.js'
+import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import {
   filePlayers,
@@ -33,6 +35,19 @@ How quickly a ringing note makes way when its key is struck again.
 export const RESTRIKE_FADE = 0.03
 
 const NOTE_GAIN = 0.8
+
+const CLICK_GAIN = 0.5
+
+/**
+How quickly the loop's notes die away when it stops or a layer is undone.
+*/
+const LOOP_STOP_FADE = 0.03
+
+/**
+Mixer groups for the loop's notes and clicks start with this, which keeps
+them apart from the keys being played.
+*/
+const LOOP_GROUP = 'loop '
 
 /**
 Low notes sit a little to the left and high notes a little to the right, as
@@ -105,6 +120,10 @@ export type NoteOutput = {
   noteOff(midi: number): void
   stopAll(): void
   close(): void
+  /**
+  Where a looper can schedule notes, for outputs that keep exact time.
+  */
+  readonly loopEngine?: LoopEngine
 }
 
 /**
@@ -136,18 +155,20 @@ player, the way tDrums and tBand do. A key press only adds a voice to the
 mixer, so the note is heard as soon as the next few milliseconds of audio
 reach the player, and a release fades the note out instead of cutting it.
 */
-export class StreamOutput implements NoteOutput {
+export class StreamOutput implements NoteOutput, LoopEngine {
   readonly kind = 'stream'
   readonly canDamp = true
   readonly name: string
   readonly mixer: Mixer
+  readonly sampleRate: number
+  onBlock: ((from: number, to: number) => void) | undefined
   private readonly listener = new Listener()
   private readonly sink: Sink
   private readonly samples: NoteSamples
   private readonly lead: number
   private readonly clock: Clock
   private readonly timers: Timers
-  private readonly sampleRate: number
+  private readonly clicks: { high: Float32Array; low: Float32Array }
   private startedAt: number
   private blocked = false
   private readonly interval: unknown
@@ -162,7 +183,14 @@ export class StreamOutput implements NoteOutput {
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
     this.mixer = new Mixer(this.sampleRate)
     this.mixer.onGroupEnd = (group) => {
-      this.listener.events.noteEnd?.(Number(group))
+      if (!group.startsWith(LOOP_GROUP)) {
+        this.listener.events.noteEnd?.(Number(group))
+      }
+    }
+
+    this.clicks = {
+      high: clickSound(this.sampleRate, true),
+      low: clickSound(this.sampleRate, false),
     }
 
     this.startedAt = this.clock()
@@ -179,6 +207,48 @@ export class StreamOutput implements NoteOutput {
 
   now(): number {
     return this.clock() - this.startedAt
+  }
+
+  get loopEngine(): LoopEngine {
+    return this
+  }
+
+  /**
+  The next frame to be mixed: where a note played now starts.
+  */
+  get frame(): number {
+    return this.mixer.frame
+  }
+
+  scheduleNote(midi: number, on: number, off: number): void {
+    const sound = this.samples.sound(midi, this.sampleRate)
+    if (!sound) {
+      return
+    }
+
+    const voice = this.mixer.play(sound, on, {
+      group: LOOP_GROUP + String(midi),
+      gain: NOTE_GAIN,
+      pan: panFor(midi),
+      replaceFade: RESTRIKE_FADE,
+    })
+    if (voice) {
+      this.mixer.releaseVoice(voice, off, RELEASE_FADE)
+    }
+  }
+
+  scheduleClick(frame: number, accent: boolean): void {
+    this.mixer.play(accent ? this.clicks.high : this.clicks.low, frame, {
+      group: `${LOOP_GROUP}click`,
+      gain: CLICK_GAIN,
+    })
+  }
+
+  silenceLoop(): void {
+    this.mixer.stopGroups(
+      (group) => group.startsWith(LOOP_GROUP),
+      LOOP_STOP_FADE
+    )
   }
 
   listen(events: OutputEvents): () => void {
@@ -238,6 +308,7 @@ export class StreamOutput implements NoteOutput {
       frames = Math.round(this.lead * this.sampleRate)
     }
 
+    this.onBlock?.(this.mixer.frame, this.mixer.frame + frames)
     const audio = this.mixer.render(frames)
     const pcm = Buffer.alloc(audio.length * 2)
     for (const [index, value] of audio.entries()) {

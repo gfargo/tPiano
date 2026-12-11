@@ -24,7 +24,11 @@ export type PlayOptions = {
   replaceFade?: number
 }
 
-type Voice = {
+/**
+A sound that is playing or scheduled, as `play` returns it, so it can be
+released on its own.
+*/
+export type Voice = {
   sound: Float32Array
   start: number
   left: number
@@ -62,6 +66,10 @@ export class Mixer {
   */
   onGroupEnd?: (group: string) => void
   private voices: Voice[] = []
+  /**
+  Groups that lost a sound before it started, to report at the next render.
+  */
+  private readonly dropped = new Set<string>()
   private readonly defaultFade: number
 
   constructor(
@@ -87,9 +95,13 @@ export class Mixer {
   Play `sound` (mono, at the mixer's sample rate) starting at `atFrame`.
   Frames already rendered are in the past, so a late sound starts at once.
   */
-  play(sound: Float32Array, atFrame: number, options: PlayOptions = {}): void {
+  play(
+    sound: Float32Array,
+    atFrame: number,
+    options: PlayOptions = {}
+  ): Voice | undefined {
     if (sound.length === 0) {
-      return
+      return undefined
     }
 
     const start = Math.max(this.frame, Math.round(atFrame))
@@ -100,7 +112,7 @@ export class Mixer {
 
     // Constant-power pan.
     const angle = ((Math.max(-1, Math.min(1, pan)) + 1) * Math.PI) / 4
-    this.voices.push({
+    const voice: Voice = {
       sound,
       start,
       left: Math.cos(angle) * gain,
@@ -109,17 +121,43 @@ export class Mixer {
       stopAt: undefined,
       fade: this.defaultFade,
       fadeFrom: 1,
-    })
+    }
+    this.voices.push(voice)
 
-    if (this.voices.length <= this.maxVoices) {
-      return
+    if (this.voices.length > this.maxVoices) {
+      // Too many sounds at once: fade out the oldest.
+      const oldest = this.voices.find((other) => other.stopAt === undefined)
+      if (oldest) {
+        cut(oldest, start, this.defaultFade)
+      }
     }
 
-    // Too many sounds at once: fade out the oldest.
-    const oldest = this.voices.find((voice) => voice.stopAt === undefined)
-    if (oldest) {
-      cut(oldest, start, this.defaultFade)
+    return voice
+  }
+
+  /**
+  Fade out one sound, over `fadeSeconds`, from `atFrame` (or from its start,
+  if that is later). Like `release`, a longer fade never stretches a shorter
+  one that is already under way.
+  */
+  releaseVoice(voice: Voice, atFrame: number, fadeSeconds?: number): void {
+    const at = Math.max(this.frame, voice.start, Math.round(atFrame))
+    const fade =
+      fadeSeconds === undefined ? this.defaultFade : this.framesFor(fadeSeconds)
+    if (voice.stopAt === undefined || voice.stopAt + voice.fade > at + fade) {
+      cut(voice, at, fade)
     }
+  }
+
+  /**
+  Silence every sound whose group passes `test`: those already playing fade
+  out over `fadeSeconds`, and those scheduled but not yet started are dropped.
+  */
+  stopGroups(test: (group: string) => boolean, fadeSeconds?: number): void {
+    this.stopWhere(
+      (voice) => voice.group !== undefined && test(voice.group),
+      fadeSeconds === undefined ? this.defaultFade : this.framesFor(fadeSeconds)
+    )
   }
 
   /**
@@ -143,14 +181,33 @@ export class Mixer {
   }
 
   stopAll(): void {
-    for (const voice of this.voices) {
+    this.stopWhere(() => true, this.defaultFade)
+  }
+
+  private stopWhere(test: (voice: Voice) => boolean, fade: number): void {
+    this.voices = this.voices.filter((voice) => {
+      if (!test(voice)) {
+        return true
+      }
+
+      if (voice.start >= this.frame) {
+        // Not started yet, so it can simply go; its group still ends.
+        if (voice.group !== undefined) {
+          this.dropped.add(voice.group)
+        }
+
+        return false
+      }
+
       if (
         voice.stopAt === undefined ||
-        voice.stopAt + voice.fade > this.frame + this.defaultFade
+        voice.stopAt + voice.fade > this.frame + fade
       ) {
-        cut(voice, this.frame, this.defaultFade)
+        cut(voice, this.frame, fade)
       }
-    }
+
+      return true
+    })
   }
 
   /**
@@ -179,7 +236,8 @@ export class Mixer {
       }
     }
 
-    const ended = new Set<string>()
+    const ended = new Set<string>(this.dropped)
+    this.dropped.clear()
     this.voices = this.voices.filter((voice) => {
       const alive =
         voice.start + voice.sound.length > to &&

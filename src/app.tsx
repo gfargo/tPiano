@@ -1,12 +1,21 @@
-import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { SilentOutput, type NoteOutput } from './audio/output.js'
+import { useApp, useInput, useWindowSize, type Key } from 'ink'
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
+import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import { Box, Text } from './components/ink.js'
+import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
   WHITE_KEY_WIDTH,
   type KeyState,
 } from './components/keyboard.js'
 import { KeyTracker, type InputMode } from './key-tracker.js'
+import { Looper, type HeldNote } from './looper.js'
 import {
   clampOctave,
   isInRange,
@@ -52,6 +61,12 @@ const HELP: Array<[string, string]> = [
   ['Space', 'sustain pedal (hold it, or tap it on and off)'],
   ['Z X  or  ↓ ↑', 'octave down / up'],
   ['← →', 'show fewer / more octaves'],
+  ['Enter', 'loop: record, close the loop, overdub'],
+  ['Tab', 'loop: play / stop'],
+  ['Backspace', 'loop: undo the last layer'],
+  ['\\', 'loop: clear (press twice)'],
+  ['- =', 'loop tempo (Shift: ±5)'],
+  ['5  8', 'loop click on / off, snap notes to a grid'],
   ['M', 'mute'],
   ['Esc', 'all notes off, or close this help'],
   ['?', 'show or hide this help'],
@@ -83,6 +98,16 @@ export default function App({
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
   const [error, setError] = useState<string | undefined>()
+  const [message, setMessage] = useState<string | undefined>()
+  const [confirmClear, setConfirmClear] = useState(false)
+  // Bumped to redraw when the loop changes or moves on.
+  const [, redraw] = useReducer((count: number) => count + 1, 0)
+
+  const looper = useMemo(
+    () => (output.loopEngine ? new Looper(output.loopEngine) : undefined),
+    [output]
+  )
+  const looperRunning = looper?.running === true
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
   const lastPedalAtRef = useRef(0)
@@ -91,6 +116,8 @@ export default function App({
     sustain,
     muted,
     down: new Map<string, number>(),
+    // Notes being recorded into the loop, by key, until they stop sounding.
+    recorded: new Map<number, HeldNote>(),
   })
   useEffect(() => {
     liveRef.current.octave = octave
@@ -105,16 +132,65 @@ export default function App({
     setSustain(on)
   }, [])
 
+  // A note stops being recorded when it stops sounding.
+  const endRecorded = useCallback(
+    (midi: number) => {
+      const handle = liveRef.current.recorded.get(midi)
+      if (!handle) {
+        return
+      }
+
+      liveRef.current.recorded.delete(midi)
+      looper?.noteEnd(handle)
+    },
+    [looper]
+  )
+
+  const endAllRecorded = useCallback(() => {
+    for (const midi of liveRef.current.recorded.keys()) {
+      endRecorded(midi)
+    }
+  }, [endRecorded])
+
   useEffect(
     () =>
       output.listen({
         noteEnd(midi) {
+          endRecorded(midi)
           setSounding((previous) => without(previous, midi))
         },
         problem: setError,
       }),
-    [output]
+    [output, endRecorded]
   )
+
+  useEffect(() => {
+    if (!looper) {
+      return undefined
+    }
+
+    const stopListening = looper.listen(() => {
+      redraw()
+    })
+    return () => {
+      stopListening()
+      looper.dispose()
+    }
+  }, [looper])
+
+  // Redraw while the loop runs, so its position moves.
+  useEffect(() => {
+    if (!looperRunning) {
+      return undefined
+    }
+
+    const timer = setInterval(() => {
+      redraw()
+    }, 100)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [looperRunning])
 
   const startNote = useCallback(
     (midi: number) => {
@@ -123,17 +199,24 @@ export default function App({
         return
       }
 
+      // Striking a ringing key again ends the note it replaces.
+      endRecorded(midi)
       output.noteOn(midi)
+      const handle = looper?.noteStart(midi)
+      if (handle) {
+        liveRef.current.recorded.set(midi, handle)
+      }
     },
-    [output]
+    [output, looper, endRecorded]
   )
 
   const stopNote = useCallback(
     (midi: number) => {
       output.noteOff(midi)
+      endRecorded(midi)
       setSounding((previous) => without(previous, midi))
     },
-    [output]
+    [output, endRecorded]
   )
 
   const stopUnheldNotes = useCallback(() => {
@@ -145,12 +228,13 @@ export default function App({
           kept.add(midi)
         } else {
           output.noteOff(midi)
+          endRecorded(midi)
         }
       }
 
       return kept
     })
-  }, [output])
+  }, [output, endRecorded])
 
   // The tracker's callbacks read liveRef only when a key event arrives, never
   // while rendering.
@@ -222,6 +306,36 @@ export default function App({
     setOctave(liveRef.current.octave)
   }
 
+  /**
+  The loop's keys. Returns whether `key` was one of them.
+  */
+  const loopKey = (input: string, key: Key): boolean => {
+    if (!isLoopKey(input, key)) {
+      if (confirmClear) {
+        setConfirmClear(false)
+        setMessage(undefined)
+      }
+
+      return false
+    }
+
+    if (!looper) {
+      setMessage(
+        `Looping needs a player that streams audio. For one: ${installHint()}`
+      )
+      return true
+    }
+
+    const result = actOnLoop(looper, input, key, confirmClear)
+    if (result.cleared) {
+      endAllRecorded()
+    }
+
+    setConfirmClear(result.confirmClear)
+    setMessage(result.message)
+    return true
+  }
+
   useInput((input, key) => {
     const type = key.eventType
     const character = input.toLowerCase()
@@ -276,11 +390,17 @@ export default function App({
         // Let go of every note first: nothing can stop them while suspended.
         tracker.releaseAll()
         changeSustain(false)
+        looper?.stop()
+        endAllRecorded()
         output.stopAll()
         setSounding(new Set())
         void suspendToShell(suspendTerminal)
       }
 
+      return
+    }
+
+    if (loopKey(input, key)) {
       return
     }
 
@@ -300,8 +420,10 @@ export default function App({
       const nextMuted = !liveRef.current.muted
       if (nextMuted) {
         output.stopAll()
+        endAllRecorded()
       }
 
+      looper?.setMuted(nextMuted)
       liveRef.current.muted = nextMuted
       setMuted(nextMuted)
     } else if (showHelp && key.escape) {
@@ -309,6 +431,7 @@ export default function App({
     } else if (key.escape) {
       tracker.releaseAll()
       changeSustain(false)
+      endAllRecorded()
       output.stopAll()
       setSounding(new Set())
     } else if (character === '?' || character === '/') {
@@ -402,13 +525,14 @@ export default function App({
           <Text bold wrap="truncate-end">
             {playing.length > 0 ? playing.join(' ') : ' '}
           </Text>
+          {looper ? <LoopLine view={loopView(looper)} /> : null}
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
         {/* An error takes the notice's line, so the footer stays still. */}
         {error === undefined ? (
           <Text dimColor wrap="truncate-end">
-            {notice}
+            {message ?? notice}
           </Text>
         ) : (
           <Text color="red" wrap="truncate-end">
@@ -465,4 +589,55 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   const next = new Set(set)
   next.delete(value)
   return next
+}
+
+const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '5', '8', '\\'])
+
+const isLoopKey = (input: string, key: Key): boolean =>
+  key.return || key.tab || key.backspace || LOOP_CHARACTERS.has(input)
+
+type LoopResult = {
+  message?: string
+  /**
+  Waiting for a second \\ to clear the loop.
+  */
+  confirmClear: boolean
+  cleared?: boolean
+}
+
+/**
+Do what a loop key asks: Enter records, Tab plays or stops, Backspace
+undoes, - and = change the tempo, 5 the click, 8 the grid, \\ twice clears.
+*/
+const actOnLoop = (
+  looper: Looper,
+  input: string,
+  key: Key,
+  confirmingClear: boolean
+): LoopResult => {
+  const bigStep = key.shift || input === '_' || input === '+'
+  if (key.return) {
+    looper.record()
+  } else if (key.tab) {
+    looper.playStop()
+  } else if (key.backspace) {
+    if (!looper.undo()) {
+      return { message: 'Nothing to undo', confirmClear: false }
+    }
+  } else if (input === '-' || input === '_') {
+    looper.setTempo(looper.tempo - (bigStep ? 5 : 1))
+  } else if (input === '=' || input === '+') {
+    looper.setTempo(looper.tempo + (bigStep ? 5 : 1))
+  } else if (input === '5') {
+    looper.toggleMetronome()
+  } else if (input === '8') {
+    looper.cycleQuantize()
+  } else if (confirmingClear) {
+    looper.clear()
+    return { confirmClear: false, cleared: true }
+  } else if (looper.hasLoop || looper.running) {
+    return { message: 'Press \\ again to clear the loop', confirmClear: true }
+  }
+
+  return { confirmClear: false }
 }
