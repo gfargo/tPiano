@@ -3,6 +3,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import App, { type AppProps } from '../app.js'
 import type { NoteOutput, OutputEvents } from '../audio/output.js'
+import type { LoopEngine } from '../looper.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -71,10 +72,39 @@ test('estimates releases in terminals without them', async (t) => {
   unmount()
 })
 
-const recordingOutput = (kind: NoteOutput['kind'] = 'stream') => {
+/**
+A loop engine whose clock moves only when a test says so.
+*/
+const fakeLoopEngine = (): LoopEngine & { advance(frames: number): void } => {
+  const engine = {
+    sampleRate: 9600,
+    frame: 0,
+    onBlock: undefined as LoopEngine['onBlock'],
+    scheduleNote() {
+      // Not heard in these tests.
+    },
+    scheduleClick() {
+      // Not heard in these tests.
+    },
+    silenceLoop() {
+      // Nothing to silence.
+    },
+    advance(frames: number) {
+      engine.onBlock?.(engine.frame, engine.frame + frames)
+      engine.frame += frames
+    },
+  }
+  return engine
+}
+
+const recordingOutput = (
+  kind: NoteOutput['kind'] = 'stream',
+  loopEngine?: LoopEngine
+) => {
   const events: string[] = []
   let listener: OutputEvents = {}
   const output: NoteOutput = {
+    loopEngine,
     kind,
     name: kind === 'file' ? 'afplay' : 'sox',
     canDamp: kind !== 'file',
@@ -143,5 +173,74 @@ test('shows the notice about faster sound', (t) => {
       'Notes start late through afplay. For instant notes: brew install sox',
   })
   t.true(lastFrame()?.includes('brew install sox'))
+  unmount()
+})
+
+test('without a stream player, the loop keys say what to install', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  t.true(lastFrame()?.includes('Looping needs a player that streams audio'))
+  unmount()
+})
+
+test('Enter counts in, the first note records and Enter closes the loop', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  t.true(lastFrame()?.includes('Enter records'))
+  stdin.write('\u{1B}[13u') // Enter down
+  stdin.write('\u{1B}[13;1:3u') // Enter up
+  await delay(20)
+  t.true(lastFrame()?.includes('counting in'))
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  await delay(20)
+  t.true(lastFrame()?.includes('recording bar 1'))
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('1 bar  1 layer'))
+  t.true(frame.includes('Enter stops recording'))
+  stdin.write('\u{1B}[9u') // Tab: stop
+  await delay(20)
+  t.true(lastFrame()?.includes('loop stopped'))
+  unmount()
+})
+
+test('the tempo keys change the loop tempo', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  t.true(lastFrame()?.includes('96 bpm'))
+  stdin.write('=')
+  await delay(20)
+  stdin.write('+')
+  await delay(20)
+  t.true(lastFrame()?.includes('102 bpm'))
+  stdin.write('-')
+  await delay(20)
+  t.true(lastFrame()?.includes('101 bpm'))
+  unmount()
+})
+
+test('clearing the loop asks for a second press', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  stdin.write('\\')
+  await delay(20)
+  t.true(lastFrame()?.includes('Press \\ again'))
+  stdin.write('\\')
+  await delay(20)
+  t.true(lastFrame()?.includes('Enter records'))
   unmount()
 })

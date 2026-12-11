@@ -282,3 +282,77 @@ test('a missing sample is undefined, not a crash', (t) => {
   const library = new SampleLibrary('/nonexistent')
   t.is(library.sound(60, SAMPLE_RATE), undefined)
 })
+
+test('a loop note is mixed at its frame and fades out from its release', (t) => {
+  const { sink, output, run } = streamOutput()
+  const on = 2000
+  const off = 6000
+  output.onBlock = (from, to) => {
+    if (from <= on && on < to) {
+      output.scheduleNote(60, on, off)
+    }
+  }
+
+  run(0.6)
+  // The sine starts at zero, so its first sound is one frame in.
+  t.is(firstSound(sink.mono), on + 1)
+  const fadeEnd = off + Math.round(RELEASE_FADE * SAMPLE_RATE)
+  t.true(sink.mono.slice(off - 200, off).some((value) => value !== 0))
+  t.true(sink.mono.slice(fadeEnd, fadeEnd + 2000).every((value) => value === 0))
+  t.true(biggestJump(sink.mono) < 0.2)
+})
+
+test('loop notes never count as the keys being played', (t) => {
+  const { output, run } = streamOutput(
+    fakeSamples(sine(440, 0.05, SAMPLE_RATE))
+  )
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(60, from, from + 400)
+    output.scheduleClick(from + 100, true)
+  }
+
+  run(0.3)
+  t.is(output.mixer.activeVoices, 0)
+  t.deepEqual(ended, [])
+})
+
+test('silencing the loop leaves the keys being played alone', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(48, from, from + 100_000)
+  }
+
+  run(0.1)
+  output.noteOn(72)
+  run(0.05)
+  t.is(output.mixer.activeVoices, 2)
+  const steady = biggestJump(sink.mono)
+  output.silenceLoop()
+  run(0.2)
+  // The loop note faded out without a click; the played key rings on.
+  t.true(biggestJump(sink.mono) <= steady + 1e-3)
+  t.is(output.mixer.activeVoices, 1)
+  t.true(output.mixer.hasGroup('72'))
+})
+
+test('the click sounds on its frame', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.onBlock = (from, to) => {
+    if (from <= 3000 && to > 3000) {
+      output.scheduleClick(3000, false)
+    }
+  }
+
+  run(0.3)
+  // The click fades in over half a millisecond from silence.
+  const start = firstSound(sink.mono)
+  t.true(start > 3000 && start < 3005, String(start))
+})

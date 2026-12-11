@@ -42,6 +42,12 @@ const cli = meow(
     Space                       sustain pedal
     Z / X, ↓ / ↑                octave down / up
     ← / →                       show fewer / more octaves
+    Enter                       loop: count in, close the loop, overdub
+    Tab                         loop: play / stop
+    Backspace                   loop: undo the last layer
+    \\ twice                     loop: clear
+    - / =                       loop tempo (Shift: ±5)
+    5 / 8                       loop click on / off, snap to a grid
     M                           mute,  Esc  all notes off,  ?  toggle help
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
