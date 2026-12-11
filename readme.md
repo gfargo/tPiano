@@ -125,6 +125,10 @@ assets/piano-sounds/         The 88 note samples
 docs/screenshots/            Screenshots used in this readme
 ```
 
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and publishes it to npm from GitHub Actions, with provenance.
+
 ## Contributing
 
 Bug reports and pull requests are welcome. If a terminal reports key releases and isn't in the list above, open an issue with its name and version so it can be added.
