@@ -9,9 +9,9 @@ Hold keys to sustain notes, play chords, use a sustain pedal, and move across al
 tPiano needs Node.js 22 or newer.
 
 ```bash
-npx tpiano
+npx @gfargo/tpiano
 # or
-npm install --global tpiano
+npm install --global @gfargo/tpiano
 tpiano
 ```
 

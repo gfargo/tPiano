@@ -1,5 +1,5 @@
 {
-  "name": "tpiano",
+  "name": "@gfargo/tpiano",
   "version": "0.1.0",
   "description": "A playable piano for your terminal, built with React and Ink.",
   "license": "MIT",
@@ -13,6 +13,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "prestart": "yarn build",
