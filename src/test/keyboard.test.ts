@@ -1,0 +1,48 @@
+import test from 'ava'
+import { keyboardWidth, layoutKeyboard } from '../components/keyboard.js'
+import { midiFor } from '../notes.js'
+
+const text = (row: Array<{ char: string }>) =>
+  row.map((cell) => cell.char).join('')
+
+test('draws two octaves plus a closing C', (t) => {
+  const rows = layoutKeyboard({
+    startOctave: 4,
+    octaves: 2,
+    playOctave: 4,
+    stateOf: () => 'idle',
+  })
+  t.is(rows.length, 6)
+  for (const row of rows) {
+    t.is(row.length, keyboardWidth(2))
+  }
+
+  // White key labels on the bottom row of the keys.
+  t.regex(text(rows[4]!), /^│ A {2}│ S {2}│ D {2}│ F {2}│/v)
+  // Octave markers under each C.
+  t.regex(text(rows[5]!), /^ C4 .* C5 .* C6/v)
+})
+
+test('puts black key labels between the white keys', (t) => {
+  const rows = layoutKeyboard({
+    startOctave: 4,
+    octaves: 1,
+    playOctave: 4,
+    stateOf: () => 'idle',
+  })
+  const labels = text(rows[2]!)
+  t.is(labels.indexOf('W'), 5)
+  t.is(labels.indexOf('E'), 10)
+  t.is(labels.indexOf('T'), 20)
+})
+
+test('colors pressed keys', (t) => {
+  const rows = layoutKeyboard({
+    startOctave: 4,
+    octaves: 1,
+    playOctave: 4,
+    stateOf: (midi) => (midi === midiFor('C', 4) ? 'down' : 'idle'),
+  })
+  t.is(rows[4]![2]!.backgroundColor, 'cyan')
+  t.is(rows[4]![7]!.backgroundColor, 'white')
+})

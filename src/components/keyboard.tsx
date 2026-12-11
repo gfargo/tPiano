@@ -1,0 +1,226 @@
+import { Box, Text } from 'ink'
+import React from 'react'
+import {
+  isBlackKey,
+  isInRange,
+  keyForMidi,
+  midiFor,
+  noteName,
+  octaveOf,
+} from '../notes.js'
+
+/**
+Width of one white key, including its left border.
+*/
+export const WHITE_KEY_WIDTH = 5
+const BLACK_ROWS = 3
+const WHITE_ROWS = 2
+
+export type KeyState = 'idle' | 'down' | 'ringing'
+
+type Cell = {
+  char: string
+  color?: string
+  backgroundColor?: string
+  bold?: boolean
+}
+
+export type KeyboardProps = {
+  /**
+  Leftmost octave on screen (its C is the first key).
+  */
+  startOctave: number
+  /**
+  Number of full octaves to draw. A closing C is always added.
+  */
+  octaves: number
+  /**
+  Octave the computer keys are mapped to, for the key labels.
+  */
+  playOctave: number
+  stateOf: (midi: number) => KeyState
+  showLabels?: boolean
+}
+
+/**
+Terminal columns needed to draw the given number of octaves.
+*/
+export const keyboardWidth = (octaves: number): number =>
+  (octaves * 7 + 1) * WHITE_KEY_WIDTH + 1
+
+const whiteBackground = (state: KeyState, inRange: boolean): string => {
+  if (!inRange) {
+    return 'gray'
+  }
+
+  if (state === 'down') {
+    return 'cyan'
+  }
+
+  if (state === 'ringing') {
+    return 'cyanBright'
+  }
+
+  return 'white'
+}
+
+const blackBackground = (state: KeyState, inRange: boolean): string => {
+  if (!inRange) {
+    return 'gray'
+  }
+
+  if (state === 'down') {
+    return 'blue'
+  }
+
+  if (state === 'ringing') {
+    return 'blueBright'
+  }
+
+  return 'black'
+}
+
+/**
+Builds the keyboard as rows of styled cells. Exported for tests.
+*/
+export const layoutKeyboard = ({
+  startOctave,
+  octaves,
+  playOctave,
+  stateOf,
+  showLabels = true,
+}: KeyboardProps): Cell[][] => {
+  const whites: number[] = []
+  for (
+    let midi = midiFor('C', startOctave);
+    whites.length < octaves * 7 + 1;
+    midi++
+  ) {
+    if (!isBlackKey(midi)) {
+      whites.push(midi)
+    }
+  }
+
+  const width = whites.length * WHITE_KEY_WIDTH + 1
+  // One character: the key that plays this note, or a space.
+  const label = (midi: number) =>
+    showLabels ? (keyForMidi(midi, playOctave)?.toUpperCase() ?? ' ') : ' '
+
+  // Black keys sit on the border between two white keys, three cells wide.
+  const blackAt = new Map<number, number>()
+  for (const [index, white] of whites.entries()) {
+    const black = white + 1
+    if (index === whites.length - 1 || !isBlackKey(black)) {
+      continue
+    }
+
+    const center = (index + 1) * WHITE_KEY_WIDTH
+    for (let column = center - 1; column <= center + 1; column++) {
+      blackAt.set(column, black)
+    }
+  }
+
+  const rows: Cell[][] = []
+  for (let row = 0; row < BLACK_ROWS + WHITE_ROWS; row++) {
+    const cells: Cell[] = []
+    for (let column = 0; column < width; column++) {
+      const black = row < BLACK_ROWS ? blackAt.get(column) : undefined
+      if (black !== undefined) {
+        const state = stateOf(black)
+        const isCenter =
+          blackAt.get(column - 1) === black && blackAt.get(column + 1) === black
+        const text = isCenter && row === BLACK_ROWS - 1 ? label(black) : ' '
+        cells.push({
+          char: text,
+          color: 'whiteBright',
+          backgroundColor: blackBackground(state, isInRange(black)),
+          bold: state === 'down',
+        })
+        continue
+      }
+
+      if (column % WHITE_KEY_WIDTH === 0) {
+        cells.push({ char: '│', color: 'gray', backgroundColor: 'white' })
+        continue
+      }
+
+      const white = whites[Math.floor(column / WHITE_KEY_WIDTH)]!
+      const state = stateOf(white)
+      const isLabelCell =
+        row === BLACK_ROWS + WHITE_ROWS - 1 && column % WHITE_KEY_WIDTH === 2
+      cells.push({
+        char: isLabelCell ? label(white) : ' ',
+        color: 'black',
+        backgroundColor: whiteBackground(state, isInRange(white)),
+        bold: state === 'down',
+      })
+    }
+
+    rows.push(cells)
+  }
+
+  // Octave markers under each C.
+  const markers: Cell[] = Array.from({ length: width }, () => ({ char: ' ' }))
+  for (const [index, white] of whites.entries()) {
+    if (noteName(white) !== 'C') {
+      continue
+    }
+
+    const text = `C${octaveOf(white)}`
+    for (const [offset, char] of [...text].entries()) {
+      const column = index * WHITE_KEY_WIDTH + 1 + offset
+      if (column < width) {
+        markers[column] = {
+          char,
+          color: octaveOf(white) === playOctave ? 'yellow' : 'gray',
+        }
+      }
+    }
+  }
+
+  rows.push(markers)
+  return rows
+}
+
+const sameStyle = (a: Cell, b: Cell) =>
+  a.color === b.color &&
+  a.backgroundColor === b.backgroundColor &&
+  a.bold === b.bold
+
+function Row({ cells }: { readonly cells: Cell[] }) {
+  const runs: Cell[] = []
+  for (const cell of cells) {
+    const last = runs.at(-1)
+    if (last && sameStyle(last, cell)) {
+      last.char += cell.char
+    } else {
+      runs.push({ ...cell })
+    }
+  }
+
+  return (
+    <Text wrap="truncate">
+      {runs.map((run, index) => (
+        <Text
+          key={index}
+          bold={run.bold}
+          color={run.color}
+          backgroundColor={run.backgroundColor}
+        >
+          {run.char}
+        </Text>
+      ))}
+    </Text>
+  )
+}
+
+export default function Keyboard(props: KeyboardProps) {
+  const rows = layoutKeyboard(props)
+  return (
+    <Box flexDirection="column">
+      {rows.map((cells, index) => (
+        <Row key={index} cells={cells} />
+      ))}
+    </Box>
+  )
+}

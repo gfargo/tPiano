@@ -1,11 +1,13 @@
 {
   "compilerOptions": {
     "outDir": "dist",
+    "rootDir": "src",
     "module": "Node16",
     "moduleResolution": "node16",
     "moduleDetection": "force",
-    "target": "ES2022", // More modern target for better dynamic import support
-    "lib": ["DOM", "DOM.Iterable", "ES2020"],
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "types": ["node"],
     "allowSyntheticDefaultImports": true, // To provide backwards compatibility, Node.js allows you to import most CommonJS packages with a default import. This flag tells TypeScript that it's okay to use import on CommonJS modules.
     "resolveJsonModule": false, // ESM doesn't yet support JSON modules.
     "esModuleInterop": true,

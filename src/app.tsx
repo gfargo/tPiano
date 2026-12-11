@@ -1,281 +1,352 @@
-import { Box, Text, useInput } from 'ink';
-import path from 'path';
-import player from 'play-sound';
-import React, { useState, useCallback } from 'react';
-import { fileURLToPath } from 'url';
+import path from 'node:path'
+import { Box, Text, useInput, useWindowSize } from 'ink'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AudioEngine, type Player } from './audio.js'
+import Keyboard, {
+  WHITE_KEY_WIDTH,
+  type KeyState,
+} from './components/keyboard.js'
+import { KeyTracker, type InputMode } from './key-tracker.js'
+import {
+  clampOctave,
+  isInRange,
+  MAX_OCTAVE,
+  midiForKey,
+  noteLabel,
+  sampleFileName,
+} from './notes.js'
 
-// Get the project root directory
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-// Initialize audio player
-const audioPlayer = player({});
-
-// Define types
-type KeyMap = {
-  [key: string]: string;
+export type AppProps = {
+  readonly initialOctave?: number
+  readonly initialOctaves?: number
+  readonly player?: Player
+  readonly muted?: boolean
+  readonly soundsDirectory: string
 }
 
-// Define base piano key mappings (computer keyboard to note names without octave)
-const baseKeyMap: KeyMap = {
-  'a': 'C',
-  'w': 'C#',
-  's': 'D',
-  'e': 'D#',
-  'd': 'E',
-  'f': 'F',
-  't': 'F#',
-  'g': 'G',
-  'y': 'G#',
-  'h': 'A',
-  'u': 'A#',
-  'j': 'B',
-  'k': 'C' // Next octave C
+const PEDAL = ' '
+const MAX_DISPLAY_OCTAVES = 4
+
+const modeText: Record<InputMode, string> = {
+  unknown: 'waiting for the first key',
+  native: 'reported by your terminal',
+  estimated:
+    "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
 }
 
-// Piano component to display a single key
-const PianoKey = ({ 
-  isBlack, 
-  isPressed, 
-  label,
-  isFirstInOctave = false,
-  isLastInOctave = false 
-}: { 
-  isBlack: boolean; 
-  isPressed: boolean;
-  label: string;
-  isFirstInOctave?: boolean;
-  isLastInOctave?: boolean;
-}) => {
-  const keyWidth = 6;
-  const keyHeight = isBlack ? 2 : 3;
+export default function App({
+  initialOctave = 4,
+  initialOctaves = 2,
+  player,
+  muted: initiallyMuted = false,
+  soundsDirectory,
+}: AppProps) {
+  const { columns } = useWindowSize()
 
-  // Determine border color based on key state and position
-  const getBorderColor = () => {
-    if (isPressed) return 'blue';
-    if (isFirstInOctave) return 'yellow';
-    if (isLastInOctave) return 'magenta';
-    return undefined;
-  };
+  const [octave, setOctave] = useState(() => clampOctave(initialOctave))
+  const [octaves, setOctaves] = useState(initialOctaves)
+  const [down, setDown] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const [sounding, setSounding] = useState<ReadonlySet<number>>(() => new Set())
+  const [sustain, setSustain] = useState(false)
+  const [muted, setMuted] = useState(initiallyMuted || !player)
+  const [mode, setMode] = useState<InputMode>('unknown')
+  const [showHelp, setShowHelp] = useState(true)
+  const [error, setError] = useState<string | undefined>()
 
-  return (
-    <Box 
-      borderStyle="round"
-      borderColor={getBorderColor()}
-      width={keyWidth}
-      height={keyHeight}
-      marginRight={isBlack ? 2 : 0}
-    >
-      <Text 
-        backgroundColor={isPressed ? 'blue' : (isBlack ? 'black' : 'white')}
-        color={isBlack ? 'white' : 'black'} 
-        wrap="truncate"
-        bold={isPressed}
-        dimColor={!isPressed && !isBlack}
-      >
-        {label.padStart(keyWidth - 2, ' ')}
-      </Text>
-    </Box>
-  );
-};
+  // Mutable mirrors of state for the input callbacks, which run outside render.
+  const lastPedalAtRef = useRef(0)
+  const liveRef = useRef({
+    octave,
+    sustain,
+    muted,
+    down: new Map<string, number>(),
+  })
+  useEffect(() => {
+    liveRef.current.octave = octave
+    liveRef.current.sustain = sustain
+    liveRef.current.muted = muted
+  }, [octave, sustain, muted])
 
-const App: React.FC = () => {
-  const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set());
-  const [error, setError] = useState<string | null>(null);
-  const [currentOctave, setCurrentOctave] = useState(4); // Start at octave 4
-  const [displayedOctaves, setDisplayedOctaves] = useState(2); // Number of octaves to display
+  // Keep the mirror current at once, so a key event that lands before the
+  // next render already sees the change.
+  const changeSustain = useCallback((on: boolean) => {
+    liveRef.current.sustain = on
+    setSustain(on)
+  }, [])
 
-  // Keep track of active audio processes
-  const audioProcesses = React.useRef<{ [key: string]: any }>({});
+  const engine = useMemo(
+    () =>
+      new AudioEngine(
+        player,
+        (midi) => {
+          setSounding((previous) => without(previous, midi))
+        },
+        setError
+      ),
+    [player]
+  )
 
-  // Function to get sound file path for a note
-  const getSoundFilePath = useCallback((note: string) => {
-    return path.join(projectRoot, 'assets', 'piano-sounds', `${note.replace('#', 'sharp')}.wav`);
-  }, []);
-
-  // Function to play a note
-  const playNote = useCallback((note: string) => {
-    const soundFile = getSoundFilePath(note);
-
-    try {
-      // Stop any existing playback of this note
-      if (audioProcesses.current[note]) {
-        audioProcesses.current[note].kill();
+  const startNote = useCallback(
+    (midi: number) => {
+      setSounding((previous) => new Set(previous).add(midi))
+      if (liveRef.current.muted) {
+        return
       }
 
-      const audio = audioPlayer.play(soundFile, (err) => {
-        if (err && err.killed !== true) {
-          console.error(`Error playing note ${note}:`, err);
-          setError(`Failed to play note ${note}`);
+      engine.play(midi, path.join(soundsDirectory, sampleFileName(midi)))
+    },
+    [engine, soundsDirectory]
+  )
+
+  const stopNote = useCallback(
+    (midi: number) => {
+      engine.stop(midi)
+      setSounding((previous) => without(previous, midi))
+    },
+    [engine]
+  )
+
+  const stopUnheldNotes = useCallback(() => {
+    const held = new Set(liveRef.current.down.values())
+    setSounding((previous) => {
+      const kept = new Set<number>()
+      for (const midi of previous) {
+        if (held.has(midi)) {
+          kept.add(midi)
+        } else {
+          engine.stop(midi)
         }
-      });
-
-      if (audio) {
-        audioProcesses.current[note] = audio;
       }
-    } catch (err) {
-      console.error(`Error playing note ${note}:`, err);
-      setError(`Failed to play note ${note}`);
-    }
-  }, [getSoundFilePath]);
 
-  // Function to stop a note
-  const stopNote = useCallback((note: string) => {
-    if (audioProcesses.current[note]) {
-      audioProcesses.current[note].kill();
-      delete audioProcesses.current[note];
-    }
-  }, []);
+      return kept
+    })
+  }, [engine])
 
-  // Handle keyboard input
+  // The tracker's callbacks read liveRef only when a key event arrives, never
+  // while rendering.
+  const tracker = useMemo(
+    () =>
+      // eslint-disable-next-line react-hooks/refs
+      new KeyTracker({
+        onDown(key) {
+          if (key === PEDAL) {
+            changeSustain(true)
+            return
+          }
+
+          const midi = midiForKey(key, liveRef.current.octave)
+          if (midi === undefined || !isInRange(midi)) {
+            return
+          }
+
+          liveRef.current.down.set(key, midi)
+          setDown(new Map(liveRef.current.down))
+          startNote(midi)
+        },
+        onUp(key) {
+          if (key === PEDAL) {
+            changeSustain(false)
+            stopUnheldNotes()
+            return
+          }
+
+          const midi = liveRef.current.down.get(key)
+          if (midi === undefined) {
+            return
+          }
+
+          liveRef.current.down.delete(key)
+          setDown(new Map(liveRef.current.down))
+          // Without real key releases, let estimated notes ring out naturally.
+          if (tracker.mode === 'native' && !liveRef.current.sustain) {
+            stopNote(midi)
+          }
+        },
+      }),
+    [startNote, stopNote, stopUnheldNotes, changeSustain]
+  )
+
+  useEffect(
+    () => () => {
+      tracker.dispose()
+      engine.stopAll()
+    },
+    [tracker, engine]
+  )
+
+  const maxOctaves = Math.max(
+    1,
+    Math.min(
+      MAX_DISPLAY_OCTAVES,
+      Math.floor(((columns > 0 ? columns : 80) - 1) / WHITE_KEY_WIDTH - 1) / 7
+    )
+  )
+  const shownOctaves = Math.max(1, Math.min(octaves, Math.floor(maxOctaves)))
+  const startOctave = Math.max(
+    0,
+    Math.min(octave, MAX_OCTAVE + 1 - shownOctaves)
+  )
+
+  const changeOctave = (next: number) => {
+    liveRef.current.octave = clampOctave(next)
+    setOctave(liveRef.current.octave)
+  }
+
   useInput((input, key) => {
-    // Handle arrow keys for octave and display control
-    if (key.upArrow) {
-      setCurrentOctave(prev => Math.min(prev + 1, 7));
-      return;
-    }
-    if (key.downArrow) {
-      setCurrentOctave(prev => Math.max(prev - 1, 1));
-      return;
-    }
-    if (key.leftArrow) {
-      setDisplayedOctaves(prev => Math.max(prev - 1, 1));
-      return;
-    }
-    if (key.rightArrow) {
-      setDisplayedOctaves(prev => Math.min(prev + 1, 3));
-      return;
-    }
+    const type = key.eventType
+    const character = input.toLowerCase()
 
-    const lowercaseInput = input.toLowerCase();
-    
-    // Handle note keys
-    if (lowercaseInput in baseKeyMap) {
-      const baseNote = baseKeyMap[lowercaseInput as keyof typeof baseKeyMap];
-      const octave = baseNote === 'C' && lowercaseInput === 'k' ? currentOctave + 1 : currentOctave;
-      const fullNote = `${baseNote}${octave}`;
-
-      // If the key is not already pressed, play the note
-      if (!pressedKeys.has(lowercaseInput)) {
-        setPressedKeys(prev => new Set([...prev, lowercaseInput]));
-        playNote(fullNote);
-      }
-    }
-
-    // If we're not getting any input but have pressed keys, assume they've been released
-    if (!input && pressedKeys.size > 0) {
-      // Stop all currently playing notes
-      pressedKeys.forEach(key => {
-        const baseNote = baseKeyMap[key as keyof typeof baseKeyMap];
-        const octave = baseNote === 'C' && key === 'k' ? currentOctave + 1 : currentOctave;
-        const fullNote = `${baseNote}${octave}`;
-        stopNote(fullNote);
-      });
-      setPressedKeys(new Set());
-    }
-  });
-
-  // Render piano keys
-  const renderPianoKeys = useCallback(() => {
-    const baseWhiteKeys = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
-    const baseBlackKeys = ['C#', 'D#', 'F#', 'G#', 'A#'];
-
-    // Function to find keyboard key for a note
-    const findKeyForNote = (note: string, octave: number) => {
-      return Object.entries(baseKeyMap).find(([_, n]) => {
-        if (note === 'C' && octave === currentOctave + 1) {
-          return n === 'C' && _ === 'k';
+    if (character === PEDAL) {
+      if (type === undefined) {
+        // Without key releases the pedal can't be held, so Space toggles it.
+        // Auto-repeat from holding Space down is ignored.
+        const now = Date.now()
+        const isAutoRepeat = now - lastPedalAtRef.current < 600
+        lastPedalAtRef.current = now
+        tracker.noteLegacyInput()
+        setMode(tracker.mode)
+        if (isAutoRepeat) {
+          return
         }
-        return n === note;
-      })?.[0];
-    };
 
-    // Generate octave ranges to display
-    const octaves = Array.from(
-      { length: displayedOctaves }, 
-      (_, i) => currentOctave + i
-    ).filter(oct => oct <= 7);
+        if (liveRef.current.sustain) {
+          changeSustain(false)
+          stopUnheldNotes()
+        } else {
+          changeSustain(true)
+        }
 
-    return (
-      <Box flexDirection="column">
-        {/* Black keys row */}
-        <Box>
-          {octaves.map((octave, octaveIndex) => (
-            <Box key={`black-${octave}`}>
-              <Box width={3}></Box>
-              {baseBlackKeys.map((note) => {
-                // Skip black keys after B in the last octave
-                if (octaveIndex === octaves.length - 1 && baseBlackKeys.indexOf(note) < 2) {
-                  const keyboardKey = findKeyForNote(note, octave);
-                  const noteWithOctave = `${note}${octave}`;
-                  return (
-                    <Box key={noteWithOctave}>
-                      <PianoKey
-                        isBlack={true}
-                        isPressed={keyboardKey ? pressedKeys.has(keyboardKey) : false}
-                        label={keyboardKey?.toUpperCase() || ''}
-                        isFirstInOctave={note === 'C#'}
-                        isLastInOctave={note === 'A#'}
-                      />
-                    </Box>
-                  );
-                }
-                return null;
-              })}
-            </Box>
-          ))}
-        </Box>
-        {/* White keys row */}
-        <Box>
-          {octaves.map((octave, octaveIndex) => (
-            <Box key={`white-${octave}`} borderStyle="single" borderColor="gray">
-              {baseWhiteKeys.map((note, noteIndex) => {
-                // Only show up to C in the last octave
-                if (octaveIndex === octaves.length - 1 && noteIndex > 0) {
-                  return null;
-                }
-                const keyboardKey = findKeyForNote(note, octave);
-                const noteWithOctave = `${note}${octave}`;
-                return (
-                  <PianoKey
-                    key={noteWithOctave}
-                    isBlack={false}
-                    isPressed={keyboardKey ? pressedKeys.has(keyboardKey) : false}
-                    label={keyboardKey?.toUpperCase() || ''}
-                    isFirstInOctave={note === 'C'}
-                    isLastInOctave={note === 'B'}
-                  />
-                );
-              })}
-            </Box>
-          ))}
-        </Box>
-      </Box>
-    );
-  }, [currentOctave, displayedOctaves, pressedKeys]);
+        return
+      }
+
+      tracker.handle(PEDAL, type)
+      setMode(tracker.mode)
+      return
+    }
+
+    if (midiForKey(character, octave) !== undefined && !key.ctrl && !key.meta) {
+      tracker.handle(character, type)
+      setMode(tracker.mode)
+      return
+    }
+
+    // Everything below acts once, on press.
+    if (type === 'release' || type === 'repeat') {
+      return
+    }
+
+    if (type === undefined) {
+      tracker.noteLegacyInput()
+    }
+
+    setMode(tracker.mode)
+
+    if (character === 'x' || key.upArrow) {
+      changeOctave(liveRef.current.octave + 1)
+    } else if (character === 'z' || key.downArrow) {
+      changeOctave(liveRef.current.octave - 1)
+    } else if (key.rightArrow) {
+      setOctaves(Math.min(Math.floor(maxOctaves), shownOctaves + 1))
+    } else if (key.leftArrow) {
+      setOctaves(Math.max(1, shownOctaves - 1))
+    } else if (character === 'm') {
+      if (!player) {
+        return
+      }
+
+      const nextMuted = !liveRef.current.muted
+      if (nextMuted) {
+        engine.stopAll()
+      }
+
+      liveRef.current.muted = nextMuted
+      setMuted(nextMuted)
+    } else if (key.escape) {
+      tracker.releaseAll()
+      changeSustain(false)
+      engine.stopAll()
+      setSounding(new Set())
+    } else if (character === '?' || character === '/') {
+      setShowHelp((previous) => !previous)
+    }
+  })
+
+  const heldNotes = new Set(down.values())
+  const stateOf = (midi: number): KeyState => {
+    if (heldNotes.has(midi)) {
+      return 'down'
+    }
+
+    if (sustain && sounding.has(midi)) {
+      return 'ringing'
+    }
+
+    return 'idle'
+  }
+
+  const playing = [...new Set([...heldNotes, ...(sustain ? sounding : [])])]
+    .toSorted((a, b) => a - b)
+    .map((midi) => noteLabel(midi))
+
+  let soundText = `sound: ${player?.name ?? 'off'}`
+  if (!player) {
+    soundText = 'sound: no player found (see --help)'
+  } else if (muted) {
+    soundText = 'sound: muted'
+  }
 
   return (
-    <Box flexDirection="column" padding={1}>
-      <Box>
-        <Text bold>tPiano - Terminal Piano </Text>
-        <Text dimColor>{`(Octave: ${currentOctave}, Display: ${displayedOctaves} octaves)`}</Text>
+    <Box flexDirection="column" paddingX={1} paddingY={1}>
+      <Box gap={2}>
+        <Text bold color="cyan">
+          tPiano
+        </Text>
+        <Text>octave {octave}</Text>
+        <Text color={sustain ? 'yellow' : undefined}>
+          sustain {sustain ? 'on' : 'off'}
+        </Text>
+        <Text dimColor={muted}>{soundText}</Text>
       </Box>
       <Box marginY={1}>
-        {renderPianoKeys()}
+        <Keyboard
+          startOctave={startOctave}
+          octaves={shownOctaves}
+          playOctave={octave}
+          stateOf={stateOf}
+        />
       </Box>
-      <Box flexDirection="column" marginTop={1}>
-        <Text>Controls:</Text>
-        <Text dimColor> • A-K: Play white keys</Text>
-        <Text dimColor> • W, E, T, Y, U: Play black keys</Text>
-        <Text dimColor> • ↑/↓: Change current octave ({currentOctave})</Text>
-        <Text dimColor> • ←/→: Adjust displayed octaves ({displayedOctaves})</Text>
-      </Box>
-      {error && (
-        <Box marginY={1}>
-          <Text color="red">{error}</Text>
+      <Text>
+        {playing.length > 0 ? (
+          <Text bold>{playing.join(' ')}</Text>
+        ) : (
+          <Text dimColor>Play with A S D F G H J K and W E T Y U</Text>
+        )}
+      </Text>
+      <Text dimColor>Key release: {modeText[mode]}</Text>
+      {error === undefined ? null : <Text color="red">{error}</Text>}
+      {showHelp ? (
+        <Box flexDirection="column" marginTop={1}>
+          <Text dimColor>
+            A-K, O L P ; &apos; play notes · W E T Y U play sharps · Space
+            sustain pedal
+          </Text>
+          <Text dimColor>
+            Z/X or ↓/↑ change octave · ←/→ show fewer or more octaves · M mute ·
+            Esc all notes off
+          </Text>
+          <Text dimColor>? hide this help · Ctrl+C quit</Text>
         </Box>
-      )}
+      ) : null}
     </Box>
-  );
-};
+  )
+}
 
-export default App;
+function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
+  if (!set.has(value)) {
+    return set
+  }
+
+  const next = new Set(set)
+  next.delete(value)
+  return next
+}
