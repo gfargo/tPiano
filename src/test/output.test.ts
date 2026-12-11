@@ -14,7 +14,12 @@ import {
   StreamOutput,
   type NoteSamples,
 } from '../audio/output.js'
-import { filePlayers, streamPlayers } from '../audio/players.js'
+import {
+  ffplayProgress,
+  filePlayers,
+  soxProgress,
+  streamPlayers,
+} from '../audio/players.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
 
@@ -64,6 +69,81 @@ test('a note is in the stream within the lead time of the key press', (t) => {
   // added a process start and a sound device open on top of the player.
   t.true(delay >= 0)
   t.true(delay <= LEAD + 1 / SAMPLE_RATE, `${delay}`)
+})
+
+test('a player that starts reading late does not leave every note late', (t) => {
+  const { time, sink, output, run } = streamOutput()
+  // A second of audio goes out, but the player has only read a fifth of it.
+  run(1)
+  output.syncToPlayer({ readSeconds: 0.2 })
+  t.true(Math.abs(output.now() - 0.2) < 1e-9)
+  // Nothing more goes out until the player has caught up to the lead.
+  const written = sink.mono.length
+  run(0.5)
+  t.is(sink.mono.length, written)
+  run(0.5)
+  // From then on the stream stays one lead ahead of the player.
+  output.syncToPlayer({ readSeconds: 1.2 })
+  const pressedAt = output.now()
+  output.noteOn(60)
+  run(0.1)
+  const delay = firstSound(sink.mono) / SAMPLE_RATE - pressedAt
+  t.true(delay >= 0)
+  t.true(delay <= LEAD + 1 / SAMPLE_RATE, `${delay}`)
+  t.true(time.time > 2 - 1e-9)
+})
+
+test('a player with an empty queue gets the next lead of audio at once', (t) => {
+  const { sink, output, run } = streamOutput()
+  run(1)
+  // The player says its queue is empty: it has read everything written.
+  output.syncToPlayer({ queuedBytes: 0 })
+  t.true(Math.abs(output.now() - sink.mono.length / SAMPLE_RATE) < 1e-9)
+  // A full queue reads as the player being that far behind.
+  output.syncToPlayer({ queuedBytes: SAMPLE_RATE * 4 * 0.5 })
+  t.true(Math.abs(output.now() - (sink.mono.length / SAMPLE_RATE - 0.5)) < 1e-9)
+  run(0.1)
+})
+
+test('small differences from the player leave the clock alone', (t) => {
+  const { output, run } = streamOutput()
+  run(1)
+  const before = output.now()
+  output.syncToPlayer({ readSeconds: before - 0.01 })
+  output.syncToPlayer({ readSeconds: before + 0.01 })
+  t.is(output.now(), before)
+})
+
+test('reads the progress SoX and ffplay print', (t) => {
+  t.deepEqual(
+    soxProgress(
+      'In:0.00% 00:00:01.23 [00:00:00.00] Out:27.1k [      |      ]        Clip:0    '
+    ),
+    { readSeconds: 1.23 }
+  )
+  t.deepEqual(soxProgress('In:0.00% 01:02:03.50 [00:00:00.00] Out:0'), {
+    readSeconds: 3723.5,
+  })
+  t.is(soxProgress('  Encoding: Signed PCM'), undefined)
+  t.is(soxProgress('play FAIL sox: no default audio device'), undefined)
+  t.deepEqual(
+    ffplayProgress(
+      '   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0   '
+    ),
+    { queuedBytes: 12 * 1024 }
+  )
+  t.deepEqual(
+    ffplayProgress(
+      '    nan M-A:    nan fd=   0 aq=    0KB vq=    0KB sq=    0B f=0/0'
+    ),
+    { queuedBytes: 0 }
+  )
+  t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
+  // Both players are asked to report progress, or there'd be none to read.
+  const [sox, ffplay] = streamPlayers('darwin')
+  t.true(sox?.args(SAMPLE_RATE, 2).includes('-S'))
+  t.false(sox?.args(SAMPLE_RATE, 2).includes('-q'))
+  t.true(ffplay?.args(SAMPLE_RATE, 2).includes('-stats'))
 })
 
 test('releasing a key fades the note out with no click', (t) => {

@@ -11,6 +11,7 @@ import {
   parseStreamPlayer,
   streamPlayers,
   type FilePlayer,
+  type PlayerProgress,
   type StreamPlayer,
 } from './players.js'
 import type { SampleLibrary } from './samples.js'
@@ -33,6 +34,13 @@ export const RELEASE_FADE = 0.15
 How quickly a ringing note makes way when its key is struck again.
 */
 export const RESTRIKE_FADE = 0.03
+
+/**
+How far the clock may drift from a player's own progress report before it
+is moved to match. Reports come every few hundredths of a second, so this
+keeps small jitter from nudging the clock back and forth.
+*/
+const PLAYER_SYNC_TOLERANCE = 0.02
 
 const NOTE_GAIN = 0.8
 
@@ -284,6 +292,23 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   close(): void {
     this.timers.clearRepeat(this.interval)
     this.sink.close()
+  }
+
+  /**
+  Line the clock up with how much audio the player has read so far. The
+  clock otherwise runs on wall time alone, so audio written before the player
+  starts reading, or while it falls behind, waits in the pipe for good and
+  every note plays that much late.
+  */
+  syncToPlayer(progress: PlayerProgress): void {
+    const readSeconds =
+      'readSeconds' in progress
+        ? progress.readSeconds
+        : (this.mixer.frame - progress.queuedBytes / (CHANNELS * 2)) /
+          this.sampleRate
+    if (Math.abs(readSeconds - this.now()) > PLAYER_SYNC_TOLERANCE) {
+      this.startedAt = this.clock() - readSeconds
+    }
   }
 
   /**
@@ -617,9 +642,19 @@ const startStreamPlayer = async (
     }
 
     let errorText = ''
+    let partial = ''
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => {
-      errorText += chunk
+      const lines = (partial + chunk).split(/[\n\r]/v)
+      partial = lines.pop() ?? ''
+      for (const line of lines) {
+        const progress = player.progress?.(line)
+        if (progress) {
+          output.syncToPlayer(progress)
+        } else if (!settled && line.trim() !== '') {
+          errorText += line + '\n'
+        }
+      }
     })
 
     let settled = false
@@ -645,7 +680,8 @@ const startStreamPlayer = async (
       fail(error.message)
     })
     child.once('exit', (code) => {
-      const reason = errorText.trim().split('\n', 1)[0]
+      const lines = errorText.trim().split('\n')
+      const reason = lines.find((line) => /fail|error/iv.test(line)) ?? lines[0]
       fail(
         reason === undefined || reason === ''
           ? `quit with code ${String(code)}`
@@ -655,8 +691,6 @@ const startStreamPlayer = async (
 
     const timer = setTimeout(() => {
       settled = true
-      child.stderr?.removeAllListeners('data')
-      child.stderr?.resume()
       child.once('exit', () => {
         output.reportProblem(`${player.name} stopped, so there's no sound`)
       })
