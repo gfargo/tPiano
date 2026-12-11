@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/gfargo/tPiano/compare/v0.1.2...v0.2.0) (2026-12-11)
+
+
+### 🌟 New Features
+
+* polish the terminal UI with a help screen, pinned footer, no-color keyboard and Ctrl+Z ([#6](https://github.com/gfargo/tPiano/issues/6)) ([fdb2873](https://github.com/gfargo/tPiano/commit/fdb2873c7de884f4f92387c984d3c5865fa8d9e6))
+
 ## [0.1.2](https://github.com/gfargo/tPiano/compare/v0.1.1...v0.1.2) (2026-12-11)
 
 
