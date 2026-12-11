@@ -1,10 +1,21 @@
 # tPiano 🎹
 
 [![npm](https://img.shields.io/npm/v/@gfargo/tpiano)](https://www.npmjs.com/package/@gfargo/tpiano)
+[![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Built with Ink](https://img.shields.io/badge/built%20with-Ink-7c3aed)](https://github.com/vadimdemedes/ink)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A playable piano for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
+A piano for your terminal, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
-Hold keys to sustain notes, play chords, use a sustain pedal, and move across all 88 keys of a piano.
+Play it from your computer keyboard: hold keys to sustain notes, play chords, use a sustain pedal and move across all 88 keys. Every note is a sample synthesized by tPiano's own script, and it plays through an audio player you already have.
+
+![tPiano playing a short melody, then C, F and G major chords, then an arpeggio with the sustain pedal down and a run an octave higher](docs/screenshots/demo.gif)
+
+- **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
+- **A sustain pedal** on `Space` that keeps notes ringing after you let go
+- **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
+- **Any terminal**: exact releases where the terminal reports them, an estimate from auto-repeat everywhere else
+- **No audio libraries**: notes play through `afplay`, `pw-play`, `ffplay` or another player on your `PATH`
 
 ## Install
 
@@ -19,49 +30,75 @@ tpiano
 
 ## Playing
 
-| Keys                        | What they do                 |
-| --------------------------- | ---------------------------- |
-| `A S D F G H J K O L P ; '` | Play notes (white keys)      |
-| `W E T Y U`                 | Play the sharps (black keys) |
-| `Space`                     | Sustain pedal                |
-| `Z` / `X` or `↓` / `↑`      | Octave down / up             |
-| `←` / `→`                   | Show fewer / more octaves    |
-| `M`                         | Mute                         |
-| `Esc`                       | All notes off                |
-| `?`                         | Show or hide the help        |
-| `Ctrl+C`                    | Quit                         |
-
-Options:
+The home row plays the white keys and the row above it plays the black keys, like most music software:
 
 ```text
---octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
---octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
---mute, -m     Start with sound off
---player       Command that plays a .wav file, e.g. "ffplay -nodisp -autoexit"
+  W   E       T   Y   U       O   P
+A   S   D   F   G   H   J   K   L   ;   '
+C   D   E   F   G   A   B   C   D   E   F
 ```
+
+Hold several keys for a chord, and hold `Space` for the sustain pedal.
+
+![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
+
+| Keys                   | What they do                 |
+| ---------------------- | ---------------------------- |
+| `A`–`K` `L` `;` `'`    | Play notes (white keys)      |
+| `W E T Y U O P`        | Play the sharps (black keys) |
+| `Space`                | Sustain pedal                |
+| `Z` / `X` or `↓` / `↑` | Octave down / up             |
+| `←` / `→`              | Show fewer / more octaves    |
+| `M`                    | Mute                         |
+| `Esc`                  | All notes off                |
+| `?`                    | Show or hide the help        |
+| `Ctrl+C`               | Quit                         |
+
+### Screens
+
+| Holding a chord                                                                 | Sustain pedal                                                                                   |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| ![C, E and G held, lit in blue on two octaves](docs/screenshots/held-chord.png) | ![Released notes ringing in light blue with the pedal down](docs/screenshots/sustain-pedal.png) |
+
+| Four octaves                                                                          | Estimated releases                                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![Four octaves from C2 to C6 with the help hidden](docs/screenshots/four-octaves.png) | ![The status line reads Key release: estimated](docs/screenshots/estimated-mode.png) |
+
+Run `tpiano --help` for every option and key:
+
+![The output of tpiano --help](docs/screenshots/help.png)
+
+### Options
+
+| Option           | What it does                                                             |
+| ---------------- | ------------------------------------------------------------------------ |
+| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                 |
+| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)       |
+| `--mute`, `-m`   | Start with the sound off                                                 |
+| `--player`       | Command that plays a .wav file, for example `"ffplay -nodisp -autoexit"` |
 
 ## Key releases and your terminal
 
-Terminals traditionally only tell programs that a key was pressed, never that it was let go, so a terminal piano couldn't know when to stop a note. tPiano uses the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Ink supports since version 6.7, to get real press, repeat and release events.
+Terminals have traditionally told programs only that a key was pressed, never that it was let go, so a terminal piano couldn't know when to stop a note. tPiano uses the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which Ink supports since version 6.7, to get separate press, repeat and release events.
 
-Terminals that report key releases:
+These terminals report key releases:
 
-- kitty, Ghostty, foot, Alacritty, Warp, Rio
+- kitty, Ghostty, foot, Alacritty, Warp and Rio
 - iTerm2 3.5 or newer
 - WezTerm, with `enable_kitty_keyboard = true` in its config
 - Windows Terminal 1.25 or newer
-- VS Code's terminal 1.109 or newer
+- The VS Code terminal, 1.109 or newer
 
-In other terminals (macOS Terminal, GNOME Terminal, and anything inside tmux for now), tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out instead of stopping when you let go, a held note may sound a second time when auto-repeat starts, and `Space` toggles the pedal instead of being held. The status line shows which of the two modes you're in.
+In other terminals, such as macOS Terminal, GNOME Terminal and anything inside tmux for now, tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out a little past the moment you let go, a held note may sound a second time when auto-repeat starts, and `Space` toggles the pedal instead of being held. The status line shows which of the two modes you're in.
 
 ## Sound
 
-tPiano plays its notes through a command-line audio player it finds on your `PATH`:
+tPiano plays each note through a command-line audio player it finds on your `PATH`:
 
-- macOS: `afplay` (built in)
-- Linux: `pw-play`, `paplay` or `aplay`
-- Anywhere: `ffplay`, `play` (from SoX) or `mpv`
-- Windows: any of the above, or PowerShell as a last resort, which is slower to start each note
+- **macOS:** `afplay`, which is built in
+- **Linux:** `pw-play`, `paplay` or `aplay`
+- **Anywhere:** `ffplay`, `play` (from SoX) or `mpv`
+- **Windows:** any of the above, or PowerShell as a last resort, which is slower to start each note
 
 To use another player, pass `--player` or set `TPIANO_PLAYER`. Put `{file}` where the sound file goes, or leave it out and the file is added at the end:
 
@@ -69,7 +106,7 @@ To use another player, pass `--player` or set `TPIANO_PLAYER`. Put `{file}` wher
 tpiano --player "mpv --no-video --really-quiet {file}"
 ```
 
-The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`, with no dependencies.
+The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again.
 
 ## Development
 
@@ -97,11 +134,16 @@ src/
 └── test/                    Tests (AVA and ink-testing-library)
 scripts/generate-notes.mjs   Note sample generator
 assets/piano-sounds/         The 88 note samples
+docs/screenshots/            Screenshots used in this readme
 ```
 
 ## Releasing
 
 Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and publishes it to npm from GitHub Actions, with provenance.
+
+## Contributing
+
+Bug reports and pull requests are welcome. If a terminal reports key releases and isn't in the list above, open an issue with its name and version so it can be added.
 
 ## License
 

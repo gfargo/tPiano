@@ -29,7 +29,7 @@ const cli = meow(
     or mpv anywhere; PowerShell on Windows as a last resort (slower to start).
 
   Keys
-    A S D F G H J K O L P ; '   play notes, W E T Y U play the sharps
+    A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Space                       sustain pedal
     Z / X, ↓ / ↑                octave down / up
     ← / →                       show fewer / more octaves
