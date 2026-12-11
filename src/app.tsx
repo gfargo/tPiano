@@ -362,19 +362,22 @@ export default function App({
       paddingY={roomy ? 1 : 0}
       height={height}
     >
-      <Text wrap="truncate-end">
-        <Text bold color="cyan">
-          tPiano
+      {/* The header, error line and footer never shrink; the middle does. */}
+      <Box flexShrink={0}>
+        <Text wrap="truncate-end">
+          <Text bold color="cyan">
+            tPiano
+          </Text>
+          <Text>{`  octave ${octave}  `}</Text>
+          <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
+            sustain {sustain ? 'on' : 'off'}
+          </Text>
+          <Text dimColor={muted || !player}>{`  ${soundText}`}</Text>
+          {mode === 'estimated' ? (
+            <Text dimColor>{'  releases estimated'}</Text>
+          ) : null}
         </Text>
-        <Text>{`  octave ${octave}  `}</Text>
-        <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
-          sustain {sustain ? 'on' : 'off'}
-        </Text>
-        <Text dimColor={muted || !player}>{`  ${soundText}`}</Text>
-        {mode === 'estimated' ? (
-          <Text dimColor>{'  releases estimated'}</Text>
-        ) : null}
-      </Text>
+      </Box>
       {showHelp ? (
         <Box
           flexDirection="column"
@@ -399,17 +402,19 @@ export default function App({
           </Text>
         </Box>
       )}
-      <Text color="red" wrap="truncate-end">
-        {/* A blank line keeps the footer still when an error comes and goes. */}
-        {error ?? ' '}
-      </Text>
-      <Text dimColor wrap="truncate-end">
-        {showHelp
-          ? '? or Esc closes help'
-          : width - 2 >= FOOTER.length
-            ? FOOTER
-            : NARROW_FOOTER}
-      </Text>
+      <Box flexShrink={0} flexDirection="column">
+        <Text color="red" wrap="truncate-end">
+          {/* A blank line keeps the footer still when an error comes and goes. */}
+          {error ?? ' '}
+        </Text>
+        <Text dimColor wrap="truncate-end">
+          {showHelp
+            ? '? or Esc closes help'
+            : width - 2 >= FOOTER.length
+              ? FOOTER
+              : NARROW_FOOTER}
+        </Text>
+      </Box>
     </Box>
   )
 }
@@ -425,16 +430,17 @@ Every key, one to a line, with how this terminal reports key releases.
 function Help({ width, release }: HelpProps) {
   const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
   return (
-    <Box flexDirection="column">
+    // Rows keep their height in a short window; the end is cut off instead.
+    <Box flexDirection="column" flexShrink={0}>
       {HELP.map(([keys, text]) => (
-        <Box key={keys}>
+        <Box key={keys} flexShrink={0}>
           <Box width={keyWidth} flexShrink={0}>
             <Text bold>{keys}</Text>
           </Box>
           <Text wrap="truncate-end">{text}</Text>
         </Box>
       ))}
-      <Box marginTop={1} width={width}>
+      <Box marginTop={1} width={width} flexShrink={0}>
         <Text dimColor wrap="wrap">
           Key release: {release}
         </Text>
