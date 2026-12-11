@@ -1,7 +1,8 @@
 import path from 'node:path'
-import { Box, Text, useInput, useWindowSize } from 'ink'
+import { useApp, useInput, useWindowSize } from 'ink'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioEngine, type Player } from './audio.js'
+import { Box, Text } from './components/ink.js'
 import Keyboard, {
   WHITE_KEY_WIDTH,
   type KeyState,
@@ -15,6 +16,7 @@ import {
   noteLabel,
   sampleFileName,
 } from './notes.js'
+import { suspendToShell } from './terminal.js'
 
 export type AppProps = {
   readonly initialOctave?: number
@@ -27,12 +29,35 @@ export type AppProps = {
 const PEDAL = ' '
 const MAX_DISPLAY_OCTAVES = 4
 
+/**
+Smallest window tPiano draws in: one octave of keys, the status line and the
+footer. Below it, a message asks for a bigger window.
+*/
+export const MIN_COLUMNS = 44
+export const MIN_ROWS = 12
+
 const modeText: Record<InputMode, string> = {
   unknown: 'waiting for the first key',
   native: 'reported by your terminal',
   estimated:
     "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
 }
+
+const HELP: Array<[string, string]> = [
+  ["A S D F G H J K L ; '", 'play notes'],
+  ['W E T Y U O P', 'play the sharps'],
+  ['Space', 'sustain pedal (hold it, or tap it on and off)'],
+  ['Z X  or  ↓ ↑', 'octave down / up'],
+  ['← →', 'show fewer / more octaves'],
+  ['M', 'mute'],
+  ['Esc', 'all notes off, or close this help'],
+  ['?', 'show or hide this help'],
+  ['Ctrl+Z', 'suspend (type fg to come back)'],
+  ['Ctrl+C', 'quit'],
+]
+
+const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
+const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
 export default function App({
   initialOctave = 4,
@@ -41,7 +66,8 @@ export default function App({
   muted: initiallyMuted = false,
   soundsDirectory,
 }: AppProps) {
-  const { columns } = useWindowSize()
+  const { columns, rows } = useWindowSize()
+  const { suspendTerminal } = useApp()
 
   const [octave, setOctave] = useState(() => clampOctave(initialOctave))
   const [octaves, setOctaves] = useState(initialOctaves)
@@ -50,7 +76,9 @@ export default function App({
   const [sustain, setSustain] = useState(false)
   const [muted, setMuted] = useState(initiallyMuted || !player)
   const [mode, setMode] = useState<InputMode>('unknown')
-  const [showHelp, setShowHelp] = useState(true)
+  const [showHelp, setShowHelp] = useState(false)
+  // The status line shows a blank when there is no error, so it can't default.
+  // eslint-disable-next-line unicorn/prefer-default-parameters
   const [error, setError] = useState<string | undefined>()
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
@@ -241,6 +269,19 @@ export default function App({
 
     setMode(tracker.mode)
 
+    if (key.ctrl) {
+      if (character === 'z') {
+        // Let go of every note first: nothing can stop them while suspended.
+        tracker.releaseAll()
+        changeSustain(false)
+        engine.stopAll()
+        setSounding(new Set())
+        void suspendToShell(suspendTerminal)
+      }
+
+      return
+    }
+
     if (character === 'x' || key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (character === 'z' || key.downArrow) {
@@ -261,6 +302,8 @@ export default function App({
 
       liveRef.current.muted = nextMuted
       setMuted(nextMuted)
+    } else if (showHelp && key.escape) {
+      setShowHelp(false)
     } else if (key.escape) {
       tracker.releaseAll()
       changeSustain(false)
@@ -295,48 +338,113 @@ export default function App({
     soundText = 'sound: muted'
   }
 
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+    return (
+      <Box flexDirection="column">
+        <Text bold>tPiano needs a bigger window</Text>
+        <Text>
+          It&apos;s {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
+        </Text>
+        <Text dimColor>Ctrl+C quits.</Text>
+      </Box>
+    )
+  }
+
+  // Short windows lose the blank rows first.
+  const roomy = height >= 16
+
   return (
-    <Box flexDirection="column" paddingX={1} paddingY={1}>
-      <Box gap={2}>
-        <Text bold color="cyan">
-          tPiano
+    <Box
+      flexDirection="column"
+      paddingX={1}
+      paddingY={roomy ? 1 : 0}
+      height={height}
+    >
+      {/* The header, error line and footer never shrink; the middle does. */}
+      <Box flexShrink={0}>
+        <Text wrap="truncate-end">
+          <Text bold color="cyan">
+            tPiano
+          </Text>
+          <Text>{`  octave ${octave}  `}</Text>
+          <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
+            sustain {sustain ? 'on' : 'off'}
+          </Text>
+          <Text dimColor={muted || !player}>{`  ${soundText}`}</Text>
+          {mode === 'estimated' ? (
+            <Text dimColor>{'  releases estimated'}</Text>
+          ) : null}
         </Text>
-        <Text>octave {octave}</Text>
-        <Text color={sustain ? 'yellow' : undefined}>
-          sustain {sustain ? 'on' : 'off'}
-        </Text>
-        <Text dimColor={muted}>{soundText}</Text>
       </Box>
-      <Box marginY={1}>
-        <Keyboard
-          startOctave={startOctave}
-          octaves={shownOctaves}
-          playOctave={octave}
-          stateOf={stateOf}
-        />
-      </Box>
-      <Text>
-        {playing.length > 0 ? (
-          <Text bold>{playing.join(' ')}</Text>
-        ) : (
-          <Text dimColor>Play with A S D F G H J K and W E T Y U</Text>
-        )}
-      </Text>
-      <Text dimColor>Key release: {modeText[mode]}</Text>
-      {error === undefined ? null : <Text color="red">{error}</Text>}
       {showHelp ? (
-        <Box flexDirection="column" marginTop={1}>
-          <Text dimColor>
-            A-K, L ; &apos; play notes · W E T Y U O P play sharps · Space
-            sustain pedal
-          </Text>
-          <Text dimColor>
-            Z/X or ↓/↑ change octave · ←/→ show fewer or more octaves · M mute ·
-            Esc all notes off
-          </Text>
-          <Text dimColor>? hide this help · Ctrl+C quit</Text>
+        <Box
+          flexDirection="column"
+          flexGrow={1}
+          marginTop={roomy ? 1 : 0}
+          overflow="hidden"
+        >
+          <Help width={width - 2} release={modeText[mode]} />
         </Box>
-      ) : null}
+      ) : (
+        <Box flexDirection="column" flexGrow={1}>
+          <Box marginY={roomy ? 1 : 0}>
+            <Keyboard
+              startOctave={startOctave}
+              octaves={shownOctaves}
+              playOctave={octave}
+              stateOf={stateOf}
+            />
+          </Box>
+          <Text bold wrap="truncate-end">
+            {playing.length > 0 ? playing.join(' ') : ' '}
+          </Text>
+        </Box>
+      )}
+      <Box flexShrink={0} flexDirection="column">
+        <Text color="red" wrap="truncate-end">
+          {/* A blank line keeps the footer still when an error comes and goes. */}
+          {error ?? ' '}
+        </Text>
+        <Text dimColor wrap="truncate-end">
+          {showHelp
+            ? '? or Esc closes help'
+            : width - 2 >= FOOTER.length
+              ? FOOTER
+              : NARROW_FOOTER}
+        </Text>
+      </Box>
+    </Box>
+  )
+}
+
+type HelpProps = {
+  readonly width: number
+  readonly release: string
+}
+
+/**
+Every key, one to a line, with how this terminal reports key releases.
+*/
+function Help({ width, release }: HelpProps) {
+  const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
+  return (
+    // Rows keep their height in a short window; the end is cut off instead.
+    <Box flexDirection="column" flexShrink={0}>
+      {HELP.map(([keys, text]) => (
+        <Box key={keys} flexShrink={0}>
+          <Box width={keyWidth} flexShrink={0}>
+            <Text bold>{keys}</Text>
+          </Box>
+          <Text wrap="truncate-end">{text}</Text>
+        </Box>
+      ))}
+      <Box marginTop={1} width={width} flexShrink={0}>
+        <Text dimColor wrap="wrap">
+          Key release: {release}
+        </Text>
+      </Box>
     </Box>
   )
 }

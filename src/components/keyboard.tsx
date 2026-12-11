@@ -1,5 +1,5 @@
-import { Box, Text } from 'ink'
 import React from 'react'
+import { noColor } from '../terminal.js'
 import {
   isBlackKey,
   isInRange,
@@ -8,6 +8,7 @@ import {
   noteName,
   octaveOf,
 } from '../notes.js'
+import { Box, Text } from './ink.js'
 
 /**
 Width of one white key, including its left border.
@@ -23,6 +24,7 @@ type Cell = {
   color?: string
   backgroundColor?: string
   bold?: boolean
+  inverse?: boolean
 }
 
 export type KeyboardProps = {
@@ -40,6 +42,21 @@ export type KeyboardProps = {
   playOctave: number
   stateOf: (midi: number) => KeyState
   showLabels?: boolean
+  /**
+  Draw without colors: black keys in inverse video, and a held or ringing
+  key filled with a shade, so the keyboard still reads with `NO_COLOR`.
+  Defaults to whether `NO_COLOR` is set.
+  */
+  monochrome?: boolean
+}
+
+/**
+Fill for a pressed (▒) or ringing (░) key when there are no colors.
+*/
+const SHADE: Record<KeyState, string | undefined> = {
+  idle: undefined,
+  down: '▒',
+  ringing: '░',
 }
 
 /**
@@ -89,6 +106,7 @@ export const layoutKeyboard = ({
   playOctave,
   stateOf,
   showLabels = true,
+  monochrome = noColor,
 }: KeyboardProps): Cell[][] => {
   const whites: number[] = []
   for (
@@ -130,11 +148,13 @@ export const layoutKeyboard = ({
         const isCenter =
           blackAt.get(column - 1) === black && blackAt.get(column + 1) === black
         const text = isCenter && row === BLACK_ROWS - 1 ? label(black) : ' '
+        const shade = monochrome ? SHADE[state] : undefined
         cells.push({
-          char: text,
+          char: shade !== undefined && text === ' ' ? shade : text,
           color: 'whiteBright',
           backgroundColor: blackBackground(state, isInRange(black)),
           bold: state === 'down',
+          inverse: monochrome && shade === undefined,
         })
         continue
       }
@@ -148,8 +168,9 @@ export const layoutKeyboard = ({
       const state = stateOf(white)
       const isLabelCell =
         row === BLACK_ROWS + WHITE_ROWS - 1 && column % WHITE_KEY_WIDTH === 2
+      const shade = monochrome ? SHADE[state] : undefined
       cells.push({
-        char: isLabelCell ? label(white) : ' ',
+        char: isLabelCell ? label(white) : (shade ?? ' '),
         color: 'black',
         backgroundColor: whiteBackground(state, isInRange(white)),
         bold: state === 'down',
@@ -169,11 +190,15 @@ export const layoutKeyboard = ({
     const text = `C${octaveOf(white)}`
     for (const [offset, char] of [...text].entries()) {
       const column = index * WHITE_KEY_WIDTH + 1 + offset
-      if (column < width) {
-        markers[column] = {
-          char,
-          color: octaveOf(white) === playOctave ? 'yellow' : 'gray',
-        }
+      if (column >= width) {
+        continue
+      }
+
+      const isPlayOctave = octaveOf(white) === playOctave
+      markers[column] = {
+        char,
+        color: isPlayOctave ? 'yellow' : 'gray',
+        bold: isPlayOctave,
       }
     }
   }
@@ -185,7 +210,8 @@ export const layoutKeyboard = ({
 const sameStyle = (a: Cell, b: Cell) =>
   a.color === b.color &&
   a.backgroundColor === b.backgroundColor &&
-  a.bold === b.bold
+  a.bold === b.bold &&
+  a.inverse === b.inverse
 
 function Row({ cells }: { readonly cells: Cell[] }) {
   const runs: Cell[] = []
@@ -204,6 +230,7 @@ function Row({ cells }: { readonly cells: Cell[] }) {
         <Text
           key={index}
           bold={run.bold}
+          inverse={run.inverse}
           color={run.color}
           backgroundColor={run.backgroundColor}
         >
