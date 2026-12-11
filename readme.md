@@ -72,6 +72,8 @@ Record a short part, then play over it while it repeats. The looper works like [
 3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
 4. Press `Enter` to stop recording and just listen, and again to record more.
 
+![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm](docs/screenshots/looper.png)
+
 | Keys        | What they do                                                  |
 | ----------- | ------------------------------------------------------------- |
 | `Enter`     | Count in, close the first loop, start or stop overdubbing     |
