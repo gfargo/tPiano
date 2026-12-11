@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/gfargo/tPiano/compare/v0.3.0...v0.3.1) (2026-12-11)
+
+
+### 📝 Documentation
+
+* add a looper screenshot and refresh both help screenshots ([c5887eb](https://github.com/gfargo/tPiano/commit/c5887ebb1e8616d528a1e9407dcbd1ac8118b811))
+* add a looper screenshot and refresh the help screenshots ([701adf5](https://github.com/gfargo/tPiano/commit/701adf54a0f864eb6bb5f36168d4c3dd33fe4b5c))
+
 ## [0.3.0](https://github.com/gfargo/tPiano/compare/v0.2.0...v0.3.0) (2026-12-11)
 
 
