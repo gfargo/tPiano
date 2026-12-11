@@ -46,3 +46,26 @@ test('colors pressed keys', (t) => {
   t.is(rows[4]![2]!.backgroundColor, 'cyan')
   t.is(rows[4]![7]!.backgroundColor, 'white')
 })
+
+test('reads without colors: black keys inverse, pressed keys shaded', (t) => {
+  const rows = layoutKeyboard({
+    startOctave: 4,
+    octaves: 1,
+    playOctave: 4,
+    monochrome: true,
+    stateOf(midi) {
+      if (midi === midiFor('C', 4)) {
+        return 'down'
+      }
+
+      return midi === midiFor('D', 4) ? 'ringing' : 'idle'
+    },
+  })
+  // C# is a black key at rest.
+  t.true(rows[0]![5]!.inverse)
+  // C is held, D rings on the pedal.
+  t.is(rows[3]![2]!.char, '▒')
+  t.is(rows[3]![7]!.char, '░')
+  // The key letter stays readable on a held key.
+  t.is(rows[4]![2]!.char, 'A')
+})
