@@ -1,5 +1,5 @@
 {
-  "name": "tpiano",
+  "name": "@gfargo/tpiano",
   "version": "0.1.0",
   "description": "A playable piano for your terminal, built with React and Ink.",
   "license": "MIT",
@@ -14,6 +14,9 @@
   "engines": {
     "node": ">=22"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "prestart": "yarn build",
     "start": "node dist/cli.js",
@@ -21,7 +24,6 @@
     "dev": "tsc --watch",
     "generate-notes": "node scripts/generate-notes.mjs",
     "prepack": "yarn build",
-    "release": "release-it",
     "lint": "prettier --check . && xo",
     "lint:fix": "prettier --write . && xo --fix",
     "pretest": "yarn build",
@@ -30,7 +32,8 @@
   "files": [
     "dist",
     "!dist/test",
-    "assets/piano-sounds"
+    "assets/piano-sounds",
+    "changelog.md"
   ],
   "keywords": [
     "piano",
@@ -48,14 +51,12 @@
     "react": "^19.3.0"
   },
   "devDependencies": {
-    "@release-it/conventional-changelog": "^12.0.2",
     "@types/node": "^22",
     "@types/react": "^19.3.0",
     "ava": "^8.6.0",
     "eslint-config-xo-react": "^0.34.0",
     "ink-testing-library": "^4.0.0",
     "prettier": "^3.10.0",
-    "release-it": "^21.2.0",
     "typescript": "^6.0.3",
     "xo": "^5.0.1"
   },

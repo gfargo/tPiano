@@ -9,9 +9,9 @@ Hold keys to sustain notes, play chords, use a sustain pedal, and move across al
 tPiano needs Node.js 22 or newer.
 
 ```bash
-npx tpiano
+npx @gfargo/tpiano
 # or
-npm install --global tpiano
+npm install --global @gfargo/tpiano
 tpiano
 ```
 
@@ -96,6 +96,10 @@ src/
 scripts/generate-notes.mjs   Note sample generator
 assets/piano-sounds/         The 88 note samples
 ```
+
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and publishes it to npm from GitHub Actions, with provenance.
 
 ## License
 
