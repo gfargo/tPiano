@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.2](https://github.com/gfargo/tPiano/compare/v0.4.1...v0.4.2) (2026-12-12)
+
+
+### 📦 Code Refactoring
+
+* stream through @gfargo/tsoundkit/stream ([13a1ed4](https://github.com/gfargo/tPiano/commit/13a1ed41ed3a6faf984d45a6a88cef7b0fc51328))
+* stream through tSoundKit 0.2.0 ([b14234c](https://github.com/gfargo/tPiano/commit/b14234cdc205324a08990fc10bb16930a7ad8983))
+* use tSoundKit 0.2.0's start failures and player messages ([8487f72](https://github.com/gfargo/tPiano/commit/8487f721f678cb68d8e4ae0d79756129b0929aee))
+
 ## [0.4.1](https://github.com/gfargo/tPiano/compare/v0.4.0...v0.4.1) (2026-12-12)
 
 
