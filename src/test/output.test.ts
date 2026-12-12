@@ -16,7 +16,9 @@ import {
   RELEASE_FADE,
   SAMPLE_RATE,
   SilentOutput,
+  STARTUP_SECONDS,
   StreamOutput,
+  STUCK_SECONDS,
   type NoteSamples,
 } from '../audio/output.js'
 import {
@@ -551,15 +553,17 @@ test('without a player the output keeps time and writes nothing', (t) => {
   t.true(output.frame - frame > 0.4 * SAMPLE_RATE)
 })
 
-test('a player that takes nothing for a while is reported stuck once', (t) => {
+const stuckSetup = () => {
   const time = new FakeTime()
   let stuck = 0
+  let taking = false
+  let drain: (() => void) | undefined
   const output = new StreamOutput({
-    name: 'stalls',
+    name: 'player',
     sink: {
-      write: () => false,
-      onDrain() {
-        // Never drains.
+      write: () => taking,
+      onDrain(callback) {
+        drain = callback
       },
       close() {
         // Nothing to close.
@@ -574,11 +578,75 @@ test('a player that takes nothing for a while is reported stuck once', (t) => {
     stuck++
   }
 
-  for (let step = 0; step < 400; step++) {
-    time.time += 0.005
-    output.pump()
+  const run = (seconds: number, each?: (step: number) => void) => {
+    for (let step = 0; step < Math.round(seconds / 0.005); step++) {
+      time.time += 0.005
+      each?.(step)
+      output.pump()
+    }
   }
 
-  t.is(stuck, 1)
+  const startTaking = () => {
+    taking = true
+    drain?.()
+  }
+
+  return {
+    output,
+    run,
+    startTaking,
+    stopTaking() {
+      taking = false
+    },
+    stuck: () => stuck,
+  }
+}
+
+test('a player that never starts reading is reported stuck once', (t) => {
+  const { output, run, stuck } = stuckSetup()
+  run(STARTUP_SECONDS - 0.5)
+  t.is(stuck(), 0)
+  run(2)
+  t.is(stuck(), 1)
+  output.close()
+})
+
+test('a player slow to open its sound device is given time', (t) => {
+  // SoX on macOS can take a few seconds before it reads anything.
+  const { output, run, startTaking, stuck } = stuckSetup()
+  run(3)
+  startTaking()
+  run(5)
+  t.is(stuck(), 0)
+  output.close()
+})
+
+test('a player that stops taking audio after playing is stuck soon', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  run(STUCK_SECONDS - 0.2)
+  t.is(stuck(), 0)
+  run(0.5)
+  t.is(stuck(), 1)
+  output.close()
+})
+
+test('a player that still reports progress is not stuck', (t) => {
+  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
+  startTaking()
+  run(1)
+  stopTaking()
+  let read = 1
+  run(4, (step) => {
+    if (step % 20 !== 0) {
+      return
+    }
+
+    read += 0.1
+    output.syncToPlayer({ readSeconds: read })
+  })
+  t.is(stuck(), 0)
   output.close()
 })

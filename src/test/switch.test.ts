@@ -73,6 +73,7 @@ const setUp = (players: StreamPlayer[]) => {
     name: players[0]!.name,
     sink: undefined,
     samples,
+    startupSeconds: 1,
   })
   const notices: string[] = []
   const problems: string[] = []
