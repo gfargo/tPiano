@@ -1,4 +1,4 @@
-import type { Clock, Sink, Timers } from '../audio/output.js'
+import type { Clock, Sink, Timers } from '@gfargo/tsoundkit/stream'
 
 /**
 A clock that only moves when a test says so, and timers that never fire on
@@ -8,6 +8,10 @@ export class FakeTime {
   time = 0
   readonly clock: Clock = () => this.time
   readonly timers: Timers = {
+    set: () => 0,
+    clear() {
+      // Nothing to clear.
+    },
     repeat: () => 0,
     clearRepeat() {
       // Nothing to clear.
