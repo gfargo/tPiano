@@ -390,9 +390,11 @@ test.serial(
     notice('sox stopped, so sound moved to ffplay')
     await delay(20)
     t.true(lastFrame()?.includes('sound moved to ffplay'))
-    problem("ffplay keeps stopping, so there's no sound")
+    problem(
+      'Sound players keep stopping, so sound is off. Restart tPiano to try again.'
+    )
     await delay(20)
-    t.true(lastFrame()?.includes('ffplay keeps stopping'))
+    t.true(lastFrame()?.includes('Sound players keep stopping'))
     t.false(lastFrame()?.includes('sound moved to ffplay'))
     unmount()
   }

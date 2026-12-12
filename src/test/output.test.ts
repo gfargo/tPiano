@@ -13,24 +13,25 @@ import {
   streamPlayers,
 } from '@gfargo/tsoundkit/players'
 import {
+  AudioStream,
+  launchStreamPlayer,
+  type LaunchPlayer,
+} from '@gfargo/tsoundkit/stream'
+import { Mixer } from '../audio/mixer.js'
+import {
   FileOutput,
   installHint,
+  LEAD,
   openOutput,
   panFor,
-  PLAY_HEADROOM,
-  READ_HEADROOM,
   RELEASE_FADE,
   SAMPLE_RATE,
   SilentOutput,
-  STARTUP_SECONDS,
   StreamOutput,
-  STUCK_SECONDS,
   type NoteSamples,
 } from '../audio/output.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
-
-const LEAD = 0.03
 
 const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
   file: (midi) => `/samples/${midi}.wav`,
@@ -40,20 +41,23 @@ const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
 const streamOutput = (samples = fakeSamples()) => {
   const time = new FakeTime()
   const sink = new RecordingSink()
-  const output = new StreamOutput({
+  const mixer = new Mixer(SAMPLE_RATE)
+  const stream = new AudioStream({
+    renderer: mixer,
+    sampleRate: SAMPLE_RATE,
     name: 'test',
     sink,
-    samples,
     lead: LEAD,
     clock: time.clock,
     timers: time.timers,
   })
+  const output = new StreamOutput({ samples, mixer, stream })
   // Move time on in 5 ms steps, as the real pump does.
   const run = (seconds: number) => {
     const end = time.time + seconds
     while (time.time < end - 1e-9) {
       time.time = Math.min(end, time.time + 0.005)
-      output.pump()
+      stream.pump()
     }
   }
 
@@ -75,7 +79,10 @@ test('a note is in the stream within the lead time of the key press', (t) => {
   // The whole wait inside tPiano is the lead; the old player-per-note path
   // added a process start and a sound device open on top of the player.
   t.true(delay >= 0)
-  t.true(delay <= LEAD + (output.limiterDelay + 2) / SAMPLE_RATE, `${delay}`)
+  t.true(
+    delay <= LEAD + (output.stream.renderDelay + 2) / SAMPLE_RATE,
+    `${delay}`
+  )
 })
 
 test('keys pressed at any moment between pumps sound one lead later', (t) => {
@@ -96,68 +103,6 @@ test('keys pressed at any moment between pumps sound one lead later', (t) => {
 
   const spread = Math.max(...delays) - Math.min(...delays)
   t.true(spread <= 1.5 / SAMPLE_RATE, `${spread * 1000} ms`)
-})
-
-test('a player that starts reading late does not leave every note late', (t) => {
-  const { time, sink, output, run } = streamOutput()
-  // A second of audio goes out, but the player has only read a fifth of it.
-  run(1)
-  output.syncToPlayer({ readSeconds: 0.2 })
-  t.true(Math.abs(output.now() - (0.2 + READ_HEADROOM)) < 1e-9)
-  // Nothing more goes out until the player has caught up.
-  const written = sink.mono.length
-  run(0.5)
-  t.is(sink.mono.length, written)
-  run(0.5)
-  // From then on the stream stays a little ahead of the player.
-  output.syncToPlayer({ readSeconds: 1.2 })
-  const pressedAt = output.now()
-  output.noteOn(60)
-  run(0.1)
-  const delay = firstSound(sink.mono) / SAMPLE_RATE - pressedAt
-  t.true(delay >= 0)
-  t.true(delay <= LEAD + (output.limiterDelay + 2) / SAMPLE_RATE, `${delay}`)
-  t.true(time.time > 2 - 1e-9)
-})
-
-test('a player with an empty queue gets the next lead of audio at once', (t) => {
-  const { sink, output, run } = streamOutput()
-  run(1)
-  // The player says its queue is empty: it has read everything written.
-  output.syncToPlayer({ queuedBytes: 0 })
-  t.true(Math.abs(output.now() - sink.mono.length / SAMPLE_RATE) < 1e-9)
-  // A full queue reads as the player being that far behind.
-  output.syncToPlayer({ queuedBytes: SAMPLE_RATE * 4 * 0.5 })
-  t.true(Math.abs(output.now() - (sink.mono.length / SAMPLE_RATE - 0.5)) < 1e-9)
-  run(0.1)
-})
-
-test('small differences from the player leave the clock alone', (t) => {
-  const { output, run } = streamOutput()
-  run(1)
-  const before = output.now()
-  const inStep = before - READ_HEADROOM
-  output.syncToPlayer({ readSeconds: inStep - 0.04 })
-  output.syncToPlayer({ readSeconds: inStep + 0.01 })
-  t.is(output.now(), before)
-  // A player short of audio is caught up at once, a real pile-up drained.
-  output.syncToPlayer({ readSeconds: inStep + 0.05 })
-  t.true(Math.abs(output.now() - (before + 0.05)) < 1e-9)
-  output.syncToPlayer({ readSeconds: inStep - 0.2 })
-  t.true(Math.abs(output.now() - (before - 0.2)) < 1e-9)
-})
-
-test('a player that reports what it is playing gets headroom past it', (t) => {
-  const { sink, output, run } = streamOutput()
-  run(1)
-  // The player is 0.5 s in, with half a second queued up behind it.
-  output.syncToPlayer({ playingSeconds: 0.5 })
-  t.true(Math.abs(output.now() - (0.5 + PLAY_HEADROOM)) < 1e-9)
-  const written = sink.mono.length
-  run(0.3)
-  t.is(sink.mono.length, written)
-  run(0.2)
-  t.true(sink.mono.length > written)
 })
 
 test('reads the progress SoX and ffplay print', (t) => {
@@ -274,16 +219,6 @@ test('closing the stream ends the player', (t) => {
   t.true(sink.finished)
 })
 
-test('closing a player that has stopped taking audio stops it at once', (t) => {
-  const { sink, output, run } = streamOutput()
-  sink.write = () => false
-  output.noteOn(60)
-  run(0.01)
-  output.close()
-  t.true(sink.closed)
-  t.false(sink.finished)
-})
-
 test('low notes lean left and high notes right, gently', (t) => {
   t.true(panFor(36) < 0)
   t.is(panFor(64), 0)
@@ -387,6 +322,9 @@ test('finding no player is told apart from turning sound off', (t) => {
 test('a stream player that quits at once is reported', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     streamCommand: 'false',
+    // Long enough to see it quit on a busy machine.
+    launch: async (player, callbacks) =>
+      launchStreamPlayer(player, callbacks, { settleMs: 3000 }),
   })
   t.is(output.kind, 'silent')
   t.is(problems.length, 1)
@@ -496,7 +434,7 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   run(0.6)
   // The sine starts at zero, so its first sound is one frame in. Everything
   // reaches the player after the limiter's look-ahead.
-  const delay = output.limiterDelay
+  const delay = output.stream.renderDelay
   t.is(firstSound(sink.mono), on + delay + 1)
   const fadeEnd = off + delay + Math.round(RELEASE_FADE * SAMPLE_RATE)
   t.true(
@@ -557,132 +495,8 @@ test('the click sounds on its frame', (t) => {
 
   run(0.3)
   // The click fades in over half a millisecond from silence.
-  const start = firstSound(sink.mono) - output.limiterDelay
+  const start = firstSound(sink.mono) - output.stream.renderDelay
   t.true(start > 3000 && start < 3005, String(start))
-})
-
-test('a new player picks up the stream where the old one stopped', (t) => {
-  const { output, run } = streamOutput()
-  run(2)
-  const next = new RecordingSink()
-  output.replacePlayer(next, 'next')
-  t.is(output.name, 'next')
-  run(0.5)
-  // The new player counts from its own start, not the session's.
-  output.syncToPlayer({ readSeconds: 0.45 })
-  const before = next.left.length
-  run(0.2)
-  // Audio keeps flowing: the clock didn't jump back two seconds.
-  t.true(next.left.length - before > 0.15 * SAMPLE_RATE)
-})
-
-test('without a player the output keeps time and writes nothing', (t) => {
-  const { output, sink, run } = streamOutput()
-  run(0.2)
-  const written = sink.left.length
-  output.replacePlayer(undefined, 'stopped')
-  const { frame } = output
-  run(0.5)
-  t.is(sink.left.length, written)
-  t.true(output.frame - frame > 0.4 * SAMPLE_RATE)
-})
-
-const stuckSetup = () => {
-  const time = new FakeTime()
-  let stuck = 0
-  let taking = false
-  let drain: (() => void) | undefined
-  const output = new StreamOutput({
-    name: 'player',
-    sink: {
-      write: () => taking,
-      onDrain(callback) {
-        drain = callback
-      },
-      close() {
-        // Nothing to close.
-      },
-    },
-    samples: fakeSamples(),
-    lead: LEAD,
-    clock: time.clock,
-    timers: time.timers,
-  })
-  output.onStuck = () => {
-    stuck++
-  }
-
-  const run = (seconds: number, each?: (step: number) => void) => {
-    for (let step = 0; step < Math.round(seconds / 0.005); step++) {
-      time.time += 0.005
-      each?.(step)
-      output.pump()
-    }
-  }
-
-  const startTaking = () => {
-    taking = true
-    drain?.()
-  }
-
-  return {
-    output,
-    run,
-    startTaking,
-    stopTaking() {
-      taking = false
-    },
-    stuck: () => stuck,
-  }
-}
-
-test('a player that never starts reading is reported stuck once', (t) => {
-  const { output, run, stuck } = stuckSetup()
-  run(STARTUP_SECONDS - 0.5)
-  t.is(stuck(), 0)
-  run(2)
-  t.is(stuck(), 1)
-  output.close()
-})
-
-test('a player slow to open its sound device is given time', (t) => {
-  // SoX on macOS can take a few seconds before it reads anything.
-  const { output, run, startTaking, stuck } = stuckSetup()
-  run(3)
-  startTaking()
-  run(5)
-  t.is(stuck(), 0)
-  output.close()
-})
-
-test('a player that stops taking audio after playing is stuck soon', (t) => {
-  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
-  startTaking()
-  run(1)
-  stopTaking()
-  run(STUCK_SECONDS - 0.2)
-  t.is(stuck(), 0)
-  run(0.5)
-  t.is(stuck(), 1)
-  output.close()
-})
-
-test('a player that still reports progress is not stuck', (t) => {
-  const { output, run, startTaking, stopTaking, stuck } = stuckSetup()
-  startTaking()
-  run(1)
-  stopTaking()
-  let read = 1
-  run(4, (step) => {
-    if (step % 20 !== 0) {
-      return
-    }
-
-    read += 0.1
-    output.syncToPlayer({ readSeconds: read })
-  })
-  t.is(stuck(), 0)
-  output.close()
 })
 
 test('closing while a note rings fades it to silence instead of cutting it', (t) => {
@@ -697,4 +511,93 @@ test('closing while a note rings fades it to silence instead of cutting it', (t)
   // jump past that, and silence at the very end.
   t.true(biggestJump(tail) < 0.06, String(biggestJump(tail)))
   t.true(Math.abs(sink.left.at(-1)!) < 0.002, String(sink.left.at(-1)))
+})
+
+/**
+Starts players without processes: each start takes the next outcome, true
+for a player that keeps running and a string for why one didn't start.
+*/
+const fakeLaunch = (outcomes: Array<true | string>) => {
+  const running: Array<{ exit: () => void }> = []
+  const launch: LaunchPlayer = async (player, { attach }) => {
+    const outcome = outcomes.shift() ?? 'no more players'
+    attach(new RecordingSink())
+    if (outcome !== true) {
+      return `${player.name}: ${outcome}`
+    }
+
+    const child = new EventEmitter()
+    running.push({
+      exit() {
+        child.emit('exit', 0, null)
+      },
+    })
+    return Object.assign(child, {
+      kill: () => true,
+    })
+  }
+
+  return { launch, running }
+}
+
+const openFake = async (outcomes: Array<true | string>) => {
+  const time = new FakeTime()
+  const fake = fakeLaunch(outcomes)
+  const opened = await openOutput(fakeSamples(), {
+    streamCommand: 'fake-player',
+    available: () => true,
+    launch: fake.launch,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  const notices: string[] = []
+  const later: string[] = []
+  opened.output.listen({
+    notice(message) {
+      notices.push(message)
+    },
+    problem(message) {
+      later.push(message)
+    },
+  })
+  return { ...opened, ...fake, notices, later }
+}
+
+const settle = async () =>
+  new Promise((resolve) => {
+    setImmediate(resolve)
+  })
+
+test('a stream player that does not start says so the way tPiano does', async (t) => {
+  const { output, problems } = await openFake(['no audio device'])
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["fake-player didn't start: no audio device"])
+})
+
+test('a player that starts again after stopping is a notice', async (t) => {
+  const { output, running, notices, problems, later } = await openFake([
+    true,
+    true,
+  ])
+  t.is(output.kind, 'stream')
+  t.is(output.name, 'fake-player')
+  t.deepEqual(problems, [])
+  running[0]!.exit()
+  await settle()
+  t.deepEqual(notices, ['fake-player stopped (exit code 0) and started again'])
+  t.deepEqual(later, [])
+  t.is(output.name, 'fake-player')
+  output.close()
+})
+
+test('when no player will play, sound stops with a problem', async (t) => {
+  const { output, running, notices, later } = await openFake([true, 'gone'])
+  running[0]!.exit()
+  await settle()
+  t.deepEqual(notices, [])
+  t.deepEqual(later, [
+    "fake-player stopped (exit code 0) and no other player started, so there's no sound",
+  ])
+  t.is(output.name, 'stopped')
+  output.close()
 })
