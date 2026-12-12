@@ -26,9 +26,11 @@ export type StreamPlayer = {
 
 /**
 How far a player has got: the seconds of audio it has read from its input,
-or how much it is holding in its own queue.
+how much it is holding in its own queue, or the second of audio it is
+playing right now.
 */
-export type PlayerProgress = { readSeconds: number } | { queuedBytes: number }
+export type PlayerProgress =
+  { readSeconds: number } | { queuedBytes: number } | { playingSeconds: number }
 
 /**
 SoX's `-S` progress line, for instance
@@ -52,21 +54,24 @@ export const soxProgress = (line: string): PlayerProgress | undefined => {
 
 /**
 The `-stats` line of ffplay, for instance
-`   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0`: `aq`
-is the audio it has read but not played yet.
+`   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0`. The
+first number is the second of audio it is playing. Its queue of decoded
+audio isn't in `aq`, so that clock is the only true measure of how far
+behind it is. Until playback starts the clock reads `nan`, and `aq` (audio
+read but not yet decoded) is all there is to go on.
 */
 export const ffplayProgress = (line: string): PlayerProgress | undefined => {
+  const { clock } = /^\s*(?<clock>-?\d+\.\d+)\s/v.exec(line)?.groups ?? {}
+  if (clock !== undefined) {
+    return { playingSeconds: Number(clock) }
+  }
+
   const { kilobytes } = /\baq=\s*(?<kilobytes>\d+)KB/v.exec(line)?.groups ?? {}
   return kilobytes === undefined
     ? undefined
     : { queuedBytes: Number(kilobytes) * 1024 }
 }
 
-/**
-A command that plays one sound file and exits. The fallback when no stream
-player is installed: each note starts its own process, which is slower to
-start and can't be faded out.
-*/
 export type FilePlayer = {
   name: string
   command: string

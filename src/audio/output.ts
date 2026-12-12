@@ -36,11 +36,30 @@ How quickly a ringing note makes way when its key is struck again.
 export const RESTRIKE_FADE = 0.03
 
 /**
-How far the clock may drift from a player's own progress report before it
-is moved to match. Reports come every few hundredths of a second, so this
-keeps small jitter from nudging the clock back and forth.
+How far a player may run ahead of the clock (short of audio) before the
+clock jumps forward to match. Reports come every few hundredths of a
+second, so this keeps small jitter from moving the clock.
 */
 const PLAYER_SYNC_TOLERANCE = 0.02
+
+/**
+How much audio may wait in front of a player beyond the lead before the
+clock pulls back to drain it.
+*/
+const PLAYER_BACKLOG_TOLERANCE = 0.06
+
+/**
+How much audio, besides the lead, tPiano keeps waiting for a player past
+what it says it has read. With less, SoX's sound broke up on a test device.
+*/
+export const READ_HEADROOM = 0.06
+
+/**
+How far ahead of the second a player is playing tPiano writes, when the
+player reports that rather than how much it has read: enough for its sound
+device and the next chunk it decodes, so it never runs dry.
+*/
+export const PLAY_HEADROOM = 0.12
 
 const NOTE_GAIN = 0.8
 
@@ -303,10 +322,16 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   syncToPlayer(progress: PlayerProgress): void {
     const readSeconds =
       'readSeconds' in progress
-        ? progress.readSeconds
-        : (this.mixer.frame - progress.queuedBytes / (CHANNELS * 2)) /
-          this.sampleRate
-    if (Math.abs(readSeconds - this.now()) > PLAYER_SYNC_TOLERANCE) {
+        ? progress.readSeconds + READ_HEADROOM
+        : 'playingSeconds' in progress
+          ? progress.playingSeconds + PLAY_HEADROOM
+          : (this.mixer.frame - progress.queuedBytes / (CHANNELS * 2)) /
+            this.sampleRate
+    const drift = readSeconds - this.now()
+    // Catch up at once when the player is short of audio, but pull back only
+    // from a real pile-up: nudging back on every report starves the player
+    // in between and the sound breaks up.
+    if (drift > PLAYER_SYNC_TOLERANCE || drift < -PLAYER_BACKLOG_TOLERANCE) {
       this.startedAt = this.clock() - readSeconds
     }
   }
