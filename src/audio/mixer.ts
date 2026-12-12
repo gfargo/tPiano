@@ -56,6 +56,12 @@ milliseconds is enough to avoid a click.
 */
 const DEFAULT_FADE_SECONDS = 0.004
 
+/**
+Fade for a sound dropped to make room for a new one. Notes ring for seconds,
+so the one dropped may still be clearly heard: a quick fade, not a cut.
+*/
+const STEAL_FADE_SECONDS = 0.02
+
 export class Mixer {
   /**
   The next frame `render` will produce.
@@ -71,6 +77,7 @@ export class Mixer {
   */
   private readonly dropped = new Set<string>()
   private readonly defaultFade: number
+  private readonly stealFade: number
 
   constructor(
     readonly sampleRate: number,
@@ -78,6 +85,7 @@ export class Mixer {
     private readonly masterGain = 0.9
   ) {
     this.defaultFade = this.framesFor(DEFAULT_FADE_SECONDS)
+    this.stealFade = this.framesFor(STEAL_FADE_SECONDS)
   }
 
   get activeVoices(): number {
@@ -125,10 +133,11 @@ export class Mixer {
     this.voices.push(voice)
 
     if (this.voices.length > this.maxVoices) {
-      // Too many sounds at once: fade out the oldest.
+      // Too many sounds at once: fade out the oldest, which on a piano has
+      // died away the most.
       const oldest = this.voices.find((other) => other.stopAt === undefined)
       if (oldest) {
-        cut(oldest, start, this.defaultFade)
+        cut(oldest, start, this.stealFade)
       }
     }
 
@@ -211,7 +220,8 @@ export class Mixer {
   }
 
   /**
-  Mix the next `frames` frames into interleaved stereo.
+  Mix the next `frames` frames into interleaved stereo, at the master gain
+  and with no limiting: the output limits the mix on its way to the player.
   */
   render(frames: number): Float32Array {
     const output = new Float32Array(frames * CHANNELS)
@@ -250,7 +260,7 @@ export class Mixer {
     })
 
     for (const [index, value] of output.entries()) {
-      output[index] = softClip(value * this.masterGain)
+      output[index] = value * this.masterGain
     }
 
     this.frame = to
@@ -284,18 +294,3 @@ const levelAt = (voice: Voice, frame: number): number =>
   voice.stopAt === undefined || frame <= voice.stopAt
     ? voice.fadeFrom
     : voice.fadeFrom * Math.max(0, 1 - (frame - voice.stopAt) / voice.fade)
-
-const KNEE = 0.7
-
-/**
-Leaves quiet audio alone and rounds off peaks instead of clipping them hard.
-*/
-export const softClip = (value: number): number => {
-  const magnitude = Math.abs(value)
-  if (magnitude <= KNEE) {
-    return value
-  }
-
-  const over = (magnitude - KNEE) / (1 - KNEE)
-  return Math.sign(value) * (KNEE + (1 - KNEE) * Math.tanh(over))
-}
