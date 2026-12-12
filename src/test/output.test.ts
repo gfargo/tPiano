@@ -9,6 +9,8 @@ import {
   installHint,
   openOutput,
   panFor,
+  PLAY_HEADROOM,
+  READ_HEADROOM,
   RELEASE_FADE,
   SAMPLE_RATE,
   StreamOutput,
@@ -76,13 +78,13 @@ test('a player that starts reading late does not leave every note late', (t) => 
   // A second of audio goes out, but the player has only read a fifth of it.
   run(1)
   output.syncToPlayer({ readSeconds: 0.2 })
-  t.true(Math.abs(output.now() - 0.2) < 1e-9)
-  // Nothing more goes out until the player has caught up to the lead.
+  t.true(Math.abs(output.now() - (0.2 + READ_HEADROOM)) < 1e-9)
+  // Nothing more goes out until the player has caught up.
   const written = sink.mono.length
   run(0.5)
   t.is(sink.mono.length, written)
   run(0.5)
-  // From then on the stream stays one lead ahead of the player.
+  // From then on the stream stays a little ahead of the player.
   output.syncToPlayer({ readSeconds: 1.2 })
   const pressedAt = output.now()
   output.noteOn(60)
@@ -109,9 +111,28 @@ test('small differences from the player leave the clock alone', (t) => {
   const { output, run } = streamOutput()
   run(1)
   const before = output.now()
-  output.syncToPlayer({ readSeconds: before - 0.01 })
-  output.syncToPlayer({ readSeconds: before + 0.01 })
+  const inStep = before - READ_HEADROOM
+  output.syncToPlayer({ readSeconds: inStep - 0.04 })
+  output.syncToPlayer({ readSeconds: inStep + 0.01 })
   t.is(output.now(), before)
+  // A player short of audio is caught up at once, a real pile-up drained.
+  output.syncToPlayer({ readSeconds: inStep + 0.05 })
+  t.true(Math.abs(output.now() - (before + 0.05)) < 1e-9)
+  output.syncToPlayer({ readSeconds: inStep - 0.2 })
+  t.true(Math.abs(output.now() - (before - 0.2)) < 1e-9)
+})
+
+test('a player that reports what it is playing gets headroom past it', (t) => {
+  const { sink, output, run } = streamOutput()
+  run(1)
+  // The player is 0.5 s in, with half a second queued up behind it.
+  output.syncToPlayer({ playingSeconds: 0.5 })
+  t.true(Math.abs(output.now() - (0.5 + PLAY_HEADROOM)) < 1e-9)
+  const written = sink.mono.length
+  run(0.3)
+  t.is(sink.mono.length, written)
+  run(0.2)
+  t.true(sink.mono.length > written)
 })
 
 test('reads the progress SoX and ffplay print', (t) => {
@@ -130,7 +151,7 @@ test('reads the progress SoX and ffplay print', (t) => {
     ffplayProgress(
       '   1.23 M-A:  0.000 fd=   0 aq=   12KB vq=    0KB sq=    0B f=0/0   '
     ),
-    { queuedBytes: 12 * 1024 }
+    { playingSeconds: 1.23 }
   )
   t.deepEqual(
     ffplayProgress(
