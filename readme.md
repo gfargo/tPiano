@@ -111,6 +111,9 @@ Run `tpiano --help` for every option and key:
 | `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                         |
 | `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)               |
 | `--mute`, `-m`   | Start with the sound off                                                         |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                           |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)         |
+| `--no-click`     | No click while the loop plays (it still counts in)                               |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |

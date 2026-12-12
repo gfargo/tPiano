@@ -86,6 +86,21 @@ const recordOneBar = (
   return loopStart
 }
 
+test('starts with the tempo, grid and click it is given', (t) => {
+  const looper = new Looper(new FakeEngine(), {
+    tempo: 300,
+    quantize: '1/8',
+    metronome: false,
+  })
+  t.is(looper.tempo, 240)
+  t.is(looper.quantize, '1/8')
+  t.false(looper.metronome)
+  const plain = new Looper(new FakeEngine())
+  t.is(plain.tempo, 96)
+  t.is(plain.quantize, 'off')
+  t.true(plain.metronome)
+})
+
 test('counts in with a click on every beat, accented on the bar', (t) => {
   const { engine, looper } = newLooper()
   looper.record()

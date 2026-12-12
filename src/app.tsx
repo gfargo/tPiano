@@ -15,7 +15,7 @@ import Keyboard, {
   type KeyState,
 } from './components/keyboard.js'
 import { KeyTracker, type InputMode } from './key-tracker.js'
-import { Looper, type HeldNote } from './looper.js'
+import { Looper, type HeldNote, type LoopSettings } from './looper.js'
 import {
   clampOctave,
   isInRange,
@@ -31,6 +31,10 @@ export type AppProps = {
   readonly initialOctaves?: number
   readonly output?: NoteOutput
   readonly muted?: boolean
+  /**
+  The loop's tempo, grid and click to start with.
+  */
+  readonly loop?: LoopSettings
   /**
   A line to show under the keyboard until something else needs the space,
   e.g. how to get faster sound.
@@ -92,6 +96,7 @@ export default function App({
   initialOctaves = 2,
   output = NO_SOUND,
   muted: initiallyMuted = false,
+  loop: loopSettings,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
 }: AppProps) {
@@ -114,7 +119,12 @@ export default function App({
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
   const looper = useMemo(
-    () => (output.loopEngine ? new Looper(output.loopEngine) : undefined),
+    () =>
+      output.loopEngine
+        ? new Looper(output.loopEngine, loopSettings)
+        : undefined,
+    // The settings only matter when the looper is made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [output]
   )
   const looperRunning = looper?.running === true

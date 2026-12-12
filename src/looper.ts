@@ -34,6 +34,21 @@ export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
 export const quantizeTicks = (quantize: Quantize): number =>
   quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
 
+const clampTempo = (tempo: number): number =>
+  Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
+
+/**
+How the looper starts out, from the command line.
+*/
+export type LoopSettings = {
+  tempo?: number
+  quantize?: Quantize
+  /**
+  Click while the loop plays. It always counts in.
+  */
+  metronome?: boolean
+}
+
 /**
 One recorded note.
 */
@@ -137,7 +152,13 @@ export class Looper {
   private lastCycle = 0
   private scheduledTo = 0
 
-  constructor(private readonly engine: LoopEngine) {
+  constructor(
+    private readonly engine: LoopEngine,
+    settings: LoopSettings = {}
+  ) {
+    this.tempo = clampTempo(settings.tempo ?? this.tempo)
+    this.quantize = settings.quantize ?? this.quantize
+    this.metronome = settings.metronome ?? this.metronome
     engine.onBlock = (from, to) => {
       this.block(from, to)
     }
@@ -250,7 +271,7 @@ export class Looper {
   setTempo(tempo: number): void {
     const { frame } = this.engine
     const tick = this.tickAt(frame)
-    this.tempo = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
+    this.tempo = clampTempo(tempo)
     // Keep the position steady across the change.
     this.anchor = frame - tick * this.framesPerTick
     this.reschedule()
