@@ -45,7 +45,7 @@ jobs:
             const [pack] = require("./pack.json");
             const paths = pack.files.map((file) => file.path);
             const samples = paths.filter((path) => path.startsWith("assets/piano-sounds/"));
-            if (!paths.includes("dist/cli.js")) throw new Error("dist/cli.js is not in the package");
+            if (!paths.includes("dist/bin.js") || !paths.includes("dist/cli.js")) throw new Error("dist/bin.js or dist/cli.js is not in the package");
             if (samples.length === 0) throw new Error("no piano samples in the package");
             console.log(`${pack.name}@${pack.version}: ${paths.length} files, ${samples.length} samples, ${pack.size} bytes`);
           '
