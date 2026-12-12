@@ -407,7 +407,11 @@ export default function App({
         endAllRecorded()
         output.stopAll()
         setSounding(new Set())
-        void suspendToShell(suspendTerminal)
+        suspendToShell(suspendTerminal).catch((error_: unknown) => {
+          setMessage(
+            `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
+          )
+        })
       }
 
       return
