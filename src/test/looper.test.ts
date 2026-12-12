@@ -670,3 +670,29 @@ test('clearing the loop empties the note history', (t) => {
   t.is(looper.undoNote().result, 'undone')
   t.is(looper.undoNote().result, 'nothing')
 })
+
+test('says which notes are in the newest layer, for drawing', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  // The first take is the only layer, so it is the newest.
+  t.deepEqual(
+    looper.drawnNotes().map(({ midi, newest }) => [midi, newest]),
+    [[60, true]]
+  )
+  engine.advanceTo(loopStart + BAR + 2 * BEAT)
+  const handle = looper.noteStart(64)
+  engine.advance(BEAT)
+  looper.noteEnd(handle)
+  // The note being overdubbed makes its layer the newest.
+  t.deepEqual(
+    looper.drawnNotes().map(({ midi, newest }) => [midi, newest]),
+    [
+      [60, false],
+      [64, true],
+    ]
+  )
+  t.deepEqual(
+    looper.notes().map(({ midi }) => midi),
+    [60, 64]
+  )
+})

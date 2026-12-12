@@ -4,6 +4,7 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import {
   isBlackKey,
   isInRange,
+  KEY_OFFSETS,
   keyForMidi,
   midiFor,
   noteName,
@@ -108,6 +109,34 @@ const blackBackground = (state: KeyState, inRange: boolean): string => {
 
   return 'black'
 }
+
+/**
+Highest note drawn: the closing C after the last octave.
+*/
+const lastDrawn = (startOctave: number, octaves: number): number =>
+  midiFor('C', startOctave + octaves)
+
+/**
+Notes the computer keys play that lie past the right edge of the drawn
+keyboard, lowest first. A narrow window shows one octave, so L, ; and '
+(and O, P) can play notes that aren't on screen.
+*/
+export const notesPastEdge = (
+  startOctave: number,
+  octaves: number,
+  playOctave: number
+): number[] =>
+  Object.values(KEY_OFFSETS)
+    .map((offset) => midiFor('C', playOctave) + offset)
+    .filter((midi) => midi > lastDrawn(startOctave, octaves) && isInRange(midi))
+    .toSorted((a, b) => a - b)
+
+/**
+The one-column strip right of the keys when some playable notes are past the
+edge: a dim › at rest, a bright ▸ while one of them is held or ringing.
+*/
+const edgeCell = (lit: boolean): Cell =>
+  lit ? { char: '▸', color: 'cyan', bold: true } : { char: '›', color: 'gray' }
 
 /**
 Builds the keyboard as rows of styled cells. Exported for tests.
@@ -216,7 +245,27 @@ export const layoutKeyboard = ({
   }
 
   rows.push(markers)
+  addEdgeStrip(rows, notesPastEdge(startOctave, octaves, playOctave), stateOf)
   return rows
+}
+
+/**
+Adds the edge strip to the key rows when some playable notes are past the
+right edge.
+*/
+const addEdgeStrip = (
+  rows: Cell[][],
+  pastEdge: number[],
+  stateOf: (midi: number) => KeyState
+): void => {
+  if (pastEdge.length === 0) {
+    return
+  }
+
+  const lit = pastEdge.some((midi) => stateOf(midi) !== 'idle')
+  for (const [index, row] of rows.entries()) {
+    row.push(index < BLACK_ROWS + WHITE_ROWS ? edgeCell(lit) : { char: ' ' })
+  }
 }
 
 const sameStyle = (a: Cell, b: Cell) =>

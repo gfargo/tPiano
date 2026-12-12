@@ -81,6 +81,22 @@ test('holds and releases notes with real key events', async (t) => {
   unmount()
 })
 
+test('names a note played past the right edge of one octave', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
+  await delay(20)
+  t.true(lastFrame()?.includes('›'))
+  stdin.write('\u{1B}[108u') // L down: D5, past C5 on screen
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('D5›'))
+  t.true(frame.includes('off screen to the right'))
+  t.true(frame.includes('▸'))
+  stdin.write('\u{1B}[108;1:3u') // L up
+  await delay(20)
+  t.false(lastFrame()?.includes('off screen'))
+  unmount()
+})
+
 test('changes octave once per key press', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
@@ -229,6 +245,29 @@ test('without a stream player, the loop keys say what to install', async (t) => 
   unmount()
 })
 
+test('with sound turned off, the loop keys say so instead of what to install', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+  })
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes("Sound is off (--output none), so the loop can't play"))
+  t.false(frame.includes('install'))
+  unmount()
+})
+
+test('with only a file player, the loop keys say what to install', async (t) => {
+  const { output } = recordingOutput('file')
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  t.true(lastFrame()?.includes('Looping needs a player that streams audio'))
+  unmount()
+})
+
 test('Enter counts in, the first note records and Enter closes the loop', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
@@ -254,6 +293,34 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   stdin.write('\u{1B}[9u') // Tab: stop
   await delay(20)
   t.true(lastFrame()?.includes('loop stopped'))
+  unmount()
+})
+
+test('a loop draws its notes in lanes under the loop line', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  t.false(lastFrame()?.includes('C4 │'))
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  const lane = (lastFrame() ?? '')
+    .split('\n')
+    .find((line) => line.trimStart().startsWith('C4 │'))
+  t.truthy(lane)
+  t.true(lane?.includes('●'))
+  stdin.write('\\')
+  await delay(20)
+  stdin.write('\\') // Clear the loop: the lanes go
+  await delay(20)
+  t.false(lastFrame()?.includes('C4 │'))
   unmount()
 })
 

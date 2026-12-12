@@ -12,8 +12,10 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
+import LoopLanes from './components/loop-lanes.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
+  notesPastEdge,
   octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
@@ -51,6 +53,10 @@ export type AppProps = {
 const PEDAL = ' '
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
+/**
+Most rows the loop's lanes take, one per octave (or run of octaves).
+*/
+const MAX_LOOP_LANES = 3
 
 /**
 Smallest window tPiano draws in: one octave of keys, the status line and the
@@ -58,6 +64,10 @@ footer. Below it, a message asks for a bigger window.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
+/**
+From this height up, blank rows pad the screen and frame the keyboard.
+*/
+const ROOMY_ROWS = 16
 
 /**
 How the pedal works, which depends on whether key releases are reported.
@@ -400,8 +410,12 @@ export default function App({
     }
 
     if (!looper) {
+      // Sound turned off with --output none is a choice, not a missing
+      // player: installing one wouldn't help.
       setMessage(
-        `Looping needs a player that streams audio. For one: ${installHint()}`
+        output.kind === 'silent' && output.name === 'off'
+          ? "Sound is off (--output none), so the loop can't play"
+          : `Looping needs a player that streams audio. For one: ${installHint()}`
       )
       return true
     }
@@ -544,9 +558,9 @@ export default function App({
     return 'idle'
   }
 
-  const playing = [...new Set([...heldNotes, ...(sustain ? sounding : [])])]
-    .toSorted((a, b) => a - b)
-    .map((midi) => noteLabel(midi))
+  const playing = [
+    ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
+  ].toSorted((a, b) => a - b)
 
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
@@ -573,7 +587,7 @@ export default function App({
   }
 
   // Short windows lose the blank rows first.
-  const roomy = height >= 16
+  const roomy = height >= ROOMY_ROWS
 
   return (
     <Box
@@ -617,10 +631,14 @@ export default function App({
               stateOf={stateOf}
             />
           </Box>
-          <Text bold wrap="truncate-end">
-            {playing.length > 0 ? playing.join(' ') : ' '}
-          </Text>
+          <PlayingLine
+            notes={playing}
+            pastEdge={notesPastEdge(startOctave, shownOctaves, octave)}
+          />
           {looper ? <LoopLine view={loopView(looper)} /> : null}
+          {looper ? (
+            <Lanes looper={looper} width={width - 2} rows={laneRows(height)} />
+          ) : null}
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
@@ -634,6 +652,74 @@ export default function App({
         </Text>
       </Box>
     </Box>
+  )
+}
+
+type PlayingLineProps = {
+  readonly notes: readonly number[]
+  /**
+  Playable notes past the keyboard's right edge.
+  */
+  readonly pastEdge: readonly number[]
+}
+
+/**
+The notes sounding now. Notes past the right edge are marked, so a narrow
+window doesn't leave the player guessing what L, ; and ' just played.
+*/
+function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
+  const offScreen = notes.filter((midi) => pastEdge.includes(midi))
+  const labels = notes.map(
+    (midi) => `${noteLabel(midi)}${offScreen.includes(midi) ? '›' : ''}`
+  )
+  return (
+    <Text wrap="truncate-end">
+      <Text bold>{labels.length > 0 ? labels.join(' ') : ' '}</Text>
+      {offScreen.length > 0 ? (
+        <Text dimColor>{'  › off screen to the right'}</Text>
+      ) : null}
+    </Text>
+  )
+}
+
+/**
+Rows the loop's lanes can have in a window `height` rows tall: what's left
+under the loop line, keeping one blank row above the status line.
+*/
+const laneRows = (height: number): number => {
+  const used =
+    (height >= ROOMY_ROWS ? 4 : 0) + // Padding, and the blank rows around the keyboard
+    1 + // Header
+    6 + // Keyboard and its octave markers
+    1 + // What's playing
+    1 + // Loop line
+    2 // Status line and footer
+  return Math.min(MAX_LOOP_LANES, height - used - 1)
+}
+
+type LanesProps = {
+  readonly looper: Looper
+  readonly width: number
+  readonly rows: number
+}
+
+/**
+The loop's notes under the loop line, once there is a loop and room.
+*/
+function Lanes({ looper, width, rows }: LanesProps) {
+  if (!looper.hasLoop || rows < 1) {
+    return null
+  }
+
+  return (
+    <LoopLanes
+      notes={looper.drawnNotes()}
+      loopTicks={looper.loopTicks}
+      position={looper.running ? looper.position() : undefined}
+      recording={looper.recordingNow}
+      width={width}
+      lanes={rows}
+    />
   )
 }
 
