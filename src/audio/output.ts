@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import {
@@ -11,7 +10,8 @@ import {
   type PlayerProgress,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
-import { toInt16 } from '@gfargo/tsoundkit/wav'
+import { Limiter } from '@gfargo/tsoundkit/dsp'
+import { Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 import type { LoopEngine } from '../looper.js'
 import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
@@ -183,8 +183,22 @@ Something that takes raw 16-bit audio: normally a player's standard input.
 export type Sink = {
   write(chunk: Uint8Array): boolean
   onDrain(callback: () => void): void
+  /**
+  Stop the player now, dropping what it still holds.
+  */
   close(): void
+  /**
+  End the stream but let the player play what it holds, so a fade written
+  last is heard. Sinks without it are closed instead.
+  */
+  finish?(): void
 }
+
+/**
+Seconds over which the sound fades out when the output closes, so quitting
+with notes still ringing stops without a click.
+*/
+export const CLOSE_FADE_SECONDS = 0.012
 
 export type StreamOutputOptions = {
   name: string
@@ -235,6 +249,11 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   private readonly clock: Clock
   private readonly timers: Timers
   private readonly clicks: { high: Float32Array; low: Float32Array }
+  /**
+  Keeps big chords under full scale without bending the sound.
+  */
+  private readonly limiter: Limiter
+  private readonly encoder = new Pcm16Encoder()
   private startedAt: number
   private blocked = false
   /**
@@ -259,6 +278,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.timers = options.timers ?? realTimers
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
     this.mixer = new Mixer(this.sampleRate)
+    this.limiter = new Limiter({ sampleRate: this.sampleRate })
     this.mixer.onGroupEnd = (group) => {
       if (!group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
@@ -280,6 +300,14 @@ export class StreamOutput implements NoteOutput, LoopEngine {
 
   now(): number {
     return this.clock() - this.startedAt
+  }
+
+  /**
+  How many frames the limiter holds audio back to see peaks coming: every
+  sound reaches the player this much after its frame is mixed.
+  */
+  get limiterDelay(): number {
+    return this.limiter.latency
   }
 
   get loopEngine(): LoopEngine {
@@ -338,7 +366,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
       return
     }
 
-    this.mixer.play(sound, this.now() * this.sampleRate, {
+    this.mixer.play(sound, this.liveFrame(), {
       group: String(midi),
       gain: NOTE_GAIN,
       pan: panFor(midi),
@@ -347,7 +375,17 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   }
 
   noteOff(midi: number): void {
-    this.mixer.release(String(midi), this.now() * this.sampleRate, RELEASE_FADE)
+    this.mixer.release(String(midi), this.liveFrame(), RELEASE_FADE)
+  }
+
+  /**
+  Where a key played now sounds: one lead after the clock. Starting it at the
+  next frame still to be mixed instead would put it anywhere from no time to
+  a whole pump interval sooner, depending on when the key came in between
+  pumps, so a steady rhythm would come out uneven.
+  */
+  private liveFrame(): number {
+    return (this.now() + this.lead) * this.sampleRate
   }
 
   stopAll(): void {
@@ -390,7 +428,12 @@ export class StreamOutput implements NoteOutput, LoopEngine {
 
     this.closed = true
     this.timers.clearRepeat(this.interval)
-    this.sink?.close()
+    if (this.sink && !this.blocked) {
+      this.fadeOut(this.sink)
+    } else {
+      this.sink?.close()
+    }
+
     this.sink = undefined
     this.onClose?.()
   }
@@ -444,22 +487,38 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.onBlock?.(this.mixer.frame, this.mixer.frame + frames)
     if (!this.sink) {
       // No player: keep time and let notes end, with nowhere to write.
-      this.mixer.render(frames)
+      this.limiter.process(this.mixer.render(frames))
       return
     }
 
-    const audio = this.mixer.render(frames)
-    const pcm = Buffer.alloc(audio.length * 2)
-    for (const [index, value] of audio.entries()) {
-      pcm.writeInt16LE(toInt16(value), index * 2)
-    }
-
-    if (this.sink.write(pcm)) {
+    const audio = this.limiter.process(this.mixer.render(frames))
+    if (this.sink.write(this.encoder.encode(audio))) {
       return
     }
 
     this.blocked = true
     this.blockedSince = this.clock()
+  }
+
+  /**
+  Write one last stretch of sound that dies away to silence, then end the
+  stream. Cutting a player off mid-wave clicks.
+  */
+  private fadeOut(sink: Sink): void {
+    const frames = Math.round(CLOSE_FADE_SECONDS * this.sampleRate)
+    const audio = this.limiter.process(this.mixer.render(frames))
+    for (let frame = 0; frame < frames; frame++) {
+      const gain = 0.5 + 0.5 * Math.cos((Math.PI * (frame + 1)) / frames)
+      audio[frame * CHANNELS] = audio[frame * CHANNELS]! * gain
+      audio[frame * CHANNELS + 1] = audio[frame * CHANNELS + 1]! * gain
+    }
+
+    sink.write(this.encoder.encode(audio))
+    if (sink.finish) {
+      sink.finish()
+    } else {
+      sink.close()
+    }
   }
 
   private watch(sink: Sink | undefined): void {
@@ -513,6 +572,14 @@ export const processSink = (child: ChildProcess): Sink => {
     close() {
       stdin.end()
       child.kill()
+    },
+    finish() {
+      // Players stop on their own once they have played everything. One
+      // that does not is stopped a little later, unless tPiano has quit.
+      stdin.end()
+      setTimeout(() => {
+        child.kill()
+      }, 2000).unref()
     },
   }
 }

@@ -7,7 +7,7 @@ import meow from 'meow'
 import React from 'react'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import App from './app.js'
-import { installHint, openOutput } from './audio/output.js'
+import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
 import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
@@ -120,6 +120,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const samples = new SampleLibrary(
   path.resolve(here, '..', 'assets', 'piano-sounds')
 )
+// The first note made also sets up the piano and warms up its code, which
+// takes a few times as long as the notes after it: do that now, not on the
+// first key press.
+samples.sound(60, SAMPLE_RATE)
 
 const prefer = nonEmpty(cli.flags.output)
 const { output, problems } = await openOutput(samples, {

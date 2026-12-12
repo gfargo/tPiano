@@ -97,6 +97,11 @@ const HELP: Array<[string, string]> = [
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
+/**
+No notes sounding, typed so the mirror can take any set later.
+*/
+const noNotes: ReadonlySet<number> = new Set()
+
 export default function App({
   initialOctave = 4,
   initialOctaves = 2,
@@ -144,6 +149,7 @@ export default function App({
     sustain,
     muted,
     down: new Map<string, number>(),
+    sounding: noNotes,
     // Notes being recorded into the loop, by key, until they stop sounding.
     recorded: new Map<number, HeldNote>(),
   })
@@ -158,6 +164,13 @@ export default function App({
   const changeSustain = useCallback((on: boolean) => {
     liveRef.current.sustain = on
     setSustain(on)
+  }, [])
+
+  // The mirror changes at once and the state follows, so the input callbacks
+  // never act on notes from inside a state updater.
+  const changeSounding = useCallback((next: ReadonlySet<number>) => {
+    liveRef.current.sounding = next
+    setSounding(next)
   }, [])
 
   // A note stops being recorded when it stops sounding.
@@ -185,7 +198,7 @@ export default function App({
       output.listen({
         noteEnd(midi) {
           endRecorded(midi)
-          setSounding((previous) => without(previous, midi))
+          changeSounding(without(liveRef.current.sounding, midi))
         },
         problem(problem) {
           // Newer than any message, so it takes the line.
@@ -195,7 +208,7 @@ export default function App({
         // Sound moved to another player: the header shows its name.
         notice: setMessage,
       }),
-    [output, endRecorded]
+    [output, endRecorded, changeSounding]
   )
 
   useEffect(() => {
@@ -230,7 +243,7 @@ export default function App({
 
   const startNote = useCallback(
     (midi: number) => {
-      setSounding((previous) => new Set(previous).add(midi))
+      changeSounding(new Set(liveRef.current.sounding).add(midi))
       if (liveRef.current.muted) {
         return
       }
@@ -243,34 +256,32 @@ export default function App({
         liveRef.current.recorded.set(midi, handle)
       }
     },
-    [output, looper, endRecorded]
+    [output, looper, endRecorded, changeSounding]
   )
 
   const stopNote = useCallback(
     (midi: number) => {
       output.noteOff(midi)
       endRecorded(midi)
-      setSounding((previous) => without(previous, midi))
+      changeSounding(without(liveRef.current.sounding, midi))
     },
-    [output, endRecorded]
+    [output, endRecorded, changeSounding]
   )
 
   const stopUnheldNotes = useCallback(() => {
     const held = new Set(liveRef.current.down.values())
-    setSounding((previous) => {
-      const kept = new Set<number>()
-      for (const midi of previous) {
-        if (held.has(midi)) {
-          kept.add(midi)
-        } else {
-          output.noteOff(midi)
-          endRecorded(midi)
-        }
+    const kept = new Set<number>()
+    for (const midi of liveRef.current.sounding) {
+      if (held.has(midi)) {
+        kept.add(midi)
+      } else {
+        output.noteOff(midi)
+        endRecorded(midi)
       }
+    }
 
-      return kept
-    })
-  }, [output, endRecorded])
+    changeSounding(kept)
+  }, [output, endRecorded, changeSounding])
 
   // Space where the terminal reports no key releases.
   const togglePedal = useCallback(() => {
@@ -334,14 +345,21 @@ export default function App({
             // Nothing is sounding, so no player will say when the note
             // ends: let it go now, or the pedal would show it ringing.
             endRecorded(midi)
-            setSounding((previous) => without(previous, midi))
+            changeSounding(without(liveRef.current.sounding, midi))
           }
 
           // Otherwise, without real key releases, let estimated notes ring
           // out naturally.
         },
       }),
-    [startNote, stopNote, stopUnheldNotes, changeSustain, endRecorded]
+    [
+      startNote,
+      stopNote,
+      stopUnheldNotes,
+      changeSustain,
+      changeSounding,
+      endRecorded,
+    ]
   )
 
   useEffect(
@@ -447,7 +465,7 @@ export default function App({
         looper?.stop()
         endAllRecorded()
         output.stopAll()
-        setSounding(new Set())
+        changeSounding(new Set())
         suspendToShell(suspendTerminal).catch((error_: unknown) => {
           setMessage(
             error_ instanceof CannotSuspendError
@@ -506,7 +524,7 @@ export default function App({
       changeSustain(false)
       endAllRecorded()
       output.stopAll()
-      setSounding(new Set())
+      changeSounding(new Set())
     } else if (character === '?' || character === '/') {
       setShowHelp((previous) => !previous)
     }

@@ -22,6 +22,7 @@ export class RecordingSink implements Sink {
   readonly left: number[] = []
   readonly right: number[] = []
   closed = false
+  finished = false
 
   write(chunk: Uint8Array): boolean {
     const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
@@ -39,6 +40,10 @@ export class RecordingSink implements Sink {
 
   close(): void {
     this.closed = true
+  }
+
+  finish(): void {
+    this.finished = true
   }
 
   /**
