@@ -1,3 +1,5 @@
+import { UndoHistory } from '@gfargo/tsoundkit/undo'
+
 /**
 The loop recorder: record a few bars, then keep playing over them while they
 repeat. It works like tBand's looper, so loops line up with tBand and tDrums
@@ -45,17 +47,6 @@ const TAPS_KEPT = 5
 
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
-
-/**
-How many recorded notes Backspace can take back, newest first, unless
---undo says otherwise.
-*/
-export const DEFAULT_UNDO_NOTES = 50
-
-/**
-Most notes the undo history can keep.
-*/
-export const MAX_UNDO_NOTES = 1000
 
 /**
 How the looper starts out, from the command line.
@@ -174,10 +165,6 @@ export class Looper {
   With sound muted, nothing is scheduled but the loop keeps time.
   */
   muted = false
-  /**
-  How many recorded notes Backspace can take back.
-  */
-  readonly undoNotes: number
   layers: Layer[] = []
   private readonly listeners = new Set<() => void>()
   /**
@@ -199,10 +186,9 @@ export class Looper {
   */
   private taps: number[] = []
   /**
-  Recorded notes, oldest first, that can be taken back one at a time. It
-  keeps the newest `undoNotes`.
+  Recorded notes that can be taken back one at a time, newest first.
   */
-  private history: LoopNote[] = []
+  private readonly history: UndoHistory<LoopNote>
 
   constructor(
     private readonly engine: LoopEngine,
@@ -211,10 +197,7 @@ export class Looper {
     this.tempo = clampTempo(settings.tempo ?? this.tempo)
     this.quantize = settings.quantize ?? this.quantize
     this.metronome = settings.metronome ?? this.metronome
-    this.undoNotes = Math.min(
-      MAX_UNDO_NOTES,
-      Math.max(0, Math.floor(settings.undoNotes ?? DEFAULT_UNDO_NOTES))
-    )
+    this.history = new UndoHistory(settings.undoNotes)
     engine.onBlock = (from, to) => {
       this.block(from, to)
     }
@@ -260,6 +243,13 @@ export class Looper {
 
   get running(): boolean {
     return this.state !== 'stopped'
+  }
+
+  /**
+  How many recorded notes Backspace can take back.
+  */
+  get undoNotes(): number {
+    return this.history.budget
   }
 
   get recordingNow(): boolean {
@@ -415,7 +405,7 @@ export class Looper {
     if (this.state === 'first') {
       // A first loop that never closed has no length; start over.
       this.layers = []
-      this.history = []
+      this.history.clear()
     }
 
     this.state = 'stopped'
@@ -536,7 +526,7 @@ export class Looper {
     const note: LoopNote = { midi, tick, length: 0, cycle }
     this.recording ??= { notes: [] }
     this.recording.notes.push(note)
-    this.remember(note)
+    this.history.add(note)
     const handle = { note, startTick: raw }
     this.held.add(handle)
     this.changed()
@@ -570,14 +560,10 @@ export class Looper {
       return { result: 'nothing' }
     }
 
-    let note = this.history.pop()
-    let layer = note ? this.layerOf(note) : undefined
-    // A note in the history may already be gone with its layer.
-    while (note && !layer) {
-      note = this.history.pop()
-      layer = note ? this.layerOf(note) : undefined
-    }
-
+    const note = this.history.takeBack({
+      isGone: (item) => this.layerOf(item) === undefined,
+    })
+    const layer = note && this.layerOf(note)
     if (!note || !layer) {
       return { result: 'used-up' }
     }
@@ -609,7 +595,8 @@ export class Looper {
     }
 
     this.dropHeld(layer.notes)
-    this.forget(layer.notes)
+    const gone = new Set(layer.notes)
+    this.history.forget((note) => gone.has(note))
     this.engine.silenceLoop()
     this.reschedule()
     this.changed()
@@ -621,7 +608,7 @@ export class Looper {
   */
   clear(): void {
     this.held.clear()
-    this.history = []
+    this.history.clear()
     this.recording = undefined
     this.stop()
     this.layers = []
@@ -715,29 +702,6 @@ export class Looper {
         this.held.delete(handle)
       }
     }
-  }
-
-  /**
-  Keep a newly recorded note in the undo history, dropping the oldest past
-  the budget.
-  */
-  private remember(note: LoopNote): void {
-    if (this.undoNotes === 0) {
-      return
-    }
-
-    this.history.push(note)
-    if (this.history.length > this.undoNotes) {
-      this.history.splice(0, this.history.length - this.undoNotes)
-    }
-  }
-
-  /**
-  Take notes that are gone out of the undo history.
-  */
-  private forget(notes: readonly LoopNote[]): void {
-    const gone = new Set(notes)
-    this.history = this.history.filter((note) => !gone.has(note))
   }
 
   private layerOf(note: LoopNote): Layer | undefined {

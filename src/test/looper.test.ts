@@ -1,9 +1,8 @@
 import test from 'ava'
+import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import {
   BAR_TICKS,
-  DEFAULT_UNDO_NOTES,
   Looper,
-  MAX_UNDO_NOTES,
   PPQ,
   type LoopEngine,
   type LoopSettings,
@@ -614,12 +613,12 @@ test('a budget of 0 turns note undo off', (t) => {
 })
 
 test('the undo budget defaults to 50 and stays in range', (t) => {
-  t.is(new Looper(new FakeEngine()).undoNotes, DEFAULT_UNDO_NOTES)
-  t.is(DEFAULT_UNDO_NOTES, 50)
+  t.is(new Looper(new FakeEngine()).undoNotes, DEFAULT_UNDO_STEPS)
+  t.is(DEFAULT_UNDO_STEPS, 50)
   t.is(new Looper(new FakeEngine(), { undoNotes: -3 }).undoNotes, 0)
   t.is(
     new Looper(new FakeEngine(), { undoNotes: 5000 }).undoNotes,
-    MAX_UNDO_NOTES
+    MAX_UNDO_STEPS
   )
 })
 
