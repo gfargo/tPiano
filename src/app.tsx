@@ -23,6 +23,7 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
+import { TapFilter } from './tap-filter.js'
 import { CannotSuspendError, suspendToShell } from './terminal.js'
 
 export type AppProps = {
@@ -38,13 +39,6 @@ export type AppProps = {
 }
 
 const PEDAL = ' '
-/**
-Where Space can't be held, gaps shorter than this are auto-repeat from
-holding it down. A tap closer than `PEDAL_FIRST_REPEAT_MS` to the last one
-could be the first repeat, so it waits this long to see if more follow.
-*/
-const PEDAL_REPEAT_MS = 150
-const PEDAL_FIRST_REPEAT_MS = 600
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 
@@ -117,10 +111,8 @@ export default function App({
   const looperRunning = looper?.running === true
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
-  const lastPedalAtRef = useRef(0)
-  const pendingPedalRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined
-  )
+  // Tells taps from auto-repeat where the terminal reports no releases.
+  const tapFilter = useMemo(() => new TapFilter(), [])
   const liveRef = useRef({
     octave,
     sustain,
@@ -266,9 +258,9 @@ export default function App({
 
   useEffect(
     () => () => {
-      clearTimeout(pendingPedalRef.current)
+      tapFilter.dispose()
     },
-    []
+    [tapFilter]
   )
 
   // The tracker's callbacks read liveRef only when a key event arrives, never
@@ -389,28 +381,7 @@ export default function App({
         // Without key releases the pedal can't be held, so Space toggles it.
         tracker.noteLegacyInput()
         setMode(tracker.mode)
-        const now = Date.now()
-        const gap = now - lastPedalAtRef.current
-        lastPedalAtRef.current = now
-        clearTimeout(pendingPedalRef.current)
-        pendingPedalRef.current = undefined
-        if (gap < PEDAL_REPEAT_MS) {
-          // Holding Space down: auto-repeat, steady and quick. It also
-          // cancels a toggle held back from the first repeat.
-          return
-        }
-
-        if (gap < PEDAL_FIRST_REPEAT_MS) {
-          // A tap, or the first auto-repeat after holding Space: toggle only
-          // if no quick repeat follows.
-          pendingPedalRef.current = setTimeout(() => {
-            pendingPedalRef.current = undefined
-            togglePedal()
-          }, PEDAL_REPEAT_MS)
-          return
-        }
-
-        togglePedal()
+        tapFilter.tap(PEDAL, togglePedal)
         return
       }
 
@@ -461,9 +432,22 @@ export default function App({
       return
     }
 
-    if (character === 'x' || key.upArrow) {
+    if (character === 'x' || character === 'z') {
+      const step = character === 'x' ? 1 : -1
+      const act = () => {
+        changeOctave(liveRef.current.octave + step)
+      }
+
+      // Holding Z or X where releases are estimated sends a stream of them:
+      // one press moves one octave.
+      if (type === undefined) {
+        tapFilter.tap(character, act)
+      } else {
+        act()
+      }
+    } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
-    } else if (character === 'z' || key.downArrow) {
+    } else if (key.downArrow) {
       changeOctave(liveRef.current.octave - 1)
     } else if (key.rightArrow) {
       setOctaves(Math.min(maxOctaves, shownOctaves + 1))

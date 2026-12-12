@@ -358,3 +358,22 @@ test.serial(
     unmount()
   }
 )
+
+test.serial(
+  'without key releases, holding X moves up one octave',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write('x')
+    await delay(450)
+    for (let index = 0; index < 8; index++) {
+      stdin.write('x')
+      // eslint-disable-next-line no-await-in-loop -- repeats come one by one
+      await delay(35)
+    }
+
+    await delay(250)
+    t.true(lastFrame()?.includes('octave 5'))
+    unmount()
+  }
+)
