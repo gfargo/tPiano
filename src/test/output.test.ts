@@ -266,10 +266,20 @@ test('a note without a sample is skipped', (t) => {
   t.is(firstSound(sink.mono), -1)
 })
 
-test('closing the stream closes the player', (t) => {
+test('closing the stream ends the player', (t) => {
   const { sink, output } = streamOutput()
   output.close()
+  t.true(sink.finished)
+})
+
+test('closing a player that has stopped taking audio stops it at once', (t) => {
+  const { sink, output, run } = streamOutput()
+  sink.write = () => false
+  output.noteOn(60)
+  run(0.01)
+  output.close()
   t.true(sink.closed)
+  t.false(sink.finished)
 })
 
 test('low notes lean left and high notes right, gently', (t) => {
@@ -605,4 +615,18 @@ test('a player that takes nothing for a while is reported stuck once', (t) => {
 
   t.is(stuck, 1)
   output.close()
+})
+
+test('closing while a note rings fades it to silence instead of cutting it', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.noteOn(60)
+  run(0.3)
+  output.close()
+  t.true(sink.finished, 'the player is left to play the fade')
+  t.false(sink.closed)
+  const tail = sink.left.slice(-Math.round(0.03 * SAMPLE_RATE))
+  // A 440 Hz sine at this level moves at most about 0.05 a sample: no
+  // jump past that, and silence at the very end.
+  t.true(biggestJump(tail) < 0.06, String(biggestJump(tail)))
+  t.true(Math.abs(sink.left.at(-1)!) < 0.002, String(sink.left.at(-1)))
 })
