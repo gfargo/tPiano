@@ -273,13 +273,24 @@ export default function App({
 
           liveRef.current.down.delete(key)
           setDown(new Map(liveRef.current.down))
-          // Without real key releases, let estimated notes ring out naturally.
-          if (tracker.mode === 'native' && !liveRef.current.sustain) {
-            stopNote(midi)
+          if (liveRef.current.sustain) {
+            return
           }
+
+          if (tracker.mode === 'native') {
+            stopNote(midi)
+          } else if (liveRef.current.muted) {
+            // Nothing is sounding, so no player will say when the note
+            // ends: let it go now, or the pedal would show it ringing.
+            endRecorded(midi)
+            setSounding((previous) => without(previous, midi))
+          }
+
+          // Otherwise, without real key releases, let estimated notes ring
+          // out naturally.
         },
       }),
-    [startNote, stopNote, stopUnheldNotes, changeSustain]
+    [startNote, stopNote, stopUnheldNotes, changeSustain, endRecorded]
   )
 
   useEffect(

@@ -280,3 +280,18 @@ test('a new message shows over an earlier error, which comes back after', async 
   t.true(lastFrame()?.includes('sox stopped'))
   unmount()
 })
+
+test('with no sound, estimated releases do not leave notes ringing', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('a')
+  stdin.write('s')
+  await delay(700)
+  stdin.write(' ') // Pedal on
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('sustain on'))
+  // The line under the keyboard lists what's playing: nothing.
+  t.false(frame.includes('C4 D4'))
+  unmount()
+})
