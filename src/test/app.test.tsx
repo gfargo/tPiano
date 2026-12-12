@@ -11,6 +11,7 @@ import {
   type OutputEvents,
 } from '../audio/output.js'
 import type { LoopEngine } from '../looper.js'
+import { FakeLink, LINK_START } from './helpers.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -601,3 +602,68 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   t.true(await eventually(() => lastFrame()?.includes('Nothing to undo')))
   unmount()
 })
+
+/**
+Waits up to a second for the screen to show `text`: a busy test run can
+take longer than a fixed delay to redraw.
+*/
+const shows = async (
+  lastFrame: () => string | undefined,
+  text: string
+): Promise<boolean> => {
+  for (let tries = 0; tries < 50; tries++) {
+    if (lastFrame()?.includes(text)) {
+      return true
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    await delay(20)
+  }
+
+  return false
+}
+
+test.serial(
+  'with --sync, the status line says who leads and who plays',
+  async (t) => {
+    const link = new FakeLink('follower', {}, ['tdrums', 'tpiano'])
+    const { lastFrame, unmount } = renderApp({ sync: link })
+    t.true(await shows(lastFrame, 'Sync: following tdrums'))
+    // The leader quit and tPiano took over.
+    link.announce(['tpiano'], 'leader')
+    t.true(await shows(lastFrame, 'Sync: leading, no other apps yet'))
+    link.announce(['tpiano', 'tband'])
+    t.true(await shows(lastFrame, 'Sync: leading (tband)'))
+    unmount()
+  }
+)
+
+test.serial(
+  'with --sync, the tempo goes to and comes from the other apps',
+  async (t) => {
+    const engine = fakeLoopEngine()
+    const { output } = recordingOutput('stream', engine)
+    const link = new FakeLink('follower', { tempo: 110 }, ['tdrums', 'tpiano'])
+    const { lastFrame, stdin, unmount } = renderApp({
+      output: {
+        ...output,
+        loopEngine: engine,
+        frameClock: {
+          heardAt: (frame) => LINK_START + frame / engine.sampleRate,
+          frameHeardAt: (time) => (time - LINK_START) * engine.sampleRate,
+        },
+      },
+      sync: link,
+    })
+    // Following, tPiano starts at the leader's tempo.
+    t.true(await shows(lastFrame, '110 bpm'))
+    link.change(124.6, 'tdrums')
+    t.true(await shows(lastFrame, '125 bpm'))
+    t.true(lastFrame()?.includes('tdrums set the tempo to 125 bpm'))
+    t.deepEqual(link.tempos, [])
+    stdin.write('=')
+    t.true(await shows(lastFrame, '126 bpm'))
+    t.deepEqual(link.tempos, [126])
+    unmount()
+  }
+)

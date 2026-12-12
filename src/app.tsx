@@ -28,6 +28,7 @@ import {
   noteLabel,
 } from './notes.js'
 import { loopToMidi, writeNewFile } from './midi.js'
+import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 
 export type AppProps = {
@@ -48,6 +49,10 @@ export type AppProps = {
   e.g. how to get faster sound.
   */
   readonly notice?: string
+  /**
+  The link to other apps playing in time, from --sync.
+  */
+  readonly sync?: BeatLink
 }
 
 const PEDAL = ' '
@@ -121,6 +126,7 @@ export default function App({
   exportDirectory,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
+  sync,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
@@ -236,6 +242,36 @@ export default function App({
       looper.dispose()
     }
   }, [looper])
+
+  // In time with other apps: the loop starts and stays on the shared beat
+  // grid, and the tempo goes both ways.
+  useEffect(() => {
+    if (!sync) {
+      return undefined
+    }
+
+    const stopListening = sync.onChange(({ reason }) => {
+      // Who leads and who's playing show on the status line.
+      if (reason !== 'tempo') {
+        redraw()
+      }
+    })
+    const loopSync =
+      looper && output.frameClock
+        ? new LoopSync({
+            link: sync,
+            clock: output.frameClock,
+            looper,
+            onTempo(tempo, app = 'Another app') {
+              setMessage(`${app} set the tempo to ${Math.round(tempo)} bpm`)
+            },
+          })
+        : undefined
+    return () => {
+      stopListening()
+      loopSync?.dispose()
+    }
+  }, [sync, looper, output])
 
   // Redraw while the loop runs, so its position moves.
   useEffect(() => {
@@ -619,7 +655,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help width={width - 2} mode={mode} />
+          <Help width={width - 2} mode={mode} synced={sync !== undefined} />
         </Box>
       ) : (
         <Box flexDirection="column" flexGrow={1}>
@@ -642,7 +678,11 @@ export default function App({
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
-        <StatusLine error={error} message={message} notice={notice} />
+        <StatusLine
+          error={error}
+          message={message}
+          notice={sync ? restingWith(syncStatus(sync), notice) : notice}
+        />
         <Text dimColor wrap="truncate-end">
           {showHelp
             ? '? or Esc closes help'
@@ -749,15 +789,25 @@ function StatusLine({ error, message, notice }: StatusLineProps) {
   )
 }
 
+/**
+The sync status, and a notice after it if there is one.
+*/
+const restingWith = (status: string, notice: string): string =>
+  notice.trim() === '' ? status : `${status}  ${notice}`
+
 type HelpProps = {
   readonly width: number
   readonly mode: InputMode
+  /**
+  Playing in time with other apps, from --sync.
+  */
+  readonly synced: boolean
 }
 
 /**
 Every key, one to a line, with how this terminal reports key releases.
 */
-function Help({ width, mode }: HelpProps) {
+function Help({ width, mode, synced }: HelpProps) {
   const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
   const rows = HELP.map(([keys, text]): [string, string] =>
     keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
@@ -778,6 +828,14 @@ function Help({ width, mode }: HelpProps) {
           Key release: {modeText[mode]}
         </Text>
       </Box>
+      {synced ? (
+        <Box width={width} flexShrink={0}>
+          <Text dimColor wrap="wrap">
+            In time with other apps (--sync): the loop starts on their bar, and
+            a tempo change goes to all of them.
+          </Text>
+        </Box>
+      ) : null}
     </Box>
   )
 }

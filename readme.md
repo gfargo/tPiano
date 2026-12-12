@@ -67,7 +67,7 @@ The footer shows the main keys, and `?` lists all of them. tPiano needs a window
 
 ### Looping
 
-Record a short part, then play over it while it repeats. The looper works like [tBand](https://github.com/gfargo/tBand)'s, so a loop lines up with tBand and tDrums at the same tempo.
+Record a short part, then play over it while it repeats. The looper works like [tBand](https://github.com/gfargo/tBand)'s, so a loop lines up with tBand and tDrums at the same tempo; with `--sync` it plays in time with them (see [Playing with tDrums and tBand](#playing-with-tdrums-and-tband)).
 
 1. Press `Enter`. A click counts the beat.
 2. Play. Your first note starts the loop; played close to a click, the loop starts on that click.
@@ -91,6 +91,18 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
+#### Playing with tDrums and tBand
+
+Start tPiano with `--sync`, and tDrums or tBand with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the status line above the footer says which, for example `Sync: following tdrums` or `Sync: leading (tdrums, tband)`.
+
+- The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
+- `Tab` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close.
+- Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it. tPiano plays at any tempo the others use; its own keys still go from 40 to 240 bpm.
+- At every bar tPiano checks its bars against the others' and moves the next bar's start onto theirs, so small clock differences never add up. A bar line can move by up to a tenth of a second at a time; no note is played twice or left out.
+- When the leading app quits, another takes over at the same tempo, and the music carries on.
+
+If tPiano can't link up, it says so and plays on its own. Without `--sync` nothing changes.
+
 Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. When the window has room, the loop's notes are drawn under that line in lanes, one for each octave the loop uses (or a few octaves together), highest on top. `●` marks where a note of the newest layer starts, the layer `Delete` takes back, and `•` a note of an older layer; `│` separates the bars, `·` marks the beats, and the playhead shows in inverse video, red while recording. The lanes leave the screen in a window too short for them. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
 
 ### Screens
@@ -113,18 +125,19 @@ Run `tpiano --help` for every option and key:
 
 ### Options
 
-| Option           | What it does                                                                     |
-| ---------------- | -------------------------------------------------------------------------------- |
-| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                         |
-| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)               |
-| `--mute`, `-m`   | Start with the sound off                                                         |
-| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                           |
-| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)         |
-| `--no-click`     | No click while the loop plays (it still counts in)                               |
-| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)        |
-| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
-| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
-| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |
+| Option           | What it does                                                                        |
+| ---------------- | ----------------------------------------------------------------------------------- |
+| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                            |
+| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                  |
+| `--mute`, `-m`   | Start with the sound off                                                            |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                              |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)            |
+| `--no-click`     | No click while the loop plays (it still counts in)                                  |
+| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)           |
+| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal |
+| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`    |
+| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                       |
+| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                          |
 
 ## Key releases and your terminal
 
@@ -193,6 +206,7 @@ src/
 ├── components/loop-lanes.tsx Draws the loop's notes under the loop line
 ├── key-tracker.ts            Turns key events into note on and off
 ├── looper.ts                 Records and plays back the loop
+├── sync.ts                   Keeps the loop in time with other apps (--sync)
 ├── audio/
 │   ├── output.ts             Finds a player; streams the mix, or plays files
 │   ├── mixer.ts              Mixes notes and fades them out on release

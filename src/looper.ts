@@ -134,6 +134,39 @@ export type LoopEngine = {
 }
 
 /**
+Where the bars of a shared beat grid fall, in engine frames, for playing in
+time with other apps. Without one the looper keeps its own time.
+*/
+export type LoopGrid = {
+  /**
+  The first grid bar that starts at least `lead` seconds after `frame`.
+  */
+  barAfter(frame: number, lead: number): number
+  /**
+  The grid bar, or beat, nearest `frame`.
+  */
+  nearest(frame: number, unit: 'bar' | 'beat'): number
+  /**
+  Beats in one of the grid's bars.
+  */
+  readonly beatsPerBar: number
+}
+
+/**
+How long before a grid bar a start on the grid is decided, in seconds:
+enough to get the first notes ready.
+*/
+const GRID_START_LEAD = 0.1
+
+/**
+How far ahead, in seconds, a bar line is moved onto the grid: more than one
+block of audio, so it moves before anything on it is scheduled, and as far
+as it can move earlier in one go. The notes in that last moment of the bar
+before move with it.
+*/
+const GRID_LOOKAHEAD = 0.1
+
+/**
 A note being held while recording, finished when it stops sounding.
 */
 export type HeldNote = {
@@ -166,6 +199,15 @@ export class Looper {
   */
   muted = false
   layers: Layer[] = []
+  /**
+  A shared beat grid to start on and stay with, from --sync.
+  */
+  grid: LoopGrid | undefined
+  /**
+  Called when the tempo is changed here (keys or tapping), not when it
+  follows another app.
+  */
+  onTempo: ((tempo: number) => void) | undefined
   private readonly listeners = new Set<() => void>()
   /**
   Engine frame of tick 0.
@@ -181,6 +223,16 @@ export class Looper {
   */
   private lastCycle = 0
   private scheduledTo = 0
+  /**
+  On a grid, the tick everything before has been scheduled up to, so moving
+  a bar line onto the grid never plays a tick twice or skips one. Unset, the
+  next block starts at its own first frame.
+  */
+  private scheduledTick: number | undefined
+  /**
+  The last bar (or beat) line moved onto the grid, so it moves only once.
+  */
+  private alignedTick: number | undefined
   /**
   Recent taps of the tempo key, in seconds.
   */
@@ -315,13 +367,17 @@ export class Looper {
   }
 
   setTempo(tempo: number): void {
-    const { frame } = this.engine
-    const tick = this.tickAt(frame)
-    this.tempo = clampTempo(tempo)
-    // Keep the position steady across the change.
-    this.anchor = frame - tick * this.framesPerTick
-    this.reschedule()
-    this.changed()
+    this.changeTempo(clampTempo(tempo))
+    this.onTempo?.(this.tempo)
+  }
+
+  /**
+  Take another app's tempo as it is, without passing it back.
+  */
+  followTempo(tempo: number): void {
+    if (Number.isFinite(tempo) && tempo > 0 && tempo !== this.tempo) {
+      this.changeTempo(tempo)
+    }
   }
 
   /**
@@ -510,11 +566,19 @@ export class Looper {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
       // starts on that click so the count-in and the loop agree; played
-      // anywhere else, it starts right on the note.
-      const tick = this.tickAt(heard)
-      const beat = Math.round(tick / PPQ) * PPQ
-      this.anchor =
-        Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      // anywhere else, it starts right on the note. In time with other
+      // apps, it starts on the grid's nearest bar, so its bars are the
+      // grid's.
+      if (this.grid) {
+        this.anchor = this.grid.nearest(heard, 'bar')
+        this.reschedule()
+      } else {
+        const tick = this.tickAt(heard)
+        const beat = Math.round(tick / PPQ) * PPQ
+        this.anchor =
+          Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      }
+
       this.state = 'first'
       this.changed()
     }
@@ -632,7 +696,10 @@ export class Looper {
   }
 
   private restart(): void {
-    this.anchor = this.engine.frame + Math.round(this.engine.sampleRate * 0.01)
+    // In time with other apps, bar 1 waits for the grid's next bar.
+    this.anchor = this.grid
+      ? this.grid.barAfter(this.engine.frame, GRID_START_LEAD)
+      : this.engine.frame + Math.round(this.engine.sampleRate * 0.01)
     this.lastCycle = 0
     this.engine.silenceLoop()
     this.reschedule()
@@ -738,6 +805,48 @@ export class Looper {
   */
   private reschedule(): void {
     this.scheduledTo = this.engine.frame
+    this.scheduledTick = undefined
+    this.alignedTick = undefined
+  }
+
+  private changeTempo(tempo: number): void {
+    const { frame } = this.engine
+    const tick = this.tickAt(frame)
+    this.tempo = tempo
+    // Keep the position steady across the change.
+    this.anchor = frame - tick * this.framesPerTick
+    this.reschedule()
+    this.changed()
+  }
+
+  /**
+  In time with other apps: before the next bar line is scheduled, move it
+  onto the grid's nearest bar, taking up drift between the clocks or the
+  phase a tempo change left. Only that bar's start moves. It can't move to
+  before what is already playing, so the rest of a big step back waits for
+  the bar after.
+  */
+  private alignToGrid(start: number, to: number): void {
+    if (!this.grid) {
+      return
+    }
+
+    // Bars line up when both count the same beats to a bar; otherwise beats.
+    const unit = this.grid.beatsPerBar === BEATS_PER_BAR ? 'bar' : 'beat'
+    const unitTicks = unit === 'bar' ? BAR_TICKS : PPQ
+    const tick = this.scheduledTick ?? this.tickAt(start)
+    const line = Math.ceil(tick / unitTicks) * unitTicks
+    const frame = this.frameAt(line)
+    if (
+      line === this.alignedTick ||
+      frame >= to + this.engine.sampleRate * GRID_LOOKAHEAD
+    ) {
+      return
+    }
+
+    this.alignedTick = line
+    const target = Math.max(start, this.grid.nearest(frame, unit))
+    this.anchor += target - frame
   }
 
   private changed(): void {
@@ -756,8 +865,12 @@ export class Looper {
       return
     }
 
-    const fromTick = this.tickAt(start)
-    const toTick = this.tickAt(to)
+    this.alignToGrid(start, to)
+    const fromTick = this.scheduledTick ?? this.tickAt(start)
+    const toTick = Math.max(fromTick, this.tickAt(to))
+    if (this.grid) {
+      this.scheduledTick = toTick
+    }
 
     if (this.hasLoop) {
       const cycle = Math.floor(toTick / this.loopTicks)

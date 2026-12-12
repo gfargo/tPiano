@@ -6,6 +6,7 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import { joinSync } from '@gfargo/tsoundkit/sync'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
@@ -13,6 +14,7 @@ import { SampleLibrary } from './audio/samples.js'
 import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
+import { SYNC_APP, type BeatLink } from './sync.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
 const cli = meow(
@@ -31,6 +33,9 @@ const cli = meow(
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
+    --sync         Play in time with tPiano, tDrums or tBand running with
+                   --sync in another terminal: the loop starts on their bar
+                   and the tempo is shared
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -94,6 +99,7 @@ const cli = meow(
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
+      sync: { type: 'boolean', default: false },
     },
   }
 )
@@ -149,6 +155,18 @@ if (problems.length > 0) {
   notice = `No sound player found. For sound: ${installHint()}`
 }
 
+// With --sync, lead the other apps or follow the one already leading. If
+// that fails, tPiano plays on its own.
+let sync: BeatLink | undefined
+if (cli.flags.sync) {
+  try {
+    sync = await joinSync({ app: SYNC_APP, tempo: cli.flags.tempo })
+  } catch {
+    const problem = "Couldn't join the other apps, so tPiano plays on its own"
+    notice = notice === undefined ? problem : `${problem}. ${notice}`
+  }
+}
+
 // Ink asks the terminal about key-release support as soon as it starts, before
 // its input hook switches the terminal to raw mode. Switching early keeps the
 // terminal's answer from being echoed onto the screen.
@@ -169,6 +187,7 @@ const app = render(
       undoNotes: cli.flags.undo,
     }}
     notice={notice}
+    sync={sync}
   />,
   {
     alternateScreen: true,
@@ -185,4 +204,5 @@ const app = render(
 )
 
 await app.waitUntilExit()
+sync?.close()
 output.close()
