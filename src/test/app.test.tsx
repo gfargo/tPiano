@@ -138,6 +138,9 @@ const recordingOutput = (
     problem(text: string) {
       listener.problem?.(text)
     },
+    notice(text: string) {
+      listener.notice?.(text)
+    },
   }
 }
 
@@ -295,3 +298,23 @@ test('with no sound, estimated releases do not leave notes ringing', async (t) =
   t.false(frame.includes('C4 D4'))
   unmount()
 })
+
+test.serial(
+  'a move to another player is a message, and a later failure shows over it',
+  async (t) => {
+    const { output, notice, problem } = recordingOutput(
+      'stream',
+      fakeLoopEngine()
+    )
+    const { lastFrame, unmount } = renderApp({ output })
+    await delay(20)
+    notice('sox stopped, so sound moved to ffplay')
+    await delay(20)
+    t.true(lastFrame()?.includes('sound moved to ffplay'))
+    problem("ffplay keeps stopping, so there's no sound")
+    await delay(20)
+    t.true(lastFrame()?.includes('ffplay keeps stopping'))
+    t.false(lastFrame()?.includes('sound moved to ffplay'))
+    unmount()
+  }
+)

@@ -61,6 +61,25 @@ device and the next chunk it decodes, so it never runs dry.
 */
 export const PLAY_HEADROOM = 0.12
 
+/**
+How long a player may take no audio at all before it counts as stuck and is
+replaced.
+*/
+export const STUCK_SECONDS = 1.5
+
+/**
+How long a player has to start before it counts as working.
+*/
+export const SETTLE_MS = 300
+
+/**
+At most this many moves to another player in `SWITCH_WINDOW` seconds; a
+player that keeps quitting after that is left off.
+*/
+export const MAX_SWITCHES = 3
+
+export const SWITCH_WINDOW = 60
+
 const NOTE_GAIN = 0.8
 
 const CLICK_GAIN = 0.5
@@ -110,6 +129,11 @@ export type OutputEvents = {
   The output stopped working after it started.
   */
   problem?: (message: string) => void
+  /**
+  Something worth a line on screen that isn't a problem, such as sound moving
+  to another player.
+  */
+  notice?: (message: string) => void
 }
 
 /**
@@ -164,7 +188,11 @@ export type Sink = {
 
 export type StreamOutputOptions = {
   name: string
-  sink: Sink
+  /**
+  Where the audio goes. Without one, the output keeps time and mixes but
+  writes nothing.
+  */
+  sink: Sink | undefined
   samples: NoteSamples
   /**
   Seconds of audio to keep rendered ahead of the clock. Every note waits this
@@ -185,12 +213,23 @@ reach the player, and a release fades the note out instead of cutting it.
 export class StreamOutput implements NoteOutput, LoopEngine {
   readonly kind = 'stream'
   readonly canDamp = true
-  readonly name: string
+  /**
+  The player sound goes to. It changes when sound moves to another player.
+  */
+  name: string
   readonly mixer: Mixer
   readonly sampleRate: number
   onBlock: ((from: number, to: number) => void) | undefined
+  /**
+  Called once when the player has read nothing for `STUCK_SECONDS`.
+  */
+  onStuck: (() => void) | undefined
+  /**
+  Called when the output closes.
+  */
+  onClose: (() => void) | undefined
   private readonly listener = new Listener()
-  private readonly sink: Sink
+  private sink: Sink | undefined
   private readonly samples: NoteSamples
   private readonly lead: number
   private readonly clock: Clock
@@ -198,6 +237,17 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   private readonly clicks: { high: Float32Array; low: Float32Array }
   private startedAt: number
   private blocked = false
+  /**
+  When the sink last stopped taking audio, while it is blocked.
+  */
+  private blockedSince: number | undefined
+  private stuckReported = false
+  /**
+  The second of the stream the current player started at: players count what
+  they have read from their own start.
+  */
+  private playerStart = 0
+  private closed = false
   private readonly interval: unknown
 
   constructor(options: StreamOutputOptions) {
@@ -221,11 +271,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     }
 
     this.startedAt = this.clock()
-    this.sink.onDrain(() => {
-      this.blocked = false
-      // The player fell behind: line the clock back up with what it has.
-      this.realign()
-    })
+    this.watch(this.sink)
     this.pump()
     this.interval = this.timers.repeat(() => {
       this.pump()
@@ -308,9 +354,45 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.mixer.stopAll()
   }
 
+  get isClosed(): boolean {
+    return this.closed
+  }
+
+  /**
+  Send the sound to another player, or to nowhere, without stopping the
+  mixer: notes, the loop and its timing carry on as they were.
+  */
+  replacePlayer(sink: Sink | undefined, name: string): void {
+    if (this.closed) {
+      sink?.close()
+      return
+    }
+
+    this.sink = sink
+    this.name = name
+    this.blocked = false
+    this.blockedSince = undefined
+    this.stuckReported = false
+    this.playerStart = this.mixer.frame / this.sampleRate
+    // The new player starts with nothing: write the lead again from now.
+    this.realign(0)
+    this.watch(sink)
+  }
+
+  notify(message: string): void {
+    this.listener.events.notice?.(message)
+  }
+
   close(): void {
+    if (this.closed) {
+      return
+    }
+
+    this.closed = true
     this.timers.clearRepeat(this.interval)
-    this.sink.close()
+    this.sink?.close()
+    this.sink = undefined
+    this.onClose?.()
   }
 
   /**
@@ -322,9 +404,9 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   syncToPlayer(progress: PlayerProgress): void {
     const readSeconds =
       'readSeconds' in progress
-        ? progress.readSeconds + READ_HEADROOM
+        ? this.playerStart + progress.readSeconds + READ_HEADROOM
         : 'playingSeconds' in progress
-          ? progress.playingSeconds + PLAY_HEADROOM
+          ? this.playerStart + progress.playingSeconds + PLAY_HEADROOM
           : (this.mixer.frame - progress.queuedBytes / (CHANNELS * 2)) /
             this.sampleRate
     const drift = readSeconds - this.now()
@@ -341,6 +423,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   */
   pump(): void {
     if (this.blocked) {
+      this.checkStuck()
       return
     }
 
@@ -359,15 +442,51 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     }
 
     this.onBlock?.(this.mixer.frame, this.mixer.frame + frames)
+    if (!this.sink) {
+      // No player: keep time and let notes end, with nowhere to write.
+      this.mixer.render(frames)
+      return
+    }
+
     const audio = this.mixer.render(frames)
     const pcm = Buffer.alloc(audio.length * 2)
     for (const [index, value] of audio.entries()) {
       pcm.writeInt16LE(toInt16(value), index * 2)
     }
 
-    if (!this.sink.write(pcm)) {
-      this.blocked = true
+    if (this.sink.write(pcm)) {
+      return
     }
+
+    this.blocked = true
+    this.blockedSince = this.clock()
+  }
+
+  private watch(sink: Sink | undefined): void {
+    sink?.onDrain(() => {
+      // A player that was replaced may still drain: ignore it.
+      if (this.sink !== sink) {
+        return
+      }
+
+      this.blocked = false
+      this.blockedSince = undefined
+      // The player fell behind: line the clock back up with what it has.
+      this.realign()
+    })
+  }
+
+  private checkStuck(): void {
+    if (
+      this.stuckReported ||
+      this.blockedSince === undefined ||
+      this.clock() - this.blockedSince < STUCK_SECONDS
+    ) {
+      return
+    }
+
+    this.stuckReported = true
+    this.onStuck?.()
   }
 
   /**
@@ -557,6 +676,13 @@ export type OpenOutputOptions = {
   */
   fileCommand?: string
   platform?: NodeJS.Platform
+  /**
+  For tests: how players are started, and the clock they are timed on.
+  */
+  spawnProcess?: typeof spawn
+  clock?: Clock
+  timers?: Timers
+  settleMs?: number
 }
 
 export type OpenedOutput = {
@@ -596,23 +722,43 @@ export const openOutput = async (
     )
   }
 
-  for (const player of streamCandidates) {
-    if (!isOnPath(player.command)) {
-      if (player === custom) {
-        problems.push(`Couldn't find ${player.command}`)
+  const available = streamCandidates.filter((player) => {
+    if (isOnPath(player.command)) {
+      return true
+    }
+
+    if (player === custom) {
+      problems.push(`Couldn't find ${player.command}`)
+    }
+
+    return false
+  })
+  if (available.length > 0) {
+    // One output for the whole session: if its player quits later, the
+    // sound moves to another without the notes or the loop losing time.
+    const output = new StreamOutput({
+      name: available[0]!.name,
+      sink: undefined,
+      samples,
+      clock: options.clock,
+      timers: options.timers,
+    })
+    const stream = new PlayerSwitcher(output, available, {
+      clock: options.clock,
+      spawnProcess: options.spawnProcess,
+      settleMs: options.settleMs,
+    })
+    for (const player of available) {
+      // eslint-disable-next-line no-await-in-loop -- try players one at a time
+      const result = await stream.start(player)
+      if (result === undefined) {
+        return { output, problems }
       }
 
-      continue
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- try players one at a time
-    const result = await startStreamPlayer(player, samples)
-    if (typeof result === 'string') {
       problems.push(result)
-      continue
     }
 
-    return { output: result, problems }
+    output.close()
   }
 
   const fileCandidates: FilePlayer[] = []
@@ -647,25 +793,69 @@ export const openOutput = async (
 }
 
 /**
-Start a stream player and give it a moment: one with no audio device
-usually quits straight away.
+Runs the player a StreamOutput writes to, and when that player quits or stops
+reading, moves the sound to another one: the same player again first, in
+case it only hiccuped, then the others that were found.
 */
-const startStreamPlayer = async (
-  player: StreamPlayer,
-  samples: NoteSamples
-): Promise<StreamOutput | string> =>
-  new Promise((resolve) => {
-    let child: ChildProcess
-    try {
-      child = spawn(player.command, player.args(SAMPLE_RATE, CHANNELS), {
-        stdio: ['pipe', 'ignore', 'pipe'],
-        windowsHide: true,
-      })
-    } catch (error) {
-      resolve(`${player.name}: ${String(error)}`)
-      return
+export class PlayerSwitcher {
+  private child: ChildProcess | undefined
+  private switches: number[] = []
+  private switching = false
+  private readonly clock: Clock
+  private readonly spawnProcess: typeof spawn
+  private readonly settleMs: number
+  private readonly killOnExit = () => {
+    this.child?.kill()
+  }
+
+  constructor(
+    private readonly output: StreamOutput,
+    private readonly candidates: readonly StreamPlayer[],
+    options: {
+      clock?: Clock
+      spawnProcess?: typeof spawn
+      settleMs?: number
+    } = {}
+  ) {
+    this.clock = options.clock ?? realClock
+    this.spawnProcess = options.spawnProcess ?? spawn
+    this.settleMs = options.settleMs ?? SETTLE_MS
+    output.onStuck = () => {
+      // It has taken nothing for a while: end it, and the exit moves the
+      // sound on.
+      this.child?.kill('SIGKILL')
     }
 
+    output.onClose = () => {
+      process.off('exit', this.killOnExit)
+      this.child?.kill()
+      this.child = undefined
+    }
+
+    process.once('exit', this.killOnExit)
+  }
+
+  /**
+  Start `player` and wait to see that it keeps running. Returns why it
+  didn't, or nothing once it is playing.
+  */
+  async start(player: StreamPlayer): Promise<string | undefined> {
+    let child: ChildProcess
+    try {
+      child = this.spawnProcess(
+        player.command,
+        player.args(SAMPLE_RATE, CHANNELS),
+        { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true }
+      )
+    } catch (error) {
+      return `${player.name}: ${String(error)}`
+    }
+
+    this.child = child
+    // Stream at once so the player has audio to open its device with.
+    this.output.replacePlayer(processSink(child), player.name)
+
+    let settled = false
     let errorText = ''
     let partial = ''
     child.stderr?.setEncoding('utf8')
@@ -675,53 +865,123 @@ const startStreamPlayer = async (
       for (const line of lines) {
         const progress = player.progress?.(line)
         if (progress) {
-          output.syncToPlayer(progress)
+          if (this.child === child) {
+            this.output.syncToPlayer(progress)
+          }
         } else if (!settled && line.trim() !== '') {
           errorText += line + '\n'
         }
       }
     })
 
-    let settled = false
-    const fail = (reason: string) => {
-      if (settled) {
-        return
+    return new Promise((resolve) => {
+      const fail = (reason: string) => {
+        if (settled) {
+          return
+        }
+
+        settled = true
+        clearTimeout(timer)
+        if (this.child === child) {
+          this.child = undefined
+          this.output.replacePlayer(undefined, player.name)
+        }
+
+        child.kill()
+        resolve(`${player.name}: ${reason}`)
       }
 
-      settled = true
-      clearTimeout(timer)
-      output.close()
-      resolve(`${player.name}: ${reason}`)
+      child.once('error', (error) => {
+        fail(error.message)
+      })
+      child.once('exit', (code) => {
+        if (settled) {
+          this.lost(child, player)
+          return
+        }
+
+        const lines = errorText.trim().split('\n')
+        const reason =
+          lines.find((line) => /fail|error/iv.test(line)) ?? lines[0]
+        fail(
+          reason === undefined || reason === ''
+            ? `quit with code ${String(code)}`
+            : reason
+        )
+      })
+
+      const timer = setTimeout(() => {
+        if (settled) {
+          return
+        }
+
+        settled = true
+        resolve(undefined)
+      }, this.settleMs)
+    })
+  }
+
+  /**
+  The player that was playing quit. Move the sound to another one.
+  */
+  private lost(child: ChildProcess, player: StreamPlayer): void {
+    if (this.child !== child || this.output.isClosed || this.switching) {
+      return
     }
 
-    // Start streaming silence at once so the player has data to open with.
-    const output = new StreamOutput({
-      name: player.name,
-      sink: processSink(child),
-      samples,
-    })
+    this.child = undefined
+    // Keep time with no sound until another player starts.
+    this.output.replacePlayer(undefined, player.name)
+    void this.switchFrom(player)
+  }
 
-    child.once('error', (error) => {
-      fail(error.message)
-    })
-    child.once('exit', (code) => {
-      const lines = errorText.trim().split('\n')
-      const reason = lines.find((line) => /fail|error/iv.test(line)) ?? lines[0]
-      fail(
-        reason === undefined || reason === ''
-          ? `quit with code ${String(code)}`
-          : reason
-      )
-    })
+  private async switchFrom(lost: StreamPlayer): Promise<void> {
+    const now = this.clock()
+    this.switches = this.switches.filter((time) => now - time < SWITCH_WINDOW)
+    if (this.switches.length >= MAX_SWITCHES) {
+      this.giveUp(`${lost.name} keeps stopping, so there's no sound`)
+      return
+    }
 
-    const timer = setTimeout(() => {
-      settled = true
-      child.once('exit', () => {
-        output.reportProblem(`${player.name} stopped, so there's no sound`)
-      })
-      process.once('exit', () => {
-        child.kill()
-      })
-      resolve(output)
-    }, 300)
-  })
+    this.switches.push(now)
+    this.switching = true
+    const order = [lost, ...this.candidates.filter((player) => player !== lost)]
+    try {
+      for (const player of order) {
+        if (this.output.isClosed) {
+          return
+        }
+
+        if (!isOnPath(player.command)) {
+          continue
+        }
+
+        // eslint-disable-next-line no-await-in-loop -- one player at a time
+        const result = await this.start(player)
+        if (result === undefined) {
+          this.output.notify(
+            player === lost
+              ? `${lost.name} stopped and started again`
+              : `${lost.name} stopped, so sound moved to ${player.name}`
+          )
+          return
+        }
+      }
+    } finally {
+      this.switching = false
+    }
+
+    this.giveUp(
+      `${lost.name} stopped and no other player started, so there's no sound`
+    )
+  }
+
+  private giveUp(message: string): void {
+    if (this.output.isClosed) {
+      return
+    }
+
+    this.output.replacePlayer(undefined, 'stopped')
+    this.output.reportProblem(message)
+  }
+}
