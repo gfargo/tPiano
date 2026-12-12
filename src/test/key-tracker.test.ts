@@ -59,6 +59,15 @@ test('uses real key releases when the terminal reports them', (t) => {
   t.deepEqual(events, ['down a', 'down s', 'up a', 'up s'])
 })
 
+test('a press for a key whose release was lost strikes it again', (t) => {
+  const { tracker, events } = setup()
+  tracker.handle('a', 'press')
+  // The release never arrives, then the key is pressed again.
+  tracker.handle('a', 'press')
+  tracker.handle('a', 'release')
+  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
+})
+
 test('a repeat for a key it missed counts as a press', (t) => {
   const { tracker, events } = setup()
   tracker.handle('a', 'repeat')
