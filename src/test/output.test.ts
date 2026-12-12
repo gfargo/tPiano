@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
 import {
+  ffplayProgress,
+  filePlayers,
+  soxProgress,
+  streamPlayers,
+} from '@gfargo/tsoundkit/players'
+import {
   FileOutput,
   installHint,
   openOutput,
@@ -21,12 +27,6 @@ import {
   STUCK_SECONDS,
   type NoteSamples,
 } from '../audio/output.js'
-import {
-  ffplayProgress,
-  filePlayers,
-  soxProgress,
-  streamPlayers,
-} from '../audio/players.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
 
@@ -75,7 +75,27 @@ test('a note is in the stream within the lead time of the key press', (t) => {
   // The whole wait inside tPiano is the lead; the old player-per-note path
   // added a process start and a sound device open on top of the player.
   t.true(delay >= 0)
-  t.true(delay <= LEAD + 1 / SAMPLE_RATE, `${delay}`)
+  t.true(delay <= LEAD + (output.limiterDelay + 2) / SAMPLE_RATE, `${delay}`)
+})
+
+test('keys pressed at any moment between pumps sound one lead later', (t) => {
+  const { time, sink, output, run } = streamOutput(
+    fakeSamples(new Float32Array(400).fill(0.5))
+  )
+  const delays: number[] = []
+  run(0.2)
+  for (let press = 0; press < 20; press++) {
+    // Somewhere inside the next 5 ms pump interval, a different spot each time.
+    time.time += (press % 7) * 0.0007
+    const pressedAt = time.time
+    const from = sink.mono.length
+    output.noteOn(60)
+    run(0.1)
+    delays.push(firstSound(sink.mono, from) / SAMPLE_RATE - pressedAt)
+  }
+
+  const spread = Math.max(...delays) - Math.min(...delays)
+  t.true(spread <= 1.5 / SAMPLE_RATE, `${spread * 1000} ms`)
 })
 
 test('a player that starts reading late does not leave every note late', (t) => {
@@ -96,7 +116,7 @@ test('a player that starts reading late does not leave every note late', (t) => 
   run(0.1)
   const delay = firstSound(sink.mono) / SAMPLE_RATE - pressedAt
   t.true(delay >= 0)
-  t.true(delay <= LEAD + 1 / SAMPLE_RATE, `${delay}`)
+  t.true(delay <= LEAD + (output.limiterDelay + 2) / SAMPLE_RATE, `${delay}`)
   t.true(time.time > 2 - 1e-9)
 })
 
@@ -248,10 +268,20 @@ test('a note without a sample is skipped', (t) => {
   t.is(firstSound(sink.mono), -1)
 })
 
-test('closing the stream closes the player', (t) => {
+test('closing the stream ends the player', (t) => {
   const { sink, output } = streamOutput()
   output.close()
+  t.true(sink.finished)
+})
+
+test('closing a player that has stopped taking audio stops it at once', (t) => {
+  const { sink, output, run } = streamOutput()
+  sink.write = () => false
+  output.noteOn(60)
+  run(0.01)
+  output.close()
   t.true(sink.closed)
+  t.false(sink.finished)
 })
 
 test('low notes lean left and high notes right, gently', (t) => {
@@ -464,10 +494,14 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   }
 
   run(0.6)
-  // The sine starts at zero, so its first sound is one frame in.
-  t.is(firstSound(sink.mono), on + 1)
-  const fadeEnd = off + Math.round(RELEASE_FADE * SAMPLE_RATE)
-  t.true(sink.mono.slice(off - 200, off).some((value) => value !== 0))
+  // The sine starts at zero, so its first sound is one frame in. Everything
+  // reaches the player after the limiter's look-ahead.
+  const delay = output.limiterDelay
+  t.is(firstSound(sink.mono), on + delay + 1)
+  const fadeEnd = off + delay + Math.round(RELEASE_FADE * SAMPLE_RATE)
+  t.true(
+    sink.mono.slice(off + delay - 200, off + delay).some((value) => value !== 0)
+  )
   t.true(sink.mono.slice(fadeEnd, fadeEnd + 2000).every((value) => value === 0))
   t.true(biggestJump(sink.mono) < 0.2)
 })
@@ -523,7 +557,7 @@ test('the click sounds on its frame', (t) => {
 
   run(0.3)
   // The click fades in over half a millisecond from silence.
-  const start = firstSound(sink.mono)
+  const start = firstSound(sink.mono) - output.limiterDelay
   t.true(start > 3000 && start < 3005, String(start))
 })
 
@@ -649,4 +683,18 @@ test('a player that still reports progress is not stuck', (t) => {
   })
   t.is(stuck(), 0)
   output.close()
+})
+
+test('closing while a note rings fades it to silence instead of cutting it', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.noteOn(60)
+  run(0.3)
+  output.close()
+  t.true(sink.finished, 'the player is left to play the fade')
+  t.false(sink.closed)
+  const tail = sink.left.slice(-Math.round(0.03 * SAMPLE_RATE))
+  // A 440 Hz sine at this level moves at most about 0.05 a sample: no
+  // jump past that, and silence at the very end.
+  t.true(biggestJump(tail) < 0.06, String(biggestJump(tail)))
+  t.true(Math.abs(sink.left.at(-1)!) < 0.002, String(sink.left.at(-1)))
 })

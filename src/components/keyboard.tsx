@@ -1,5 +1,6 @@
 import React from 'react'
-import { noColor } from '../terminal.js'
+import { noColor } from '@gfargo/tsoundkit/terminal'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
 import {
   isBlackKey,
   isInRange,
@@ -8,7 +9,6 @@ import {
   noteName,
   octaveOf,
 } from '../notes.js'
-import { Box, Text } from './ink.js'
 
 /**
 Width of one white key, including its left border.

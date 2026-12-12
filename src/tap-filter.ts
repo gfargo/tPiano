@@ -1,4 +1,4 @@
-import type { TrackerTimers } from './key-tracker.js'
+import type { TrackerTimers } from '@gfargo/tsoundkit/key-tracker'
 
 /**
 Where the terminal reports no key releases, holding a key down sends the
