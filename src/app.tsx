@@ -38,6 +38,13 @@ export type AppProps = {
 }
 
 const PEDAL = ' '
+/**
+Where Space can't be held, gaps shorter than this are auto-repeat from
+holding it down. A tap closer than `PEDAL_FIRST_REPEAT_MS` to the last one
+could be the first repeat, so it waits this long to see if more follow.
+*/
+const PEDAL_REPEAT_MS = 150
+const PEDAL_FIRST_REPEAT_MS = 600
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 
@@ -111,6 +118,9 @@ export default function App({
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
   const lastPedalAtRef = useRef(0)
+  const pendingPedalRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  )
   const liveRef = useRef({
     octave,
     sustain,
@@ -244,6 +254,23 @@ export default function App({
     })
   }, [output, endRecorded])
 
+  // Space where the terminal reports no key releases.
+  const togglePedal = useCallback(() => {
+    if (liveRef.current.sustain) {
+      changeSustain(false)
+      stopUnheldNotes()
+    } else {
+      changeSustain(true)
+    }
+  }, [changeSustain, stopUnheldNotes])
+
+  useEffect(
+    () => () => {
+      clearTimeout(pendingPedalRef.current)
+    },
+    []
+  )
+
   // The tracker's callbacks read liveRef only when a key event arrives, never
   // while rendering.
   const tracker = useMemo(
@@ -360,23 +387,30 @@ export default function App({
     if (character === PEDAL) {
       if (type === undefined) {
         // Without key releases the pedal can't be held, so Space toggles it.
-        // Auto-repeat from holding Space down is ignored.
-        const now = Date.now()
-        const isAutoRepeat = now - lastPedalAtRef.current < 600
-        lastPedalAtRef.current = now
         tracker.noteLegacyInput()
         setMode(tracker.mode)
-        if (isAutoRepeat) {
+        const now = Date.now()
+        const gap = now - lastPedalAtRef.current
+        lastPedalAtRef.current = now
+        clearTimeout(pendingPedalRef.current)
+        pendingPedalRef.current = undefined
+        if (gap < PEDAL_REPEAT_MS) {
+          // Holding Space down: auto-repeat, steady and quick. It also
+          // cancels a toggle held back from the first repeat.
           return
         }
 
-        if (liveRef.current.sustain) {
-          changeSustain(false)
-          stopUnheldNotes()
-        } else {
-          changeSustain(true)
+        if (gap < PEDAL_FIRST_REPEAT_MS) {
+          // A tap, or the first auto-repeat after holding Space: toggle only
+          // if no quick repeat follows.
+          pendingPedalRef.current = setTimeout(() => {
+            pendingPedalRef.current = undefined
+            togglePedal()
+          }, PEDAL_REPEAT_MS)
+          return
         }
 
+        togglePedal()
         return
       }
 

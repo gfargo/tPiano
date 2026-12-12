@@ -318,3 +318,43 @@ test.serial(
     unmount()
   }
 )
+
+test.serial(
+  'without key releases, quick taps on Space turn the pedal on and off',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write(' ')
+    await delay(20)
+    t.true(lastFrame()?.includes('sustain on'))
+    await delay(280)
+    stdin.write(' ')
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain off'))
+    await delay(100)
+    stdin.write(' ')
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain on'))
+    unmount()
+  }
+)
+
+test.serial(
+  'without key releases, holding Space down keeps the pedal on',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write(' ')
+    await delay(450)
+    // Auto-repeat: a first repeat after a delay, then a quick steady stream.
+    for (let index = 0; index < 8; index++) {
+      stdin.write(' ')
+      // eslint-disable-next-line no-await-in-loop -- repeats come one by one
+      await delay(35)
+    }
+
+    await delay(250)
+    t.true(lastFrame()?.includes('sustain on'))
+    unmount()
+  }
+)
