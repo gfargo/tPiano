@@ -154,6 +154,8 @@ Or pass `--player` (or set `TPIANO_PLAYER`) with a command that plays a .wav fil
 tpiano --player "mpv --no-video --really-quiet {file}"
 ```
 
+`{file}` also works inside an argument, as in `--input={file}`. Quote a word that holds spaces, the way you would in a shell: `--player "'/Applications/My Player/play' {file}"`. Backslashes are kept as they are, so Windows paths need no quoting unless they hold spaces.
+
 The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again.
 
 ## Development

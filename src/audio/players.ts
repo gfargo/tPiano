@@ -249,12 +249,67 @@ const isExecutable = (file: string): boolean => {
   }
 }
 
-const splitCommand = (command: string): string[] =>
-  command.trim().split(/\s+/v).filter(Boolean)
+/**
+Split a command line into words the way a shell would for simple cases:
+spaces separate words, `'single'` and `"double"` quotes keep spaces in a
+word, and a backslash makes the next quote or space plain text. Any other
+backslash is kept, so Windows paths work as they are. Throws when a
+quote is never closed.
+*/
+export const splitCommand = (command: string): string[] => {
+  const words: string[] = []
+  let word = ''
+  let inWord = false
+  let quote: string | undefined
+  for (let index = 0; index < command.length; index++) {
+    const character = command[index]!
+    if (quote === undefined && /\s/v.test(character)) {
+      if (inWord) {
+        words.push(word)
+        word = ''
+        inWord = false
+      }
+
+      continue
+    }
+
+    inWord = true
+    const next = command[index + 1]
+    if (
+      character === '\\' &&
+      quote !== "'" &&
+      next !== undefined &&
+      (next === '"' || (quote === undefined && /[\s']/v.test(next)))
+    ) {
+      word += next
+      index++
+    } else if (character === quote) {
+      quote = undefined
+    } else if (
+      quote === undefined &&
+      (character === '"' || character === "'")
+    ) {
+      quote = character
+    } else {
+      word += character
+    }
+  }
+
+  if (quote !== undefined) {
+    throw new Error(`has an unclosed ${quote} quote`)
+  }
+
+  if (inWord) {
+    words.push(word)
+  }
+
+  return words
+}
 
 /**
 Parse a custom file player such as `"mpv --really-quiet {file}"`. The file
-is appended unless the command contains `{file}`.
+is appended unless the command contains `{file}`, which can also sit inside
+an argument (`--input={file}`). Quote words that hold spaces.
 */
 export const parseFilePlayer = (command: string): FilePlayer | undefined => {
   const [bin, ...rest] = splitCommand(command)
@@ -266,8 +321,8 @@ export const parseFilePlayer = (command: string): FilePlayer | undefined => {
     name: path.basename(bin),
     command: bin,
     args: (file) =>
-      rest.includes('{file}')
-        ? rest.map((part) => (part === '{file}' ? file : part))
+      rest.some((part) => part.includes('{file}'))
+        ? rest.map((part) => part.replaceAll('{file}', () => file))
         : [...rest, file],
   }
 }

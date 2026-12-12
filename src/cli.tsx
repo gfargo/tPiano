@@ -8,7 +8,7 @@ import React from 'react'
 import App from './app.js'
 import { installHint, openOutput } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
-import { wholeNumberProblem } from './flags.js'
+import { commandProblem, wholeNumberProblem } from './flags.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
@@ -27,7 +27,9 @@ const cli = meow(
                    "pacat --raw --rate={rate} --channels={channels}"
                    Also read from the TPIANO_STREAM environment variable.
     --player       Command that plays a .wav file, e.g. "mpv {file}"
-                   Use {file} where the file path goes, otherwise it is appended.
+                   Use {file} where the file path goes (also inside an
+                   argument, like --input={file}), otherwise it is appended.
+                   Quote words that hold spaces: "'/My Apps/player' {file}".
                    Also read from the TPIANO_PLAYER environment variable.
 
   Sound
@@ -77,9 +79,22 @@ const cli = meow(
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
+const nonEmpty = (value: string | undefined): string | undefined =>
+  value === undefined || value.trim() === '' ? undefined : value
+
+const streamCommand = nonEmpty(cli.flags.stream ?? process.env['TPIANO_STREAM'])
+const fileCommand = nonEmpty(cli.flags.player ?? process.env['TPIANO_PLAYER'])
 const flagProblems = [
   wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
   wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
+  commandProblem(
+    cli.flags.stream === undefined ? 'TPIANO_STREAM' : '--stream',
+    streamCommand
+  ),
+  commandProblem(
+    cli.flags.player === undefined ? 'TPIANO_PLAYER' : '--player',
+    fileCommand
+  ),
 ].filter((problem) => problem !== undefined)
 if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
@@ -91,14 +106,11 @@ const samples = new SampleLibrary(
   path.resolve(here, '..', 'assets', 'piano-sounds')
 )
 
-const nonEmpty = (value: string | undefined): string | undefined =>
-  value === undefined || value.trim() === '' ? undefined : value
-
 const prefer = nonEmpty(cli.flags.output)
 const { output, problems } = await openOutput(samples, {
   prefer,
-  streamCommand: nonEmpty(cli.flags.stream ?? process.env['TPIANO_STREAM']),
-  fileCommand: nonEmpty(cli.flags.player ?? process.env['TPIANO_PLAYER']),
+  streamCommand,
+  fileCommand,
 })
 
 let notice: string | undefined
