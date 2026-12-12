@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.4](https://github.com/gfargo/tPiano/compare/v0.3.3...v0.3.4) (2026-12-12)
+
+
+### 🐞 Bug Fixes
+
+* eight bugs in the looper, keyboard and command-line flags ([e6735a9](https://github.com/gfargo/tPiano/commit/e6735a9bbf10ace9d07a652044123e464670cf14))
+* keep undo from leaving a held note ringing for the whole loop ([74101e7](https://github.com/gfargo/tPiano/commit/74101e762d5bf197a97eeb4060b72675bf9d1a9d))
+* mute the loop and its click when started with --mute ([2087215](https://github.com/gfargo/tPiano/commit/20872151f22e1fb827a16df58bd141a4e945ac29))
+* play a key again when its release was lost ([9e4a8be](https://github.com/gfargo/tPiano/commit/9e4a8becbe6101fcbae53af884da458fccbbdaf1))
+* reject bad --octave and --octaves values and mistyped flags ([278545b](https://github.com/gfargo/tPiano/commit/278545b1d32bfc785754b59fc886744bf176f70f))
+* show a message instead of crashing when Ctrl+Z can't suspend ([c19f403](https://github.com/gfargo/tPiano/commit/c19f40339c72ead2a3791e82ba68a86208c0dabd))
+* show loop messages after a sound error instead of hiding them ([d05d0b6](https://github.com/gfargo/tPiano/commit/d05d0b69890571729f946af86bc3802ff9576107))
+* stop showing old notes as ringing when sound is off or muted ([83fa1ec](https://github.com/gfargo/tPiano/commit/83fa1ec798482692d9922ae4d19eedf248657da8))
+* stop the keyboard's last key being cut off at some window widths ([2dceaea](https://github.com/gfargo/tPiano/commit/2dceaea8ea77dc9223d9c9d2e160d6a86c8c059b))
+* switch to another sound player when the current one quits or stalls ([694efe4](https://github.com/gfargo/tPiano/commit/694efe4ed1b1a43f9b857b7c743a2ec5f9ac5e91))
+* switch to another sound player when the current one quits or stalls ([aed7699](https://github.com/gfargo/tPiano/commit/aed7699a1617207ead957a9216b48130da51bba7))
+
 ## [0.3.3](https://github.com/gfargo/tPiano/compare/v0.3.2...v0.3.3) (2026-12-12)
 
 
