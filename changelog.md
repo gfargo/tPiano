@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.0](https://github.com/gfargo/tPiano/compare/v0.6.0...v0.7.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* play in time with the other apps (--sync) ([f2f38ba](https://github.com/gfargo/tPiano/commit/f2f38ba3e53eb8990eecc1910a76bd4dc138e14a))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.4.0 for the sync link ([9bc9363](https://github.com/gfargo/tPiano/commit/9bc936308db8ee1bac259f25f8cb015a744fbc13))
+
+
+### ✅ Tests
+
+* wait for renders instead of a fixed time in the app tests ([6333e8d](https://github.com/gfargo/tPiano/commit/6333e8d13420df37d5b863a80291576f9dd945cb))
+* wait for renders instead of a fixed time in the app tests ([7381204](https://github.com/gfargo/tPiano/commit/73812047f6ab876de3bef0d096b461ef4461576b))
+
 ## [0.6.0](https://github.com/gfargo/tPiano/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
