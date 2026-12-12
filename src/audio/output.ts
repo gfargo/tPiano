@@ -240,6 +240,11 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     )
   }
 
+  silenceLoopNote(midi: number): void {
+    const group = LOOP_GROUP + String(midi)
+    this.mixer.stopGroups((name) => name === group, LOOP_STOP_FADE)
+  }
+
   listen(events: OutputEvents): () => void {
     return this.listener.listen(events)
   }
