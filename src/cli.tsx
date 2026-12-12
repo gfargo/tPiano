@@ -6,16 +6,12 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
 import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
-import {
-  DEFAULT_UNDO_NOTES,
-  MAX_TEMPO,
-  MAX_UNDO_NOTES,
-  MIN_TEMPO,
-} from './looper.js'
+import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
@@ -94,7 +90,7 @@ const cli = meow(
       tempo: { type: 'number', shortFlag: 't', default: 96 },
       quantize: { type: 'string', default: 'off' },
       click: { type: 'boolean', default: true },
-      undo: { type: 'number', default: DEFAULT_UNDO_NOTES },
+      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -112,7 +108,7 @@ const flagProblems = [
   wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
   wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
   wholeNumberProblem('tempo', cli.flags.tempo, MIN_TEMPO, MAX_TEMPO),
-  wholeNumberProblem('undo', cli.flags.undo, 0, MAX_UNDO_NOTES),
+  undoBudgetProblem(cli.flags.undo),
   quantizeProblem(cli.flags.quantize),
   commandProblem(
     cli.flags.stream === undefined ? 'TPIANO_STREAM' : '--stream',
