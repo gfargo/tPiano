@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.3](https://github.com/gfargo/tPiano/compare/v0.3.2...v0.3.3) (2026-12-12)
+
+
+### 🐞 Bug Fixes
+
+* follow ffplay's playback clock and keep SoX from running dry ([fcb010e](https://github.com/gfargo/tPiano/commit/fcb010e9a3b109b20bb1cdce9c073f8b89641526))
+* follow ffplay's playback clock and keep SoX from running dry ([8b1baa2](https://github.com/gfargo/tPiano/commit/8b1baa28f0d6f46488f9e7edfe4edad95e51b2ab))
+
 ## [0.3.2](https://github.com/gfargo/tPiano/compare/v0.3.1...v0.3.2) (2026-12-11)
 
 
