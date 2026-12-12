@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.1](https://github.com/gfargo/tPiano/compare/v0.4.0...v0.4.1) (2026-12-12)
+
+
+### 🐞 Bug Fixes
+
+* fade out instead of cutting the player off on quit ([bca4a1f](https://github.com/gfargo/tPiano/commit/bca4a1fd4dc7a418c229a58e7da3cecefb0ce0b9))
+* give a sound player time to open its device before replacing it ([1beb886](https://github.com/gfargo/tPiano/commit/1beb88694f8f0f346c6e07857153b8aa9ed36ba9))
+* give a sound player time to open its device before replacing it ([8cc6fec](https://github.com/gfargo/tPiano/commit/8cc6fec46ca361b5cb1e6b677dde2dee63fb8f3e))
+* let held notes ring out, limit instead of clipping, and keep key timing steady ([352ad47](https://github.com/gfargo/tPiano/commit/352ad476310abea2ecf5f4cde942c640ca27a81b))
+* limit peaks, let held notes ring out and steady key timing ([66a85f3](https://github.com/gfargo/tPiano/commit/66a85f341ec5adfb1c3f777d5105d05652fc37cb))
+
+
+### 📦 Code Refactoring
+
+* use @gfargo/tsoundkit for sound players, WAV, key tracking and terminal handling ([c4615ce](https://github.com/gfargo/tPiano/commit/c4615cebd357be58374e0621b57d90a6cbc51430))
+* use the shared @gfargo/tsoundkit package ([d6aeb09](https://github.com/gfargo/tPiano/commit/d6aeb090aa2d8edd60f7d1b6841bef7c0d010afa))
+
 ## [0.4.0](https://github.com/gfargo/tPiano/compare/v0.3.4...v0.4.0) (2026-12-12)
 
 
