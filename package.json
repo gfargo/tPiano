@@ -9,7 +9,7 @@
   "author": "gfargo <ghfargo@gmail.com>",
   "type": "module",
   "bin": {
-    "tpiano": "./dist/cli.js"
+    "tpiano": "./dist/bin.js"
   },
   "engines": {
     "node": ">=22"
@@ -19,7 +19,7 @@
   },
   "scripts": {
     "prestart": "yarn build",
-    "start": "node dist/cli.js",
+    "start": "node dist/bin.js",
     "build": "tsc",
     "dev": "tsc --watch",
     "generate-notes": "node scripts/generate-notes.mjs",

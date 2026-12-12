@@ -35,6 +35,30 @@ export const quantizeTicks = (quantize: Quantize): number =>
   quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
 
 /**
+Taps further apart than this, in seconds, start a new count.
+*/
+const TAP_WINDOW = 2.5
+/**
+How many taps the tempo is averaged over.
+*/
+const TAPS_KEPT = 5
+
+const clampTempo = (tempo: number): number =>
+  Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
+
+/**
+How the looper starts out, from the command line.
+*/
+export type LoopSettings = {
+  tempo?: number
+  quantize?: Quantize
+  /**
+  Click while the loop plays. It always counts in.
+  */
+  metronome?: boolean
+}
+
+/**
 One recorded note.
 */
 export type LoopNote = {
@@ -136,8 +160,18 @@ export class Looper {
   */
   private lastCycle = 0
   private scheduledTo = 0
+  /**
+  Recent taps of the tempo key, in seconds.
+  */
+  private taps: number[] = []
 
-  constructor(private readonly engine: LoopEngine) {
+  constructor(
+    private readonly engine: LoopEngine,
+    settings: LoopSettings = {}
+  ) {
+    this.tempo = clampTempo(settings.tempo ?? this.tempo)
+    this.quantize = settings.quantize ?? this.quantize
+    this.metronome = settings.metronome ?? this.metronome
     engine.onBlock = (from, to) => {
       this.block(from, to)
     }
@@ -239,14 +273,44 @@ export class Looper {
     return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
   }
 
+  /**
+  Length the first loop would get if it closed now: the bars recorded so
+  far, rounded to the nearest whole bar, at least one.
+  */
+  closingBars(frame = this.engine.frame): number {
+    return Math.max(1, Math.round(this.tickAt(frame) / BAR_TICKS))
+  }
+
   setTempo(tempo: number): void {
     const { frame } = this.engine
     const tick = this.tickAt(frame)
-    this.tempo = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
+    this.tempo = clampTempo(tempo)
     // Keep the position steady across the change.
     this.anchor = frame - tick * this.framesPerTick
     this.reschedule()
     this.changed()
+  }
+
+  /**
+  Tap the beat to set the tempo: the average gap of the last few taps, like
+  tBand's. Returns the new tempo, or nothing after a first tap.
+  */
+  tap(heard = this.engine.frame): number | undefined {
+    const now = heard / this.engine.sampleRate
+    this.taps = [
+      ...this.taps.filter((time) => now - time < TAP_WINDOW),
+      now,
+    ].slice(-TAPS_KEPT)
+    if (this.taps.length < 2) {
+      return undefined
+    }
+
+    const gaps = this.taps
+      .slice(1)
+      .map((time, index) => time - this.taps[index]!)
+    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    this.setTempo(60 / average)
+    return this.tempo
   }
 
   toggleMetronome(): void {
@@ -261,9 +325,19 @@ export class Looper {
   }
 
   /**
-  Play or stop. With no loop yet, playing starts the count-in.
+  Play or stop. With no loop yet, playing starts the count-in. Stopping the
+  first take keeps it, closed to whole bars the way Enter closes it, if any
+  notes were played.
   */
   playStop(heard = this.engine.frame): void {
+    if (
+      this.state === 'first' &&
+      this.recording !== undefined &&
+      this.recording.notes.length > 0
+    ) {
+      this.closeFirstLoop(heard)
+    }
+
     if (this.running) {
       this.stop(heard)
     } else {
@@ -356,6 +430,27 @@ export class Looper {
         break
       }
     }
+  }
+
+  /**
+  Every note the loop plays, one pass's worth: each layer, the one being
+  recorded, and notes still held, with the length they've had so far.
+  */
+  notes(frame = this.engine.frame): LoopNote[] {
+    const held = new Map(
+      [...this.held].map((handle) => [handle.note, handle.startTick])
+    )
+    return [...this.layers, ...(this.recording ? [this.recording] : [])]
+      .flatMap((layer) => layer.notes)
+      .map((note) => {
+        const start = held.get(note)
+        return start === undefined
+          ? { ...note }
+          : {
+              ...note,
+              length: Math.max(MIN_LENGTH, this.tickAt(frame) - start),
+            }
+      })
   }
 
   /**
@@ -464,7 +559,7 @@ export class Looper {
 
   private closeFirstLoop(heard: number): void {
     const end = this.tickAt(heard)
-    const loop = Math.max(1, Math.round(end / BAR_TICKS)) * BAR_TICKS
+    const loop = this.closingBars(heard) * BAR_TICKS
     this.finishHeld(heard)
     this.loopTicks = loop
     for (const note of this.recording?.notes ?? []) {

@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { useApp, useInput, useWindowSize, type Key } from 'ink'
 import React, {
   useCallback,
@@ -15,7 +16,7 @@ import Keyboard, {
   type KeyState,
 } from './components/keyboard.js'
 import { KeyTracker, type InputMode } from './key-tracker.js'
-import { Looper, type HeldNote } from './looper.js'
+import { Looper, type HeldNote, type LoopSettings } from './looper.js'
 import {
   clampOctave,
   isInRange,
@@ -23,13 +24,23 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
-import { suspendToShell } from './terminal.js'
+import { loopToMidi, writeNewFile } from './midi.js'
+import { TapFilter } from './tap-filter.js'
+import { CannotSuspendError, suspendToShell } from './terminal.js'
 
 export type AppProps = {
   readonly initialOctave?: number
   readonly initialOctaves?: number
   readonly output?: NoteOutput
   readonly muted?: boolean
+  /**
+  The loop's tempo, grid and click to start with.
+  */
+  readonly loop?: LoopSettings
+  /**
+  Where the 9 key saves the loop as MIDI. Defaults to the current directory.
+  */
+  readonly exportDirectory?: string
   /**
   A line to show under the keyboard until something else needs the space,
   e.g. how to get faster sound.
@@ -48,6 +59,15 @@ footer. Below it, a message asks for a bigger window.
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
 
+/**
+How the pedal works, which depends on whether key releases are reported.
+*/
+const pedalText: Record<InputMode, string> = {
+  unknown: 'sustain pedal',
+  native: 'sustain pedal (hold it down)',
+  estimated: 'sustain pedal (tap it on, tap again to let go)',
+}
+
 const modeText: Record<InputMode, string> = {
   unknown: 'waiting for the first key',
   native: 'reported by your terminal',
@@ -58,15 +78,15 @@ const modeText: Record<InputMode, string> = {
 const HELP: Array<[string, string]> = [
   ["A S D F G H J K L ; '", 'play notes'],
   ['W E T Y U O P', 'play the sharps'],
-  ['Space', 'sustain pedal (hold it, or tap it on and off)'],
+  ['Space', 'sustain pedal'],
   ['Z X  or  ↓ ↑', 'octave down / up'],
   ['← →', 'show fewer / more octaves'],
   ['Enter', 'loop: record, close the loop, overdub'],
-  ['Tab', 'loop: play / stop'],
+  ['Tab', 'loop: play / stop (stopping the first take keeps it)'],
   ['Backspace', 'loop: undo the last layer'],
   ['\\', 'loop: clear (press twice)'],
-  ['- =', 'loop tempo (Shift: ±5)'],
-  ['5  8', 'loop click on / off, snap notes to a grid'],
+  ['- =  0', 'loop tempo (Shift: ±5), or tap it on 0'],
+  ['5  8  9', 'loop click on / off, snap to a grid, save as MIDI'],
   ['M', 'mute'],
   ['Esc', 'all notes off, or close this help'],
   ['?', 'show or hide this help'],
@@ -82,6 +102,8 @@ export default function App({
   initialOctaves = 2,
   output = NO_SOUND,
   muted: initiallyMuted = false,
+  loop: loopSettings,
+  exportDirectory,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
 }: AppProps) {
@@ -104,13 +126,19 @@ export default function App({
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
   const looper = useMemo(
-    () => (output.loopEngine ? new Looper(output.loopEngine) : undefined),
+    () =>
+      output.loopEngine
+        ? new Looper(output.loopEngine, loopSettings)
+        : undefined,
+    // The settings only matter when the looper is made.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [output]
   )
   const looperRunning = looper?.running === true
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
-  const lastPedalAtRef = useRef(0)
+  // Tells taps from auto-repeat where the terminal reports no releases.
+  const tapFilter = useMemo(() => new TapFilter(), [])
   const liveRef = useRef({
     octave,
     sustain,
@@ -244,6 +272,23 @@ export default function App({
     })
   }, [output, endRecorded])
 
+  // Space where the terminal reports no key releases.
+  const togglePedal = useCallback(() => {
+    if (liveRef.current.sustain) {
+      changeSustain(false)
+      stopUnheldNotes()
+    } else {
+      changeSustain(true)
+    }
+  }, [changeSustain, stopUnheldNotes])
+
+  useEffect(
+    () => () => {
+      tapFilter.dispose()
+    },
+    [tapFilter]
+  )
+
   // The tracker's callbacks read liveRef only when a key event arrives, never
   // while rendering.
   const tracker = useMemo(
@@ -343,7 +388,13 @@ export default function App({
       return true
     }
 
-    const result = actOnLoop(looper, input, key, confirmClear)
+    const result = actOnLoop(
+      looper,
+      input,
+      key,
+      confirmClear,
+      exportDirectory ?? process.cwd()
+    )
     if (result.cleared) {
       endAllRecorded()
     }
@@ -360,23 +411,9 @@ export default function App({
     if (character === PEDAL) {
       if (type === undefined) {
         // Without key releases the pedal can't be held, so Space toggles it.
-        // Auto-repeat from holding Space down is ignored.
-        const now = Date.now()
-        const isAutoRepeat = now - lastPedalAtRef.current < 600
-        lastPedalAtRef.current = now
         tracker.noteLegacyInput()
         setMode(tracker.mode)
-        if (isAutoRepeat) {
-          return
-        }
-
-        if (liveRef.current.sustain) {
-          changeSustain(false)
-          stopUnheldNotes()
-        } else {
-          changeSustain(true)
-        }
-
+        tapFilter.tap(PEDAL, togglePedal)
         return
       }
 
@@ -413,7 +450,9 @@ export default function App({
         setSounding(new Set())
         suspendToShell(suspendTerminal).catch((error_: unknown) => {
           setMessage(
-            `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
+            error_ instanceof CannotSuspendError
+              ? `${error_.message}: this terminal has no job control`
+              : `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
           )
         })
       }
@@ -425,9 +464,22 @@ export default function App({
       return
     }
 
-    if (character === 'x' || key.upArrow) {
+    if (character === 'x' || character === 'z') {
+      const step = character === 'x' ? 1 : -1
+      const act = () => {
+        changeOctave(liveRef.current.octave + step)
+      }
+
+      // Holding Z or X where releases are estimated sends a stream of them:
+      // one press moves one octave.
+      if (type === undefined) {
+        tapFilter.tap(character, act)
+      } else {
+        act()
+      }
+    } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
-    } else if (character === 'z' || key.downArrow) {
+    } else if (key.downArrow) {
       changeOctave(liveRef.current.octave - 1)
     } else if (key.rightArrow) {
       setOctaves(Math.min(maxOctaves, shownOctaves + 1))
@@ -479,7 +531,10 @@ export default function App({
 
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
-    soundText = 'sound: no player found (see --help)'
+    soundText =
+      output.name === 'off'
+        ? 'sound: off'
+        : 'sound: no player found (see --help)'
   } else if (muted) {
     soundText = 'sound: muted'
   }
@@ -531,7 +586,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help width={width - 2} release={modeText[mode]} />
+          <Help width={width - 2} mode={mode} />
         </Box>
       ) : (
         <Box flexDirection="column" flexGrow={1}>
@@ -591,18 +646,21 @@ function StatusLine({ error, message, notice }: StatusLineProps) {
 
 type HelpProps = {
   readonly width: number
-  readonly release: string
+  readonly mode: InputMode
 }
 
 /**
 Every key, one to a line, with how this terminal reports key releases.
 */
-function Help({ width, release }: HelpProps) {
+function Help({ width, mode }: HelpProps) {
   const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
+  const rows = HELP.map(([keys, text]): [string, string] =>
+    keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
+  )
   return (
     // Rows keep their height in a short window; the end is cut off instead.
     <Box flexDirection="column" flexShrink={0}>
-      {HELP.map(([keys, text]) => (
+      {rows.map(([keys, text]) => (
         <Box key={keys} flexShrink={0}>
           <Box width={keyWidth} flexShrink={0}>
             <Text bold>{keys}</Text>
@@ -612,7 +670,7 @@ function Help({ width, release }: HelpProps) {
       ))}
       <Box marginTop={1} width={width} flexShrink={0}>
         <Text dimColor wrap="wrap">
-          Key release: {release}
+          Key release: {modeText[mode]}
         </Text>
       </Box>
     </Box>
@@ -629,7 +687,28 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   return next
 }
 
-const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '5', '8', '\\'])
+const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '0', '5', '8', '9', '\\'])
+
+/**
+Save one pass of the loop as a MIDI file. Returns what to tell the player.
+*/
+const saveLoop = (looper: Looper, directory: string): string => {
+  if (!looper.hasLoop) {
+    return 'Record a loop first, then 9 saves it as MIDI'
+  }
+
+  try {
+    const file = writeNewFile(
+      directory,
+      'tpiano-loop',
+      '.mid',
+      loopToMidi(looper.notes(), looper.loopTicks, looper.tempo)
+    )
+    return `Saved the loop to ${file}`
+  } catch (error) {
+    return `Couldn't save the loop: ${(error as Error).message}`
+  }
+}
 
 const isLoopKey = (input: string, key: Key): boolean =>
   key.return || key.tab || key.backspace || LOOP_CHARACTERS.has(input)
@@ -645,13 +724,15 @@ type LoopResult = {
 
 /**
 Do what a loop key asks: Enter records, Tab plays or stops, Backspace
-undoes, - and = change the tempo, 5 the click, 8 the grid, \\ twice clears.
+undoes, - and = change the tempo, 0 taps it, 5 the click, 8 the grid, 9
+saves the loop as MIDI, \\ twice clears.
 */
 const actOnLoop = (
   looper: Looper,
   input: string,
   key: Key,
-  confirmingClear: boolean
+  confirmingClear: boolean,
+  exportDirectory: string
 ): LoopResult => {
   const bigStep = key.shift || input === '_' || input === '+'
   if (key.return) {
@@ -666,6 +747,20 @@ const actOnLoop = (
     looper.setTempo(looper.tempo - (bigStep ? 5 : 1))
   } else if (input === '=' || input === '+') {
     looper.setTempo(looper.tempo + (bigStep ? 5 : 1))
+  } else if (input === '0') {
+    const tempo = looper.tap()
+    return {
+      message:
+        tempo === undefined
+          ? 'Tap 0 again to set the tempo'
+          : `Tempo ${tempo} bpm`,
+      confirmClear: false,
+    }
+  } else if (input === '9') {
+    return {
+      message: saveLoop(looper, exportDirectory),
+      confirmClear: false,
+    }
   } else if (input === '5') {
     looper.toggleMetronome()
   } else if (input === '8') {

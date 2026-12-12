@@ -621,7 +621,14 @@ No sound at all.
 export class SilentOutput implements NoteOutput {
   readonly kind = 'silent'
   readonly canDamp = true
-  readonly name = 'off'
+  /**
+  `off` when sound was turned off on purpose, `none` when no player was found.
+  */
+  readonly name: 'off' | 'none'
+
+  constructor({ off = false }: { off?: boolean } = {}) {
+    this.name = off ? 'off' : 'none'
+  }
 
   listen(_events: OutputEvents): () => void {
     return () => undefined
@@ -704,7 +711,7 @@ export const openOutput = async (
   const problems: string[] = []
   const { prefer, platform } = options
   if (prefer === 'none' || prefer === 'off') {
-    return { output: new SilentOutput(), problems }
+    return { output: new SilentOutput({ off: true }), problems }
   }
 
   const streamCandidates: StreamPlayer[] = []
@@ -785,11 +792,28 @@ export const openOutput = async (
     return { output: new FileOutput(filePlayer, samples), problems }
   }
 
-  if (prefer !== undefined) {
-    problems.push(`${prefer} isn't installed or isn't a known player`)
+  if (prefer !== undefined && available.length === 0) {
+    problems.push(unavailablePlayer(prefer, platform))
   }
 
   return { output: new SilentOutput(), problems }
+}
+
+/**
+Why the player asked for with --output can't be used, when it was never
+started: it isn't installed, or tPiano doesn't know it.
+*/
+const unavailablePlayer = (
+  prefer: string,
+  platform: NodeJS.Platform | undefined
+): string => {
+  const known = [
+    ...streamPlayers(platform).map((player) => player.name),
+    ...filePlayers(platform).map((player) => player.name),
+  ]
+  return known.includes(prefer)
+    ? `${prefer} isn't installed`
+    : `${prefer} isn't a player tPiano knows (try ${known.join(', ')}, or none)`
 }
 
 /**
@@ -888,7 +912,7 @@ export class PlayerSwitcher {
         }
 
         child.kill()
-        resolve(`${player.name}: ${reason}`)
+        resolve(`${player.name} didn't start: ${reason}`)
       }
 
       child.once('error', (error) => {

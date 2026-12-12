@@ -69,20 +69,24 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 1. Press `Enter`. A click counts the beat.
 2. Play. Your first note starts the loop; played close to a click, the loop starts on that click.
-3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
+3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar (the line under the keyboard shows how many bars that is) and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
 4. Press `Enter` to stop recording and just listen, and again to record more.
 
 ![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm](docs/screenshots/looper.png)
 
-| Keys        | What they do                                                  |
-| ----------- | ------------------------------------------------------------- |
-| `Enter`     | Count in, close the first loop, start or stop overdubbing     |
-| `Tab`       | Stop the loop, or play it again from the top                  |
-| `Backspace` | Undo the newest layer                                         |
-| `\`         | Clear the loop (press it twice)                               |
-| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)           |
-| `5`         | Click on / off while the loop plays (it always counts in)     |
-| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off) |
+| Keys        | What they do                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                         |
+| `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter` |
+| `Backspace` | Undo the newest layer                                                                                             |
+| `\`         | Clear the loop (press it twice)                                                                                   |
+| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
+| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                  |
+| `5`         | Click on / off while the loop plays (it always counts in)                                                         |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                     |
+| `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                   |
+
+`9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
 Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install.
 
@@ -111,6 +115,9 @@ Run `tpiano --help` for every option and key:
 | `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                         |
 | `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)               |
 | `--mute`, `-m`   | Start with the sound off                                                         |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                           |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)         |
+| `--no-click`     | No click while the loop plays (it still counts in)                               |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |
@@ -153,6 +160,8 @@ Or pass `--player` (or set `TPIANO_PLAYER`) with a command that plays a .wav fil
 ```bash
 tpiano --player "mpv --no-video --really-quiet {file}"
 ```
+
+`{file}` also works inside an argument, as in `--input={file}`. Quote a word that holds spaces, the way you would in a shell: `--player "'/Applications/My Player/play' {file}"`. Backslashes are kept as they are, so Windows paths need no quoting unless they hold spaces.
 
 The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again.
 

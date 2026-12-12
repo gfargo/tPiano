@@ -1,8 +1,15 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import App, { type AppProps } from '../app.js'
-import type { NoteOutput, OutputEvents } from '../audio/output.js'
+import {
+  SilentOutput,
+  type NoteOutput,
+  type OutputEvents,
+} from '../audio/output.js'
 import type { LoopEngine } from '../looper.js'
 
 const delay = async (ms: number) =>
@@ -22,16 +29,40 @@ test('renders the piano and controls', (t) => {
   unmount()
 })
 
+test('says sound is off, not missing, when it was turned off', (t) => {
+  const { lastFrame, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+  })
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('sound: off'))
+  t.false(frame.includes('no player found'))
+  unmount()
+})
+
 test('opens and closes the help', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
   stdin.write('?')
   await delay(20)
   t.true(lastFrame()?.includes('Key release: estimated'))
+  t.true(lastFrame()?.includes('tap it on, tap again to let go'))
   t.true(lastFrame()?.includes('Ctrl+Z'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('Key release'))
+  unmount()
+})
+
+test('the help says to hold the pedal where releases are reported', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\u{1B}[97u') // A down, with key events
+  stdin.write('\u{1B}[97;1:3u') // A up
+  await delay(20)
+  stdin.write('\u{1B}[47;2u') // ? (Shift+/) down
+  await delay(20)
+  t.true(lastFrame()?.includes('Key release: reported'))
+  t.true(lastFrame()?.includes('sustain pedal (hold it down)'))
   unmount()
 })
 
@@ -223,6 +254,44 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   unmount()
 })
 
+test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+  })
+  try {
+    await delay(20)
+    stdin.write('9')
+    await delay(20)
+    t.true(lastFrame()?.includes('Record a loop first'))
+    stdin.write('\u{1B}[13u') // Enter: count in
+    await delay(20)
+    engine.advance(9600)
+    stdin.write('\u{1B}[97u') // A down
+    engine.advance(4800)
+    stdin.write('\u{1B}[97;1:3u') // A up
+    engine.advance(9600 * 3)
+    stdin.write('\u{1B}[13u') // Enter: close the loop
+    await delay(20)
+    stdin.write('9')
+    await delay(20)
+    t.true(lastFrame()?.includes('Saved the loop to'))
+    t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
+    stdin.write('9')
+    await delay(20)
+    t.deepEqual(fs.readdirSync(directory).toSorted(), [
+      'tpiano-loop-2.mid',
+      'tpiano-loop.mid',
+    ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('the tempo keys change the loop tempo', async (t) => {
   const { output } = recordingOutput('stream', fakeLoopEngine())
   const { lastFrame, stdin, unmount } = renderApp({ output })
@@ -236,6 +305,16 @@ test('the tempo keys change the loop tempo', async (t) => {
   stdin.write('-')
   await delay(20)
   t.true(lastFrame()?.includes('101 bpm'))
+  unmount()
+})
+
+test('the 0 key taps the loop tempo', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('0')
+  await delay(20)
+  t.true(lastFrame()?.includes('Tap 0 again to set the tempo'))
   unmount()
 })
 
@@ -315,6 +394,65 @@ test.serial(
     await delay(20)
     t.true(lastFrame()?.includes('ffplay keeps stopping'))
     t.false(lastFrame()?.includes('sound moved to ffplay'))
+    unmount()
+  }
+)
+
+test.serial(
+  'without key releases, quick taps on Space turn the pedal on and off',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write(' ')
+    await delay(20)
+    t.true(lastFrame()?.includes('sustain on'))
+    await delay(280)
+    stdin.write(' ')
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain off'))
+    await delay(100)
+    stdin.write(' ')
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain on'))
+    unmount()
+  }
+)
+
+test.serial(
+  'without key releases, holding Space down keeps the pedal on',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write(' ')
+    await delay(450)
+    // Auto-repeat: a first repeat after a delay, then a quick steady stream.
+    for (let index = 0; index < 8; index++) {
+      stdin.write(' ')
+      // eslint-disable-next-line no-await-in-loop -- repeats come one by one
+      await delay(35)
+    }
+
+    await delay(250)
+    t.true(lastFrame()?.includes('sustain on'))
+    unmount()
+  }
+)
+
+test.serial(
+  'without key releases, holding X moves up one octave',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write('x')
+    await delay(450)
+    for (let index = 0; index < 8; index++) {
+      stdin.write('x')
+      // eslint-disable-next-line no-await-in-loop -- repeats come one by one
+      await delay(35)
+    }
+
+    await delay(250)
+    t.true(lastFrame()?.includes('octave 5'))
     unmount()
   }
 )
