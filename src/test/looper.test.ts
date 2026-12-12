@@ -1,12 +1,7 @@
 import test from 'ava'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
-import {
-  BAR_TICKS,
-  Looper,
-  PPQ,
-  type LoopEngine,
-  type LoopSettings,
-} from '../looper.js'
+import { BAR_TICKS, Looper, PPQ, type LoopSettings } from '../looper.js'
+import { FakeEngine } from './helpers.js'
 
 /**
 At 9600 frames a second and 60 bpm, a tick is exactly 100 frames, a beat
@@ -16,57 +11,6 @@ const RATE = 9600
 const TICK = 100
 const BEAT = PPQ * TICK
 const BAR = BAR_TICKS * TICK
-
-type Scheduled = { midi: number; on: number; off: number }
-
-class FakeEngine implements LoopEngine {
-  readonly sampleRate = RATE
-  frame = 0
-  onBlock: ((from: number, to: number) => void) | undefined
-  notes: Scheduled[] = []
-  clicks: Array<{ frame: number; accent: boolean }> = []
-  silenced = 0
-  silencedNotes: number[] = []
-
-  scheduleNote(midi: number, on: number, off: number): void {
-    this.notes.push({ midi, on, off })
-  }
-
-  scheduleClick(frame: number, accent: boolean): void {
-    this.clicks.push({ frame, accent })
-  }
-
-  silenceLoop(): void {
-    this.silenced++
-  }
-
-  silenceLoopNote(midi: number): void {
-    this.silencedNotes.push(midi)
-  }
-
-  /**
-  Render `frames` more frames, in blocks like the real output's.
-  */
-  advance(frames: number, block = 110): void {
-    const end = this.frame + frames
-    while (this.frame < end) {
-      const to = Math.min(end, this.frame + block)
-      this.onBlock?.(this.frame, to)
-      this.frame = to
-    }
-  }
-
-  /**
-  Move on to an exact frame.
-  */
-  advanceTo(frame: number): void {
-    this.advance(frame - this.frame)
-  }
-
-  notesFor(midi: number): Scheduled[] {
-    return this.notes.filter((note) => note.midi === midi)
-  }
-}
 
 const newLooper = (settings: LoopSettings = {}) => {
   const engine = new FakeEngine()

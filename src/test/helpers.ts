@@ -5,6 +5,7 @@ import {
   type SyncGrid,
   type SyncRole,
 } from '@gfargo/tsoundkit/sync'
+import type { LoopEngine } from '../looper.js'
 import type { BeatLink } from '../sync.js'
 
 /**
@@ -92,6 +93,65 @@ export const biggestJump = (samples: ArrayLike<number>): number => {
   }
 
   return biggest
+}
+
+export type Scheduled = { midi: number; on: number; off: number }
+
+/**
+The fake engine's rate: at 60 bpm a tick is exactly 100 frames.
+*/
+const ENGINE_RATE = 9600
+
+/**
+A loop engine whose frames move only when a test renders them.
+*/
+export class FakeEngine implements LoopEngine {
+  readonly sampleRate = ENGINE_RATE
+  frame = 0
+  onBlock: ((from: number, to: number) => void) | undefined
+  notes: Scheduled[] = []
+  clicks: Array<{ frame: number; accent: boolean }> = []
+  silenced = 0
+  silencedNotes: number[] = []
+
+  scheduleNote(midi: number, on: number, off: number): void {
+    this.notes.push({ midi, on, off })
+  }
+
+  scheduleClick(frame: number, accent: boolean): void {
+    this.clicks.push({ frame, accent })
+  }
+
+  silenceLoop(): void {
+    this.silenced++
+  }
+
+  silenceLoopNote(midi: number): void {
+    this.silencedNotes.push(midi)
+  }
+
+  /**
+  Render `frames` more frames, in blocks like the real output's.
+  */
+  advance(frames: number, block = 110): void {
+    const end = this.frame + frames
+    while (this.frame < end) {
+      const to = Math.min(end, this.frame + block)
+      this.onBlock?.(this.frame, to)
+      this.frame = to
+    }
+  }
+
+  /**
+  Move on to an exact frame.
+  */
+  advanceTo(frame: number): void {
+    this.advance(frame - this.frame)
+  }
+
+  notesFor(midi: number): Scheduled[] {
+    return this.notes.filter((note) => note.midi === midi)
+  }
 }
 
 /**

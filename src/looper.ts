@@ -134,6 +134,31 @@ export type LoopEngine = {
 }
 
 /**
+Where the bars of a shared beat grid fall, in engine frames, for playing in
+time with other apps. Without one the looper keeps its own time.
+*/
+export type LoopGrid = {
+  /**
+  The first grid bar that starts at least `lead` seconds after `frame`.
+  */
+  barAfter(frame: number, lead: number): number
+  /**
+  The grid bar, or beat, nearest `frame`.
+  */
+  nearest(frame: number, unit: 'bar' | 'beat'): number
+  /**
+  Beats in one of the grid's bars.
+  */
+  readonly beatsPerBar: number
+}
+
+/**
+How long before a grid bar a start on the grid is decided, in seconds:
+enough to get the first notes ready.
+*/
+const GRID_START_LEAD = 0.1
+
+/**
 A note being held while recording, finished when it stops sounding.
 */
 export type HeldNote = {
@@ -166,6 +191,10 @@ export class Looper {
   */
   muted = false
   layers: Layer[] = []
+  /**
+  A shared beat grid to start on and stay with, from --sync.
+  */
+  grid: LoopGrid | undefined
   private readonly listeners = new Set<() => void>()
   /**
   Engine frame of tick 0.
@@ -315,13 +344,16 @@ export class Looper {
   }
 
   setTempo(tempo: number): void {
-    const { frame } = this.engine
-    const tick = this.tickAt(frame)
-    this.tempo = clampTempo(tempo)
-    // Keep the position steady across the change.
-    this.anchor = frame - tick * this.framesPerTick
-    this.reschedule()
-    this.changed()
+    this.changeTempo(clampTempo(tempo))
+  }
+
+  /**
+  Take another app's tempo as it is, without passing it back.
+  */
+  followTempo(tempo: number): void {
+    if (Number.isFinite(tempo) && tempo > 0 && tempo !== this.tempo) {
+      this.changeTempo(tempo)
+    }
   }
 
   /**
@@ -510,11 +542,19 @@ export class Looper {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
       // starts on that click so the count-in and the loop agree; played
-      // anywhere else, it starts right on the note.
-      const tick = this.tickAt(heard)
-      const beat = Math.round(tick / PPQ) * PPQ
-      this.anchor =
-        Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      // anywhere else, it starts right on the note. In time with other
+      // apps, it starts on the grid's nearest bar, so its bars are the
+      // grid's.
+      if (this.grid) {
+        this.anchor = this.grid.nearest(heard, 'bar')
+        this.reschedule()
+      } else {
+        const tick = this.tickAt(heard)
+        const beat = Math.round(tick / PPQ) * PPQ
+        this.anchor =
+          Math.abs(tick - beat) <= PPQ / 4 ? this.frameAt(beat) : heard
+      }
+
       this.state = 'first'
       this.changed()
     }
@@ -632,7 +672,10 @@ export class Looper {
   }
 
   private restart(): void {
-    this.anchor = this.engine.frame + Math.round(this.engine.sampleRate * 0.01)
+    // In time with other apps, bar 1 waits for the grid's next bar.
+    this.anchor = this.grid
+      ? this.grid.barAfter(this.engine.frame, GRID_START_LEAD)
+      : this.engine.frame + Math.round(this.engine.sampleRate * 0.01)
     this.lastCycle = 0
     this.engine.silenceLoop()
     this.reschedule()
@@ -738,6 +781,16 @@ export class Looper {
   */
   private reschedule(): void {
     this.scheduledTo = this.engine.frame
+  }
+
+  private changeTempo(tempo: number): void {
+    const { frame } = this.engine
+    const tick = this.tickAt(frame)
+    this.tempo = tempo
+    // Keep the position steady across the change.
+    this.anchor = frame - tick * this.framesPerTick
+    this.reschedule()
+    this.changed()
   }
 
   private changed(): void {

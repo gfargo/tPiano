@@ -1,4 +1,12 @@
-import type { SyncChange, SyncGrid, SyncRole } from '@gfargo/tsoundkit/sync'
+import {
+  barSeconds,
+  nextBarAt,
+  type SyncChange,
+  type SyncGrid,
+  type SyncRole,
+} from '@gfargo/tsoundkit/sync'
+import type { FrameClock } from './audio/output.js'
+import type { Looper, LoopGrid } from './looper.js'
 
 /**
 The name tPiano goes by among the apps playing in time.
@@ -34,4 +42,62 @@ export const syncStatus = (link: BeatLink): string => {
 
   const leader = link.apps[0]
   return leader === undefined ? 'Sync: following' : `Sync: following ${leader}`
+}
+
+export type LoopSyncOptions = {
+  link: BeatLink
+  /**
+  When the output's frames are heard, on the link's clock.
+  */
+  clock: FrameClock
+  looper: Looper
+}
+
+/**
+Keeps the looper on the shared beat grid: it starts on the grid's bars, at
+the grid's tempo.
+*/
+export class LoopSync implements LoopGrid {
+  private readonly link: BeatLink
+  private readonly clock: FrameClock
+  private readonly looper: Looper
+
+  constructor({ link, clock, looper }: LoopSyncOptions) {
+    this.link = link
+    this.clock = clock
+    this.looper = looper
+    // Leading, the grid has tPiano's own tempo; following, it has the
+    // leader's, which tPiano takes.
+    looper.followTempo(link.grid.tempo)
+    looper.grid = this
+  }
+
+  get beatsPerBar(): number {
+    return this.link.grid.beatsPerBar
+  }
+
+  barAfter(frame: number, lead: number): number {
+    const { grid } = this.link
+    return this.clock.frameHeardAt(
+      nextBarAt(grid, this.clock.heardAt(frame), lead)
+    )
+  }
+
+  nearest(frame: number, unit: 'bar' | 'beat'): number {
+    const { grid } = this.link
+    const length = unit === 'bar' ? barSeconds(grid) : 60 / grid.tempo
+    const time = this.clock.heardAt(frame)
+    const line =
+      grid.anchor + Math.round((time - grid.anchor) / length) * length
+    return this.clock.frameHeardAt(line)
+  }
+
+  /**
+  Stop following the grid. The link stays open for whoever owns it.
+  */
+  dispose(): void {
+    if (this.looper.grid === this) {
+      this.looper.grid = undefined
+    }
+  }
 }

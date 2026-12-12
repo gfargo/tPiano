@@ -12,6 +12,7 @@ import {
 } from '@gfargo/tsoundkit/players'
 import {
   openStream,
+  realClock,
   type AudioStream,
   type Clock,
   type LaunchPlayer,
@@ -119,6 +120,11 @@ export type NoteOutput = {
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
+  /**
+  When the loop engine's frames are heard, for playing in time with other
+  apps.
+  */
+  readonly frameClock?: FrameClock
 }
 
 /**
@@ -137,6 +143,20 @@ export type StreamOutputOptions = {
   Times the mixer and sends it to a player, which may change while it plays.
   */
   stream: AudioStream
+  /**
+  The clock the stream runs on. Default: tSoundKit's real clock, the one the
+  beat grid of --sync uses.
+  */
+  clock?: Clock
+}
+
+/**
+Converts between the mixer's frames and when they are heard, in seconds on
+the clock the beat grid of --sync runs on.
+*/
+export type FrameClock = {
+  heardAt(frame: number): number
+  frameHeardAt(time: number): number
 }
 
 /**
@@ -146,7 +166,7 @@ mixer, so the note is heard as soon as the next few milliseconds of audio
 reach the player, and a release fades the note out instead of cutting it.
 Timing, the player and moving to another player are the stream's.
 */
-export class StreamOutput implements NoteOutput, LoopEngine {
+export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   readonly kind = 'stream'
   readonly canDamp = true
   readonly mixer: Mixer
@@ -154,6 +174,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   private readonly listener = new Listener()
   private readonly samples: NoteSamples
   private readonly clicks: { high: Float32Array; low: Float32Array }
+  private readonly clock: Clock
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -163,6 +184,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.samples = options.samples
     this.mixer = options.mixer
     this.stream = options.stream
+    this.clock = options.clock ?? realClock
     this.mixer.onGroupEnd = (group) => {
       if (!group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
@@ -190,6 +212,10 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     return this
   }
 
+  get frameClock(): FrameClock {
+    return this
+  }
+
   /**
   The next frame to be mixed.
   */
@@ -207,6 +233,22 @@ export class StreamOutput implements NoteOutput, LoopEngine {
 
   get isClosed(): boolean {
     return this.stream.isClosed
+  }
+
+  /**
+  When `frame` is heard, in seconds on the clock: the stream plays frame f
+  at f / rate on its own clock, whose start moves to follow the player, and
+  it is heard after the limiter and the player's own delay.
+  */
+  heardAt(frame: number): number {
+    return this.clockStart + frame / this.sampleRate + this.heardDelay
+  }
+
+  /**
+  The frame heard at `time` on the clock, with its fraction.
+  */
+  frameHeardAt(time: number): number {
+    return (time - this.clockStart - this.heardDelay) * this.sampleRate
   }
 
   scheduleNote(midi: number, on: number, off: number): void {
@@ -301,6 +343,22 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   */
   close(): void {
     this.stream.close()
+  }
+
+  /**
+  Where the stream's clock is at its frame 0, read fresh each time because
+  the stream moves it to follow the player.
+  */
+  private get clockStart(): number {
+    return this.clock() - this.stream.now()
+  }
+
+  /**
+  Seconds from a frame being due to it being heard: the stream's latency
+  less the lead it renders ahead by, which a scheduled frame doesn't wait.
+  */
+  private get heardDelay(): number {
+    return this.stream.latency - LEAD
   }
 }
 
@@ -549,7 +607,12 @@ export const openOutput = async (
     )
   )
   if (opened.stream) {
-    output = new StreamOutput({ samples, mixer, stream: opened.stream })
+    output = new StreamOutput({
+      samples,
+      mixer,
+      stream: opened.stream,
+      clock: options.clock,
+    })
     return { output, problems }
   }
 

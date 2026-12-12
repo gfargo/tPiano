@@ -28,7 +28,7 @@ import {
   noteLabel,
 } from './notes.js'
 import { loopToMidi, writeNewFile } from './midi.js'
-import { syncStatus, type BeatLink } from './sync.js'
+import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 
 export type AppProps = {
@@ -243,18 +243,32 @@ export default function App({
     }
   }, [looper])
 
-  // Who leads and who's playing show on the status line.
+  // In time with other apps: the loop starts and stays on the shared beat
+  // grid, and the tempo goes both ways.
   useEffect(() => {
     if (!sync) {
       return undefined
     }
 
-    return sync.onChange(({ reason }) => {
+    const stopListening = sync.onChange(({ reason }) => {
+      // Who leads and who's playing show on the status line.
       if (reason !== 'tempo') {
         redraw()
       }
     })
-  }, [sync])
+    const loopSync =
+      looper && output.frameClock
+        ? new LoopSync({
+            link: sync,
+            clock: output.frameClock,
+            looper,
+          })
+        : undefined
+    return () => {
+      stopListening()
+      loopSync?.dispose()
+    }
+  }, [sync, looper, output])
 
   // Redraw while the loop runs, so its position moves.
   useEffect(() => {
