@@ -741,8 +741,7 @@ Keys other than notes and the pedal act when pressed. Backspace also acts as
 it repeats.
 */
 const actsNow = (key: Key): boolean =>
-  key.eventType !== 'release' &&
-  (key.eventType !== 'repeat' || isNoteUndo(key))
+  key.eventType !== 'release' && (key.eventType !== 'repeat' || isNoteUndo(key))
 
 const isLoopKey = (input: string, key: Key): boolean =>
   key.return ||
