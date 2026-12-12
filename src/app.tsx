@@ -169,6 +169,8 @@ export default function App({
       return undefined
     }
 
+    // Started with --mute, the loop and its click are muted too.
+    looper.setMuted(liveRef.current.muted)
     const stopListening = looper.listen(() => {
       redraw()
     })

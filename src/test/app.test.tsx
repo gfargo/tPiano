@@ -75,16 +75,20 @@ test('estimates releases in terminals without them', async (t) => {
 /**
 A loop engine whose clock moves only when a test says so.
 */
-const fakeLoopEngine = (): LoopEngine & { advance(frames: number): void } => {
+const fakeLoopEngine = (): LoopEngine & {
+  advance(frames: number): void
+  clicks: number
+} => {
   const engine = {
     sampleRate: 9600,
     frame: 0,
+    clicks: 0,
     onBlock: undefined as LoopEngine['onBlock'],
     scheduleNote() {
       // Not heard in these tests.
     },
     scheduleClick() {
-      // Not heard in these tests.
+      engine.clicks++
     },
     silenceLoop() {
       // Nothing to silence.
@@ -242,5 +246,18 @@ test('clearing the loop asks for a second press', async (t) => {
   stdin.write('\\')
   await delay(20)
   t.true(lastFrame()?.includes('Enter records'))
+  unmount()
+})
+
+test('started muted, the count-in click is muted too', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output, muted: true })
+  await delay(20)
+  t.true(lastFrame()?.includes('sound: muted'))
+  stdin.write('\r')
+  await delay(20)
+  engine.advance(9600 * 4)
+  t.is(engine.clicks, 0)
   unmount()
 })
