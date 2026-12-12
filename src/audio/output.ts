@@ -6,6 +6,7 @@ import {
   parseFilePlayer,
   parseStreamPlayer,
   streamPlayers,
+  unavailablePlayer,
   type FilePlayer,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
@@ -465,10 +466,10 @@ export type OpenOutputOptions = {
   fileCommand?: string
   platform?: NodeJS.Platform
   /**
-  For tests: how stream players are found and started, and the clock they
-  are timed on.
+  For tests: how players are found, how stream players are started, and the
+  clock they are timed on.
   */
-  available?: (player: StreamPlayer) => boolean
+  available?: (player: { name: string; command: string }) => boolean
   launch?: LaunchPlayer
   clock?: Clock
   timers?: Timers
@@ -512,45 +513,39 @@ export const openOutput = async (
   }
 
   const isAvailable =
-    options.available ?? ((player: StreamPlayer) => isOnPath(player.command))
-  const available = streamCandidates.filter((player) => {
-    if (isAvailable(player)) {
-      return true
-    }
-
-    if (player === custom) {
-      problems.push(`Couldn't find ${player.command}`)
-    }
-
-    return false
+    options.available ??
+    ((player: { command: string }) => isOnPath(player.command))
+  // One output for the whole session: if its player quits later, the sound
+  // moves to another without the notes or the loop losing time.
+  const mixer = new Mixer(SAMPLE_RATE)
+  let output: StreamOutput | undefined
+  const opened = await openStream({
+    appName: 'tPiano',
+    renderer: mixer,
+    sampleRate: SAMPLE_RATE,
+    channels: CHANNELS,
+    lead: LEAD,
+    players: streamCandidates,
+    available: isAvailable,
+    launch: options.launch,
+    clock: options.clock,
+    timers: options.timers,
+    onChange(name, message) {
+      output?.playerChanged(name, message)
+    },
   })
-  if (available.length > 0) {
-    // One output for the whole session: if its player quits later, the
-    // sound moves to another without the notes or the loop losing time.
-    const mixer = new Mixer(SAMPLE_RATE)
-    let output: StreamOutput | undefined
-    const opened = await openStream({
-      appName: 'tPiano',
-      renderer: mixer,
-      sampleRate: SAMPLE_RATE,
-      channels: CHANNELS,
-      lead: LEAD,
-      players: available,
-      available: isAvailable,
-      launch: options.launch,
-      clock: options.clock,
-      timers: options.timers,
-      onChange(name, message) {
-        output?.playerChanged(name, message)
-      },
-    })
-    problems.push(
-      ...opened.problems.map((problem) => didNotStart(problem, available))
+  if (custom && opened.unavailable.includes(custom.name)) {
+    problems.push(`Couldn't find ${custom.command}`)
+  }
+
+  problems.push(
+    ...opened.failures.map(
+      ({ player, reason }) => `${player} didn't start: ${reason}`
     )
-    if (opened.stream) {
-      output = new StreamOutput({ samples, mixer, stream: opened.stream })
-      return { output, problems }
-    }
+  )
+  if (opened.stream) {
+    output = new StreamOutput({ samples, mixer, stream: opened.stream })
+    return { output, problems }
   }
 
   const fileCandidates: FilePlayer[] = []
@@ -568,7 +563,7 @@ export const openOutput = async (
     )
   }
 
-  const filePlayer = fileCandidates.find((player) => isOnPath(player.command))
+  const filePlayer = fileCandidates.find((player) => isAvailable(player))
   if (customFile && !filePlayer) {
     problems.push(`Couldn't find ${customFile.command}`)
   }
@@ -577,40 +572,24 @@ export const openOutput = async (
     return { output: new FileOutput(filePlayer, samples), problems }
   }
 
-  if (prefer !== undefined && available.length === 0) {
-    problems.push(unavailablePlayer(prefer, platform))
+  // A player asked for by name that was never tried: say whether it is
+  // missing or not one tPiano knows.
+  const tried = opened.failures.length > 0
+  const unavailable =
+    prefer === undefined || tried
+      ? undefined
+      : unavailablePlayer(prefer, {
+          appName: 'tPiano',
+          players: [
+            ...streamPlayers(platform, 'tPiano'),
+            ...filePlayers(platform),
+          ],
+          available: isAvailable,
+          platform,
+        })
+  if (unavailable !== undefined) {
+    problems.push(unavailable)
   }
 
   return { output: new SilentOutput(), problems }
-}
-
-/**
-Why the player asked for with --output can't be used, when it was never
-started: it isn't installed, or tPiano doesn't know it.
-*/
-const unavailablePlayer = (
-  prefer: string,
-  platform: NodeJS.Platform | undefined
-): string => {
-  const known = [
-    ...streamPlayers(platform, 'tPiano').map((player) => player.name),
-    ...filePlayers(platform).map((player) => player.name),
-  ]
-  return known.includes(prefer)
-    ? `${prefer} isn't installed`
-    : `${prefer} isn't a player tPiano knows (try ${known.join(', ')}, or none)`
-}
-
-/**
-A player that didn't start, said the way tPiano says it: the stream gives
-`name: reason`.
-*/
-const didNotStart = (
-  problem: string,
-  players: readonly StreamPlayer[]
-): string => {
-  const player = players.find(({ name }) => problem.startsWith(`${name}: `))
-  return player
-    ? `${player.name} didn't start: ${problem.slice(player.name.length + 2)}`
-    : problem
 }

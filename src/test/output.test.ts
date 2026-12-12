@@ -12,11 +12,7 @@ import {
   soxProgress,
   streamPlayers,
 } from '@gfargo/tsoundkit/players'
-import {
-  AudioStream,
-  launchStreamPlayer,
-  type LaunchPlayer,
-} from '@gfargo/tsoundkit/stream'
+import { AudioStream, type LaunchPlayer } from '@gfargo/tsoundkit/stream'
 import { Mixer } from '../audio/mixer.js'
 import {
   FileOutput,
@@ -322,9 +318,6 @@ test('finding no player is told apart from turning sound off', (t) => {
 test('a stream player that quits at once is reported', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     streamCommand: 'false',
-    // Long enough to see it quit on a busy machine.
-    launch: async (player, callbacks) =>
-      launchStreamPlayer(player, callbacks, { settleMs: 3000 }),
   })
   t.is(output.kind, 'silent')
   t.is(problems.length, 1)
@@ -335,9 +328,22 @@ test('a known player that is missing is called not installed', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     prefer: 'afplay',
     platform: 'darwin',
+    available: (player) => player.name === 'sox',
   })
   t.is(output.kind, 'silent')
-  t.deepEqual(problems, ["afplay isn't installed"])
+  t.deepEqual(problems, ["afplay isn't installed. Installed here: sox."])
+})
+
+test('a known player that is missing, with no other player, says what to install', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    prefer: 'afplay',
+    platform: 'darwin',
+    available: () => false,
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, [
+    "afplay isn't installed. Install SoX (brew install sox) or FFmpeg to hear tPiano.",
+  ])
 })
 
 test.serial(
@@ -372,7 +378,7 @@ test('an unknown player name lists the known ones', async (t) => {
     platform: 'darwin',
   })
   t.deepEqual(problems, [
-    "banjo isn't a player tPiano knows (try sox, ffplay, afplay, or none)",
+    "banjo isn't a player tPiano knows. Try sox, ffplay, afplay, none.",
   ])
 })
 
@@ -384,6 +390,14 @@ test('a stream player that keeps running is used', async (t) => {
   t.is(output.name, 'sleep')
   t.deepEqual(problems, [])
   output.close()
+})
+
+test('a missing stream player command is called missing', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    streamCommand: 'tpiano-no-such-player --rate {rate}',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["Couldn't find tpiano-no-such-player"])
 })
 
 test('a missing file player falls back to no sound', async (t) => {
