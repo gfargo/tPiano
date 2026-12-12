@@ -2,7 +2,11 @@ import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import App, { type AppProps } from '../app.js'
-import type { NoteOutput, OutputEvents } from '../audio/output.js'
+import {
+  SilentOutput,
+  type NoteOutput,
+  type OutputEvents,
+} from '../audio/output.js'
 import type { LoopEngine } from '../looper.js'
 
 const delay = async (ms: number) =>
@@ -19,6 +23,16 @@ test('renders the piano and controls', (t) => {
   t.true(frame.includes('octave 4'))
   t.true(frame.includes('no player found'))
   t.true(frame.includes('? help'))
+  unmount()
+})
+
+test('says sound is off, not missing, when it was turned off', (t) => {
+  const { lastFrame, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+  })
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('sound: off'))
+  t.false(frame.includes('no player found'))
   unmount()
 })
 

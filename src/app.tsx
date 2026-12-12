@@ -499,7 +499,10 @@ export default function App({
 
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
-    soundText = 'sound: no player found (see --help)'
+    soundText =
+      output.name === 'off'
+        ? 'sound: off'
+        : 'sound: no player found (see --help)'
   } else if (muted) {
     soundText = 'sound: muted'
   }

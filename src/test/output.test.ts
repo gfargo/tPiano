@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
+import os from 'node:os'
+import process from 'node:process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { spawn } from 'node:child_process'
@@ -13,6 +15,7 @@ import {
   READ_HEADROOM,
   RELEASE_FADE,
   SAMPLE_RATE,
+  SilentOutput,
   StreamOutput,
   type NoteSamples,
 } from '../audio/output.js'
@@ -327,7 +330,13 @@ test('asking for no sound gives the silent output', async (t) => {
     prefer: 'none',
   })
   t.is(output.kind, 'silent')
+  t.is(output.name, 'off')
   t.deepEqual(problems, [])
+})
+
+test('finding no player is told apart from turning sound off', (t) => {
+  t.is(new SilentOutput().name, 'none')
+  t.is(new SilentOutput({ off: true }).name, 'off')
 })
 
 test('a stream player that quits at once is reported', async (t) => {
@@ -336,7 +345,52 @@ test('a stream player that quits at once is reported', async (t) => {
   })
   t.is(output.kind, 'silent')
   t.is(problems.length, 1)
-  t.regex(problems[0]!, /false/v)
+  t.regex(problems[0]!, /^false didn't start: /v)
+})
+
+test('a known player that is missing is called not installed', async (t) => {
+  const { output, problems } = await openOutput(fakeSamples(), {
+    prefer: 'afplay',
+    platform: 'darwin',
+  })
+  t.is(output.kind, 'silent')
+  t.deepEqual(problems, ["afplay isn't installed"])
+})
+
+test.serial(
+  'a known player that is installed but fails says why, not that it is missing',
+  async (t) => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-play-'))
+    const play = path.join(bin, 'play')
+    fs.writeFileSync(
+      play,
+      '#!/bin/sh\necho "play FAIL no audio device" >&2\nexit 1\n'
+    )
+    fs.chmodSync(play, 0o755)
+    const oldPath = process.env['PATH']
+    process.env['PATH'] = `${bin}${path.delimiter}${oldPath ?? ''}`
+    try {
+      const { output, problems } = await openOutput(fakeSamples(), {
+        prefer: 'sox',
+        platform: 'linux',
+      })
+      t.is(output.kind, 'silent')
+      t.deepEqual(problems, ["sox didn't start: play FAIL no audio device"])
+    } finally {
+      process.env['PATH'] = oldPath
+      fs.rmSync(bin, { recursive: true, force: true })
+    }
+  }
+)
+
+test('an unknown player name lists the known ones', async (t) => {
+  const { problems } = await openOutput(fakeSamples(), {
+    prefer: 'banjo',
+    platform: 'darwin',
+  })
+  t.deepEqual(problems, [
+    "banjo isn't a player tPiano knows (try sox, ffplay, afplay, or none)",
+  ])
 })
 
 test('a stream player that keeps running is used', async (t) => {
