@@ -1,0 +1,16 @@
+import test from 'ava'
+import { wholeNumberProblem } from '../flags.js'
+
+test('accepts whole numbers in range', (t) => {
+  t.is(wholeNumberProblem('octave', 0, 0, 7), undefined)
+  t.is(wholeNumberProblem('octave', 7, 0, 7), undefined)
+})
+
+test('rejects numbers that are not whole, not numbers or out of range', (t) => {
+  for (const value of [NaN, 2.5, -1, 8, Infinity]) {
+    t.is(
+      wholeNumberProblem('octave', value, 0, 7),
+      '--octave must be a whole number from 0 to 7'
+    )
+  }
+})

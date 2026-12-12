@@ -8,7 +8,8 @@ import React from 'react'
 import App from './app.js'
 import { installHint, openOutput } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
-import { clampOctave } from './notes.js'
+import { wholeNumberProblem } from './flags.js'
+import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
 const cli = meow(
@@ -62,6 +63,8 @@ const cli = meow(
 `,
   {
     importMeta: import.meta,
+    // A mistyped flag stops with an error rather than being ignored.
+    allowUnknownFlags: false,
     flags: {
       octave: { type: 'number', shortFlag: 'o', default: 4 },
       octaves: { type: 'number', default: 2 },
@@ -73,6 +76,15 @@ const cli = meow(
   }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
+
+const flagProblems = [
+  wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
+  wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
+].filter((problem) => problem !== undefined)
+if (flagProblems.length > 0) {
+  console.error(flagProblems.join('\n'))
+  process.exit(1)
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const samples = new SampleLibrary(
@@ -107,8 +119,8 @@ if (process.stdin.isTTY) {
 
 const app = render(
   <App
-    initialOctave={clampOctave(cli.flags.octave)}
-    initialOctaves={Math.max(1, Math.min(4, cli.flags.octaves))}
+    initialOctave={cli.flags.octave}
+    initialOctaves={cli.flags.octaves}
     output={output}
     muted={cli.flags.mute}
     notice={notice}
