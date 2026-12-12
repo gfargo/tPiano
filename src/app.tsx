@@ -11,7 +11,7 @@ import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import { Box, Text } from './components/ink.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
-  WHITE_KEY_WIDTH,
+  octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
 import { KeyTracker, type InputMode } from './key-tracker.js'
@@ -301,14 +301,12 @@ export default function App({
     [tracker, output]
   )
 
-  const maxOctaves = Math.max(
-    1,
-    Math.min(
-      MAX_DISPLAY_OCTAVES,
-      Math.floor(((columns > 0 ? columns : 80) - 1) / WHITE_KEY_WIDTH - 1) / 7
-    )
+  // The keyboard is drawn inside one column of padding on each side.
+  const maxOctaves = octavesThatFit(
+    (columns > 0 ? columns : 80) - 2,
+    MAX_DISPLAY_OCTAVES
   )
-  const shownOctaves = Math.max(1, Math.min(octaves, Math.floor(maxOctaves)))
+  const shownOctaves = Math.max(1, Math.min(octaves, maxOctaves))
   const startOctave = Math.max(
     0,
     Math.min(octave, MAX_OCTAVE + 1 - shownOctaves)
@@ -426,7 +424,7 @@ export default function App({
     } else if (character === 'z' || key.downArrow) {
       changeOctave(liveRef.current.octave - 1)
     } else if (key.rightArrow) {
-      setOctaves(Math.min(Math.floor(maxOctaves), shownOctaves + 1))
+      setOctaves(Math.min(maxOctaves, shownOctaves + 1))
     } else if (key.leftArrow) {
       setOctaves(Math.max(1, shownOctaves - 1))
     } else if (character === 'm') {

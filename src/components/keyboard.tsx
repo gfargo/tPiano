@@ -65,6 +65,18 @@ Terminal columns needed to draw the given number of octaves.
 export const keyboardWidth = (octaves: number): number =>
   (octaves * 7 + 1) * WHITE_KEY_WIDTH + 1
 
+/**
+The most octaves, at least one, whose drawing fits in `columns`.
+*/
+export const octavesThatFit = (columns: number, most: number): number => {
+  let octaves = 1
+  while (octaves < most && keyboardWidth(octaves + 1) <= columns) {
+    octaves++
+  }
+
+  return octaves
+}
+
 const whiteBackground = (state: KeyState, inRange: boolean): string => {
   if (!inRange) {
     return 'gray'
