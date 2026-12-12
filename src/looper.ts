@@ -195,6 +195,11 @@ export class Looper {
   A shared beat grid to start on and stay with, from --sync.
   */
   grid: LoopGrid | undefined
+  /**
+  Called when the tempo is changed here (keys or tapping), not when it
+  follows another app.
+  */
+  onTempo: ((tempo: number) => void) | undefined
   private readonly listeners = new Set<() => void>()
   /**
   Engine frame of tick 0.
@@ -345,6 +350,7 @@ export class Looper {
 
   setTempo(tempo: number): void {
     this.changeTempo(clampTempo(tempo))
+    this.onTempo?.(this.tempo)
   }
 
   /**

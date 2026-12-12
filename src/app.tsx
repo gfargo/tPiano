@@ -262,6 +262,9 @@ export default function App({
             link: sync,
             clock: output.frameClock,
             looper,
+            onTempo(tempo, app = 'Another app') {
+              setMessage(`${app} set the tempo to ${Math.round(tempo)} bpm`)
+            },
           })
         : undefined
     return () => {

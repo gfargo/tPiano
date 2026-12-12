@@ -32,8 +32,16 @@ const setup = (
   const looper = new Looper(engine, { tempo })
   const link = new FakeLink(role, grid)
   const clock = fakeClock()
-  const sync = new LoopSync({ link, clock, looper })
-  return { engine, looper, link, clock, sync }
+  const remote: Array<[number, string | undefined]> = []
+  const sync = new LoopSync({
+    link,
+    clock,
+    looper,
+    onTempo(next, app) {
+      remote.push([next, app])
+    },
+  })
+  return { engine, looper, link, clock, sync, remote }
 }
 
 /**
@@ -150,6 +158,28 @@ test('playing a loop again starts on the next grid bar', (t) => {
   t.is(Math.round(clock.heardAt(first.on - 3000) * 1000) / 1000, next!)
 })
 
+test("another app's tempo is taken without being passed back", (t) => {
+  const { looper, link, remote } = setup('follower')
+  link.change(72, 'tdrums')
+  t.is(looper.tempo, 72)
+  t.deepEqual(link.tempos, [])
+  t.deepEqual(remote, [[72, 'tdrums']])
+})
+
+test('a tempo set here goes to the other apps once', (t) => {
+  const leading = setup('leader')
+  leading.looper.setTempo(100)
+  // The leader hears its own change back, and leaves it.
+  t.deepEqual(leading.link.tempos, [100])
+  t.deepEqual(leading.remote, [])
+  t.is(leading.looper.tempo, 100)
+
+  const following = setup('follower')
+  following.looper.tap(0)
+  following.looper.tap(RATE / 2)
+  t.deepEqual(following.link.tempos, [120])
+})
+
 test('the status says who leads and who else is playing', (t) => {
   t.is(
     syncStatus(new FakeLink('leader', {}, ['tpiano'])),
@@ -166,7 +196,9 @@ test('the status says who leads and who else is playing', (t) => {
 })
 
 test('let go of, the looper keeps its own time again', (t) => {
-  const { looper, sync } = setup()
+  const { looper, link, sync } = setup()
   sync.dispose()
   t.is(looper.grid, undefined)
+  looper.setTempo(80)
+  t.deepEqual(link.tempos, [])
 })

@@ -11,7 +11,7 @@ import {
   type OutputEvents,
 } from '../audio/output.js'
 import type { LoopEngine } from '../looper.js'
-import { FakeLink } from './helpers.js'
+import { FakeLink, LINK_START } from './helpers.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -592,6 +592,36 @@ test.serial(
     t.true(await shows(lastFrame, 'Sync: leading, no other apps yet'))
     link.announce(['tpiano', 'tband'])
     t.true(await shows(lastFrame, 'Sync: leading (tband)'))
+    unmount()
+  }
+)
+
+test.serial(
+  'with --sync, the tempo goes to and comes from the other apps',
+  async (t) => {
+    const engine = fakeLoopEngine()
+    const { output } = recordingOutput('stream', engine)
+    const link = new FakeLink('follower', { tempo: 110 }, ['tdrums', 'tpiano'])
+    const { lastFrame, stdin, unmount } = renderApp({
+      output: {
+        ...output,
+        loopEngine: engine,
+        frameClock: {
+          heardAt: (frame) => LINK_START + frame / engine.sampleRate,
+          frameHeardAt: (time) => (time - LINK_START) * engine.sampleRate,
+        },
+      },
+      sync: link,
+    })
+    // Following, tPiano starts at the leader's tempo.
+    t.true(await shows(lastFrame, '110 bpm'))
+    link.change(124.6, 'tdrums')
+    t.true(await shows(lastFrame, '125 bpm'))
+    t.true(lastFrame()?.includes('tdrums set the tempo to 125 bpm'))
+    t.deepEqual(link.tempos, [])
+    stdin.write('=')
+    t.true(await shows(lastFrame, '126 bpm'))
+    t.deepEqual(link.tempos, [126])
     unmount()
   }
 )

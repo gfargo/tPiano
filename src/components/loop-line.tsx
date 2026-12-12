@@ -53,7 +53,8 @@ const plural = (count: number, word: string): string =>
 The words after the loop's state: its length, layers and settings.
 */
 const details = (view: LoopView): string => {
-  const parts = [`${view.tempo} bpm`]
+  // Another app's tempo can have a fraction.
+  const parts = [`${Math.round(view.tempo)} bpm`]
   if (!view.metronome) {
     parts.push('click off')
   }

@@ -51,18 +51,23 @@ export type LoopSyncOptions = {
   */
   clock: FrameClock
   looper: Looper
+  /**
+  Another app changed the tempo.
+  */
+  onTempo?: (tempo: number, app: string | undefined) => void
 }
 
 /**
-Keeps the looper on the shared beat grid: it starts on the grid's bars, at
-the grid's tempo.
+Keeps the looper on the shared beat grid: it starts on the grid's bars,
+stays on them, and shares its tempo with the other apps.
 */
 export class LoopSync implements LoopGrid {
   private readonly link: BeatLink
   private readonly clock: FrameClock
   private readonly looper: Looper
+  private readonly stopListening: () => void
 
-  constructor({ link, clock, looper }: LoopSyncOptions) {
+  constructor({ link, clock, looper, onTempo }: LoopSyncOptions) {
     this.link = link
     this.clock = clock
     this.looper = looper
@@ -70,6 +75,19 @@ export class LoopSync implements LoopGrid {
     // leader's, which tPiano takes.
     looper.followTempo(link.grid.tempo)
     looper.grid = this
+    looper.onTempo = (tempo) => {
+      link.setTempo(tempo)
+    }
+
+    this.stopListening = link.onChange(({ grid, reason, app }) => {
+      // A change already made here comes back from the leader: leave it.
+      if (reason !== 'tempo' || grid.tempo === looper.tempo) {
+        return
+      }
+
+      looper.followTempo(grid.tempo)
+      onTempo?.(grid.tempo, app)
+    })
   }
 
   get beatsPerBar(): number {
@@ -96,8 +114,12 @@ export class LoopSync implements LoopGrid {
   Stop following the grid. The link stays open for whoever owns it.
   */
   dispose(): void {
-    if (this.looper.grid === this) {
-      this.looper.grid = undefined
+    this.stopListening()
+    if (this.looper.grid !== this) {
+      return
     }
+
+    this.looper.grid = undefined
+    this.looper.onTempo = undefined
   }
 }
