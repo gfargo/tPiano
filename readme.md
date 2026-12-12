@@ -81,6 +81,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `Backspace` | Undo the newest layer                                                                                             |
 | `\`         | Clear the loop (press it twice)                                                                                   |
 | `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
+| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                  |
 | `5`         | Click on / off while the loop plays (it always counts in)                                                         |
 | `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                     |
 

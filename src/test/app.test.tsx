@@ -267,6 +267,16 @@ test('the tempo keys change the loop tempo', async (t) => {
   unmount()
 })
 
+test('the 0 key taps the loop tempo', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('0')
+  await delay(20)
+  t.true(lastFrame()?.includes('Tap 0 again to set the tempo'))
+  unmount()
+})
+
 test('clearing the loop asks for a second press', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)

@@ -34,6 +34,15 @@ export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
 export const quantizeTicks = (quantize: Quantize): number =>
   quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
 
+/**
+Taps further apart than this, in seconds, start a new count.
+*/
+const TAP_WINDOW = 2.5
+/**
+How many taps the tempo is averaged over.
+*/
+const TAPS_KEPT = 5
+
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
 
@@ -151,6 +160,10 @@ export class Looper {
   */
   private lastCycle = 0
   private scheduledTo = 0
+  /**
+  Recent taps of the tempo key, in seconds.
+  */
+  private taps: number[] = []
 
   constructor(
     private readonly engine: LoopEngine,
@@ -276,6 +289,28 @@ export class Looper {
     this.anchor = frame - tick * this.framesPerTick
     this.reschedule()
     this.changed()
+  }
+
+  /**
+  Tap the beat to set the tempo: the average gap of the last few taps, like
+  tBand's. Returns the new tempo, or nothing after a first tap.
+  */
+  tap(heard = this.engine.frame): number | undefined {
+    const now = heard / this.engine.sampleRate
+    this.taps = [
+      ...this.taps.filter((time) => now - time < TAP_WINDOW),
+      now,
+    ].slice(-TAPS_KEPT)
+    if (this.taps.length < 2) {
+      return undefined
+    }
+
+    const gaps = this.taps
+      .slice(1)
+      .map((time, index) => time - this.taps[index]!)
+    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
+    this.setTempo(60 / average)
+    return this.tempo
   }
 
   toggleMetronome(): void {

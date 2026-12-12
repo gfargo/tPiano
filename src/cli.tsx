@@ -61,6 +61,7 @@ const cli = meow(
     Backspace                   loop: undo the last layer
     \\ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
+    0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
     M                           mute,  Esc  all notes off,  ?  toggle help
     Ctrl+Z                      suspend (type fg to come back)

@@ -472,3 +472,32 @@ test('a first note played just before the click is caught up too', (t) => {
     [BAR + 5 * TICK, 2 * BAR - 2 * TICK]
   )
 })
+
+test('tapping sets the tempo from the average of the last taps', (t) => {
+  const { engine, looper } = newLooper()
+  t.is(looper.tap(), undefined)
+  t.is(looper.tempo, 60)
+  // Half a second apart: 120 bpm.
+  for (let index = 0; index < 4; index++) {
+    engine.advance(RATE / 2)
+    t.is(looper.tap(), 120)
+  }
+
+  // A long pause starts the count again.
+  engine.advance(RATE * 3)
+  t.is(looper.tap(), undefined)
+  engine.advance(RATE)
+  t.is(looper.tap(), 60)
+})
+
+test('tapped tempos stay in range and keep the loop in place', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  engine.advanceTo(loopStart + BAR / 2)
+  looper.tap()
+  engine.advance(RATE / 10)
+  const before = looper.position()
+  t.is(looper.tap(), 240)
+  t.is(looper.position(), before)
+  t.is(looper.state, 'overdub')
+})

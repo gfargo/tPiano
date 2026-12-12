@@ -79,7 +79,7 @@ const HELP: Array<[string, string]> = [
   ['Tab', 'loop: play / stop (stopping the first take keeps it)'],
   ['Backspace', 'loop: undo the last layer'],
   ['\\', 'loop: clear (press twice)'],
-  ['- =', 'loop tempo (Shift: ±5)'],
+  ['- =  0', 'loop tempo (Shift: ±5), or tap it on 0'],
   ['5  8', 'loop click on / off, snap notes to a grid'],
   ['M', 'mute'],
   ['Esc', 'all notes off, or close this help'],
@@ -674,7 +674,7 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   return next
 }
 
-const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '5', '8', '\\'])
+const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '0', '5', '8', '\\'])
 
 const isLoopKey = (input: string, key: Key): boolean =>
   key.return || key.tab || key.backspace || LOOP_CHARACTERS.has(input)
@@ -690,7 +690,8 @@ type LoopResult = {
 
 /**
 Do what a loop key asks: Enter records, Tab plays or stops, Backspace
-undoes, - and = change the tempo, 5 the click, 8 the grid, \\ twice clears.
+undoes, - and = change the tempo, 0 taps it, 5 the click, 8 the grid, \\
+twice clears.
 */
 const actOnLoop = (
   looper: Looper,
@@ -711,6 +712,15 @@ const actOnLoop = (
     looper.setTempo(looper.tempo - (bigStep ? 5 : 1))
   } else if (input === '=' || input === '+') {
     looper.setTempo(looper.tempo + (bigStep ? 5 : 1))
+  } else if (input === '0') {
+    const tempo = looper.tap()
+    return {
+      message:
+        tempo === undefined
+          ? 'Tap 0 again to set the tempo'
+          : `Tempo ${tempo} bpm`,
+      confirmClear: false,
+    }
   } else if (input === '5') {
     looper.toggleMetronome()
   } else if (input === '8') {
