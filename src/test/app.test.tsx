@@ -245,6 +245,29 @@ test('without a stream player, the loop keys say what to install', async (t) => 
   unmount()
 })
 
+test('with sound turned off, the loop keys say so instead of what to install', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+  })
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes("Sound is off (--output none), so the loop can't play"))
+  t.false(frame.includes('install'))
+  unmount()
+})
+
+test('with only a file player, the loop keys say what to install', async (t) => {
+  const { output } = recordingOutput('file')
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\r')
+  await delay(20)
+  t.true(lastFrame()?.includes('Looping needs a player that streams audio'))
+  unmount()
+})
+
 test('Enter counts in, the first note records and Enter closes the loop', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)

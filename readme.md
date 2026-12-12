@@ -91,7 +91,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
-Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install.
+Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
 
 ### Screens
 

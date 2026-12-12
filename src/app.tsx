@@ -401,8 +401,12 @@ export default function App({
     }
 
     if (!looper) {
+      // Sound turned off with --output none is a choice, not a missing
+      // player: installing one wouldn't help.
       setMessage(
-        `Looping needs a player that streams audio. For one: ${installHint()}`
+        output.kind === 'silent' && output.name === 'off'
+          ? "Sound is off (--output none), so the loop can't play"
+          : `Looping needs a player that streams audio. For one: ${installHint()}`
       )
       return true
     }
