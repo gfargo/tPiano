@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/gfargo/tPiano/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* draw the loop's notes in lanes under the loop line ([89da70c](https://github.com/gfargo/tPiano/commit/89da70c0110e043981c67cff04e1e47c1801f7c7))
+* show keys that play past the keyboard's right edge ([019d2dd](https://github.com/gfargo/tPiano/commit/019d2dd6e8dc5d87e73043b5eb8432f082187d50))
+
+
+### 🐞 Bug Fixes
+
+* **deps:** use tSoundKit 0.3.2 for true-peak limiting and cleaner resampling ([7e88af5](https://github.com/gfargo/tPiano/commit/7e88af56db987bef1eaf034cfb3e89e90cebcddc))
+* **deps:** use tSoundKit 0.3.2 for true-peak limiting and cleaner resampling ([833a23f](https://github.com/gfargo/tPiano/commit/833a23f39064fa5c42193c2bc4d0394cc93ec06e))
+* say sound is off when looping with --output none ([a079585](https://github.com/gfargo/tPiano/commit/a07958540e55c5bd0ef4527da3339b86cb4ebf65))
+* UI polish from the design review ([7954aca](https://github.com/gfargo/tPiano/commit/7954acaeb5335fc27f53958d3dfdc22375dd734c))
+
 ## [0.5.0](https://github.com/gfargo/tPiano/compare/v0.4.2...v0.5.0) (2026-12-12)
 
 
