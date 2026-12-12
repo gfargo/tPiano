@@ -501,3 +501,17 @@ test('tapped tempos stay in range and keep the loop in place', (t) => {
   t.is(looper.position(), before)
   t.is(looper.state, 'overdub')
 })
+
+test('lists every note of the loop, a held one with its length so far', (t) => {
+  const { engine, looper } = newLooper()
+  recordOneBar(engine, looper)
+  const handle = looper.noteStart(64)
+  engine.advance(BEAT)
+  const notes = looper.notes()
+  t.deepEqual(
+    notes.map((note) => note.midi),
+    [60, 64]
+  )
+  t.true(notes[1]!.length >= PPQ - 2 && notes[1]!.length <= PPQ + 2)
+  looper.noteEnd(handle)
+})

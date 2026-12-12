@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
@@ -249,6 +252,44 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   await delay(20)
   t.true(lastFrame()?.includes('loop stopped'))
   unmount()
+})
+
+test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+  })
+  try {
+    await delay(20)
+    stdin.write('9')
+    await delay(20)
+    t.true(lastFrame()?.includes('Record a loop first'))
+    stdin.write('\u{1B}[13u') // Enter: count in
+    await delay(20)
+    engine.advance(9600)
+    stdin.write('\u{1B}[97u') // A down
+    engine.advance(4800)
+    stdin.write('\u{1B}[97;1:3u') // A up
+    engine.advance(9600 * 3)
+    stdin.write('\u{1B}[13u') // Enter: close the loop
+    await delay(20)
+    stdin.write('9')
+    await delay(20)
+    t.true(lastFrame()?.includes('Saved the loop to'))
+    t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
+    stdin.write('9')
+    await delay(20)
+    t.deepEqual(fs.readdirSync(directory).toSorted(), [
+      'tpiano-loop-2.mid',
+      'tpiano-loop.mid',
+    ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
 })
 
 test('the tempo keys change the loop tempo', async (t) => {

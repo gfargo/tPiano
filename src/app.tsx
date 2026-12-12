@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { useApp, useInput, useWindowSize, type Key } from 'ink'
 import React, {
   useCallback,
@@ -23,6 +24,7 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
+import { loopToMidi, writeNewFile } from './midi.js'
 import { TapFilter } from './tap-filter.js'
 import { CannotSuspendError, suspendToShell } from './terminal.js'
 
@@ -35,6 +37,10 @@ export type AppProps = {
   The loop's tempo, grid and click to start with.
   */
   readonly loop?: LoopSettings
+  /**
+  Where the 9 key saves the loop as MIDI. Defaults to the current directory.
+  */
+  readonly exportDirectory?: string
   /**
   A line to show under the keyboard until something else needs the space,
   e.g. how to get faster sound.
@@ -80,7 +86,7 @@ const HELP: Array<[string, string]> = [
   ['Backspace', 'loop: undo the last layer'],
   ['\\', 'loop: clear (press twice)'],
   ['- =  0', 'loop tempo (Shift: ±5), or tap it on 0'],
-  ['5  8', 'loop click on / off, snap notes to a grid'],
+  ['5  8  9', 'loop click on / off, snap to a grid, save as MIDI'],
   ['M', 'mute'],
   ['Esc', 'all notes off, or close this help'],
   ['?', 'show or hide this help'],
@@ -97,6 +103,7 @@ export default function App({
   output = NO_SOUND,
   muted: initiallyMuted = false,
   loop: loopSettings,
+  exportDirectory,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
 }: AppProps) {
@@ -381,7 +388,13 @@ export default function App({
       return true
     }
 
-    const result = actOnLoop(looper, input, key, confirmClear)
+    const result = actOnLoop(
+      looper,
+      input,
+      key,
+      confirmClear,
+      exportDirectory ?? process.cwd()
+    )
     if (result.cleared) {
       endAllRecorded()
     }
@@ -674,7 +687,28 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   return next
 }
 
-const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '0', '5', '8', '\\'])
+const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '0', '5', '8', '9', '\\'])
+
+/**
+Save one pass of the loop as a MIDI file. Returns what to tell the player.
+*/
+const saveLoop = (looper: Looper, directory: string): string => {
+  if (!looper.hasLoop) {
+    return 'Record a loop first, then 9 saves it as MIDI'
+  }
+
+  try {
+    const file = writeNewFile(
+      directory,
+      'tpiano-loop',
+      '.mid',
+      loopToMidi(looper.notes(), looper.loopTicks, looper.tempo)
+    )
+    return `Saved the loop to ${file}`
+  } catch (error) {
+    return `Couldn't save the loop: ${(error as Error).message}`
+  }
+}
 
 const isLoopKey = (input: string, key: Key): boolean =>
   key.return || key.tab || key.backspace || LOOP_CHARACTERS.has(input)
@@ -690,14 +724,15 @@ type LoopResult = {
 
 /**
 Do what a loop key asks: Enter records, Tab plays or stops, Backspace
-undoes, - and = change the tempo, 0 taps it, 5 the click, 8 the grid, \\
-twice clears.
+undoes, - and = change the tempo, 0 taps it, 5 the click, 8 the grid, 9
+saves the loop as MIDI, \\ twice clears.
 */
 const actOnLoop = (
   looper: Looper,
   input: string,
   key: Key,
-  confirmingClear: boolean
+  confirmingClear: boolean,
+  exportDirectory: string
 ): LoopResult => {
   const bigStep = key.shift || input === '_' || input === '+'
   if (key.return) {
@@ -719,6 +754,11 @@ const actOnLoop = (
         tempo === undefined
           ? 'Tap 0 again to set the tempo'
           : `Tempo ${tempo} bpm`,
+      confirmClear: false,
+    }
+  } else if (input === '9') {
+    return {
+      message: saveLoop(looper, exportDirectory),
       confirmClear: false,
     }
   } else if (input === '5') {

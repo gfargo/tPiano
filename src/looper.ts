@@ -433,6 +433,27 @@ export class Looper {
   }
 
   /**
+  Every note the loop plays, one pass's worth: each layer, the one being
+  recorded, and notes still held, with the length they've had so far.
+  */
+  notes(frame = this.engine.frame): LoopNote[] {
+    const held = new Map(
+      [...this.held].map((handle) => [handle.note, handle.startTick])
+    )
+    return [...this.layers, ...(this.recording ? [this.recording] : [])]
+      .flatMap((layer) => layer.notes)
+      .map((note) => {
+        const start = held.get(note)
+        return start === undefined
+          ? { ...note }
+          : {
+              ...note,
+              length: Math.max(MIN_LENGTH, this.tickAt(frame) - start),
+            }
+      })
+  }
+
+  /**
   A note starts. While recording, returns a handle to pass to `noteEnd`
   when it stops sounding.
   */

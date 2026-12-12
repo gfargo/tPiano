@@ -63,6 +63,8 @@ const cli = meow(
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
+    9                           save the loop as a MIDI file (tpiano-loop.mid,
+                                never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
