@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import {
@@ -11,7 +10,8 @@ import {
   type PlayerProgress,
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
-import { toInt16 } from '@gfargo/tsoundkit/wav'
+import { Limiter } from '@gfargo/tsoundkit/dsp'
+import { Pcm16Encoder } from '@gfargo/tsoundkit/wav'
 import type { LoopEngine } from '../looper.js'
 import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
@@ -235,6 +235,11 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   private readonly clock: Clock
   private readonly timers: Timers
   private readonly clicks: { high: Float32Array; low: Float32Array }
+  /**
+  Keeps big chords under full scale without bending the sound.
+  */
+  private readonly limiter: Limiter
+  private readonly encoder = new Pcm16Encoder()
   private startedAt: number
   private blocked = false
   /**
@@ -259,6 +264,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.timers = options.timers ?? realTimers
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
     this.mixer = new Mixer(this.sampleRate)
+    this.limiter = new Limiter({ sampleRate: this.sampleRate })
     this.mixer.onGroupEnd = (group) => {
       if (!group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
@@ -280,6 +286,14 @@ export class StreamOutput implements NoteOutput, LoopEngine {
 
   now(): number {
     return this.clock() - this.startedAt
+  }
+
+  /**
+  How many frames the limiter holds audio back to see peaks coming: every
+  sound reaches the player this much after its frame is mixed.
+  */
+  get limiterDelay(): number {
+    return this.limiter.latency
   }
 
   get loopEngine(): LoopEngine {
@@ -338,7 +352,7 @@ export class StreamOutput implements NoteOutput, LoopEngine {
       return
     }
 
-    this.mixer.play(sound, this.now() * this.sampleRate, {
+    this.mixer.play(sound, this.liveFrame(), {
       group: String(midi),
       gain: NOTE_GAIN,
       pan: panFor(midi),
@@ -347,7 +361,17 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   }
 
   noteOff(midi: number): void {
-    this.mixer.release(String(midi), this.now() * this.sampleRate, RELEASE_FADE)
+    this.mixer.release(String(midi), this.liveFrame(), RELEASE_FADE)
+  }
+
+  /**
+  Where a key played now sounds: one lead after the clock. Starting it at the
+  next frame still to be mixed instead would put it anywhere from no time to
+  a whole pump interval sooner, depending on when the key came in between
+  pumps, so a steady rhythm would come out uneven.
+  */
+  private liveFrame(): number {
+    return (this.now() + this.lead) * this.sampleRate
   }
 
   stopAll(): void {
@@ -444,17 +468,12 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.onBlock?.(this.mixer.frame, this.mixer.frame + frames)
     if (!this.sink) {
       // No player: keep time and let notes end, with nowhere to write.
-      this.mixer.render(frames)
+      this.limiter.process(this.mixer.render(frames))
       return
     }
 
-    const audio = this.mixer.render(frames)
-    const pcm = Buffer.alloc(audio.length * 2)
-    for (const [index, value] of audio.entries()) {
-      pcm.writeInt16LE(toInt16(value), index * 2)
-    }
-
-    if (this.sink.write(pcm)) {
+    const audio = this.limiter.process(this.mixer.render(frames))
+    if (this.sink.write(this.encoder.encode(audio))) {
       return
     }
 

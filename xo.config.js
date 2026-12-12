@@ -31,8 +31,9 @@ const xoConfig = [
     rules: { complexity: ['error', 30] },
   },
   {
-    // The note generator is plain math on a byte buffer.
-    files: ['scripts/**'],
+    // The note generator is plain math on a byte buffer, and the piano
+    // repeats its random numbers.
+    files: ['scripts/**', 'src/audio/piano.ts'],
     rules: { 'no-bitwise': 'off' },
   },
   {

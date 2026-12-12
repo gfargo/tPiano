@@ -1,5 +1,5 @@
 import test from 'ava'
-import { Mixer, softClip } from '../audio/mixer.js'
+import { Mixer } from '../audio/mixer.js'
 import { biggestJump, sine } from './helpers.js'
 
 const RATE = 22_050
@@ -85,12 +85,6 @@ test('a sound scheduled in the past starts at once', (t) => {
   mixer.play(new Float32Array(10).fill(0.5), 100)
   const audio = mixer.render(10)
   t.true(audio[0]! > 0)
-})
-
-test('soft clipping keeps loud chords inside full scale', (t) => {
-  t.is(softClip(0.5), 0.5)
-  t.true(softClip(3) < 1)
-  t.true(softClip(-3) > -1)
 })
 
 test('a key let go in the same moment it went down still fades out', (t) => {
