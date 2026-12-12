@@ -81,6 +81,22 @@ test('holds and releases notes with real key events', async (t) => {
   unmount()
 })
 
+test('names a note played past the right edge of one octave', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
+  await delay(20)
+  t.true(lastFrame()?.includes('›'))
+  stdin.write('\u{1B}[108u') // L down: D5, past C5 on screen
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('D5›'))
+  t.true(frame.includes('off screen to the right'))
+  t.true(frame.includes('▸'))
+  stdin.write('\u{1B}[108;1:3u') // L up
+  await delay(20)
+  t.false(lastFrame()?.includes('off screen'))
+  unmount()
+})
+
 test('changes octave once per key press', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)

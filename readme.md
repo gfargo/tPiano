@@ -43,6 +43,8 @@ C   D   E   F   G   A   B   C   D   E   F
 
 Hold several keys for a chord, and hold `Space` for the sustain pedal.
 
+A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` still play the notes past its right edge. A `›` strip on that edge shows they're there and lights up as `▸` while one sounds, and the line under the keyboard names the note with a `›`, as in `D5›`.
+
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
 
 | Keys                   | What they do                  |

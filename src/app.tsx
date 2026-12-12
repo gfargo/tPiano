@@ -14,6 +14,7 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
+  notesPastEdge,
   octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
@@ -544,9 +545,9 @@ export default function App({
     return 'idle'
   }
 
-  const playing = [...new Set([...heldNotes, ...(sustain ? sounding : [])])]
-    .toSorted((a, b) => a - b)
-    .map((midi) => noteLabel(midi))
+  const playing = [
+    ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
+  ].toSorted((a, b) => a - b)
 
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
@@ -617,9 +618,10 @@ export default function App({
               stateOf={stateOf}
             />
           </Box>
-          <Text bold wrap="truncate-end">
-            {playing.length > 0 ? playing.join(' ') : ' '}
-          </Text>
+          <PlayingLine
+            notes={playing}
+            pastEdge={notesPastEdge(startOctave, shownOctaves, octave)}
+          />
           {looper ? <LoopLine view={loopView(looper)} /> : null}
         </Box>
       )}
@@ -634,6 +636,33 @@ export default function App({
         </Text>
       </Box>
     </Box>
+  )
+}
+
+type PlayingLineProps = {
+  readonly notes: readonly number[]
+  /**
+  Playable notes past the keyboard's right edge.
+  */
+  readonly pastEdge: readonly number[]
+}
+
+/**
+The notes sounding now. Notes past the right edge are marked, so a narrow
+window doesn't leave the player guessing what L, ; and ' just played.
+*/
+function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
+  const offScreen = notes.filter((midi) => pastEdge.includes(midi))
+  const labels = notes.map(
+    (midi) => `${noteLabel(midi)}${offScreen.includes(midi) ? '›' : ''}`
+  )
+  return (
+    <Text wrap="truncate-end">
+      <Text bold>{labels.length > 0 ? labels.join(' ') : ' '}</Text>
+      {offScreen.length > 0 ? (
+        <Text dimColor>{'  › off screen to the right'}</Text>
+      ) : null}
+    </Text>
   )
 }
 

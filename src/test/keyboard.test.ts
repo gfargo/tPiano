@@ -2,6 +2,7 @@ import test from 'ava'
 import {
   keyboardWidth,
   layoutKeyboard,
+  notesPastEdge,
   octavesThatFit,
 } from '../components/keyboard.js'
 import { midiFor } from '../notes.js'
@@ -87,4 +88,52 @@ test('shows only as many octaves as fit, closing C included', (t) => {
   for (let columns = 41; columns < 200; columns++) {
     t.true(keyboardWidth(octavesThatFit(columns, 4)) <= columns)
   }
+})
+
+test('lists the playable notes past the right edge', (t) => {
+  // One octave from C4 draws C4 to C5; O L P ; ' play C#5 to F5.
+  t.deepEqual(notesPastEdge(4, 1, 4), [
+    midiFor('C#', 5),
+    midiFor('D', 5),
+    midiFor('D#', 5),
+    midiFor('E', 5),
+    midiFor('F', 5),
+  ])
+  // Two octaves draw them all.
+  t.deepEqual(notesPastEdge(4, 2, 4), [])
+  // Past C8 there are no notes to play.
+  t.deepEqual(notesPastEdge(7, 1, 7), [])
+})
+
+test('marks the right edge when keys play past it, and lights it', (t) => {
+  const idle = layoutKeyboard({
+    startOctave: 4,
+    octaves: 1,
+    playOctave: 4,
+    monochrome: true,
+    stateOf: () => 'idle',
+  })
+  for (const row of idle.slice(0, 5)) {
+    t.is(row.length, keyboardWidth(1) + 1)
+    t.is(row.at(-1)!.char, '›')
+  }
+
+  const held = layoutKeyboard({
+    startOctave: 4,
+    octaves: 1,
+    playOctave: 4,
+    monochrome: true,
+    stateOf: (midi) => (midi === midiFor('D', 5) ? 'down' : 'idle'),
+  })
+  t.is(held[0]!.at(-1)!.char, '▸')
+  t.true(held[0]!.at(-1)!.bold)
+
+  // Nothing past the edge: no strip.
+  const wide = layoutKeyboard({
+    startOctave: 4,
+    octaves: 2,
+    playOctave: 4,
+    stateOf: () => 'idle',
+  })
+  t.is(wide[0]!.length, keyboardWidth(2))
 })
