@@ -62,10 +62,17 @@ device and the next chunk it decodes, so it never runs dry.
 export const PLAY_HEADROOM = 0.12
 
 /**
-How long a player may take no audio at all before it counts as stuck and is
-replaced.
+How long a player that has been playing may take no audio, and report no
+progress, before it counts as stuck and is replaced.
 */
 export const STUCK_SECONDS = 1.5
+
+/**
+How long a new player may take to start reading. Opening a sound device can
+take a second or more (on macOS especially), and a player ended for that
+starts slowly again, so it is given far longer than one that stalls later.
+*/
+export const STARTUP_SECONDS = 8
 
 /**
 How long a player has to start before it counts as working.
@@ -202,6 +209,10 @@ export type StreamOutputOptions = {
   clock?: Clock
   timers?: Timers
   sampleRate?: number
+  /**
+  How long a new player may take to start reading. For tests.
+  */
+  startupSeconds?: number
 }
 
 /**
@@ -243,6 +254,20 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   private blockedSince: number | undefined
   private stuckReported = false
   /**
+  Whether the current player has shown that it reads: it drained, or
+  reported progress.
+  */
+  private playerReading = false
+  /**
+  When the current player last reported progress.
+  */
+  private lastProgressAt: number | undefined
+  /**
+  When the current player was given the stream.
+  */
+  private playerStartedAt = 0
+  private readonly startupSeconds: number
+  /**
   The second of the stream the current player started at: players count what
   they have read from their own start.
   */
@@ -258,6 +283,8 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.clock = options.clock ?? realClock
     this.timers = options.timers ?? realTimers
     this.sampleRate = options.sampleRate ?? SAMPLE_RATE
+    this.startupSeconds = options.startupSeconds ?? STARTUP_SECONDS
+    this.playerStartedAt = this.clock()
     this.mixer = new Mixer(this.sampleRate)
     this.mixer.onGroupEnd = (group) => {
       if (!group.startsWith(LOOP_GROUP)) {
@@ -373,6 +400,9 @@ export class StreamOutput implements NoteOutput, LoopEngine {
     this.blocked = false
     this.blockedSince = undefined
     this.stuckReported = false
+    this.playerReading = false
+    this.lastProgressAt = undefined
+    this.playerStartedAt = this.clock()
     this.playerStart = this.mixer.frame / this.sampleRate
     // The new player starts with nothing: write the lead again from now.
     this.realign(0)
@@ -402,6 +432,8 @@ export class StreamOutput implements NoteOutput, LoopEngine {
   every note plays that much late.
   */
   syncToPlayer(progress: PlayerProgress): void {
+    this.playerReading = true
+    this.lastProgressAt = this.clock()
     const readSeconds =
       'readSeconds' in progress
         ? this.playerStart + progress.readSeconds + READ_HEADROOM
@@ -471,17 +503,25 @@ export class StreamOutput implements NoteOutput, LoopEngine {
 
       this.blocked = false
       this.blockedSince = undefined
+      this.playerReading = true
       // The player fell behind: line the clock back up with what it has.
       this.realign()
     })
   }
 
   private checkStuck(): void {
-    if (
-      this.stuckReported ||
-      this.blockedSince === undefined ||
-      this.clock() - this.blockedSince < STUCK_SECONDS
-    ) {
+    if (this.stuckReported || this.blockedSince === undefined) {
+      return
+    }
+
+    // A player still opening its sound device reads nothing yet: give it
+    // time. One that has been playing is stuck once it takes nothing and
+    // reports nothing for a while.
+    const waiting = this.playerReading
+      ? this.clock() -
+        Math.max(this.blockedSince, this.lastProgressAt ?? -Infinity)
+      : this.clock() - this.playerStartedAt
+    if (waiting < (this.playerReading ? STUCK_SECONDS : this.startupSeconds)) {
       return
     }
 
