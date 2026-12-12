@@ -167,6 +167,19 @@ test('reads the progress SoX and ffplay print', (t) => {
   t.true(ffplay?.args(SAMPLE_RATE, 2).includes('-stats'))
 })
 
+test('SoX keeps a bigger buffer on macOS, where it also feeds the device', (t) => {
+  const bufferOf = (platform: NodeJS.Platform) => {
+    const playerArguments =
+      streamPlayers(platform)
+        .find((player) => player.name === 'sox')
+        ?.args(SAMPLE_RATE, 2) ?? []
+    return playerArguments[playerArguments.indexOf('--buffer') + 1]
+  }
+
+  t.is(bufferOf('darwin'), '2048')
+  t.is(bufferOf('linux'), '512')
+})
+
 test('releasing a key fades the note out with no click', (t) => {
   const { sink, output, run } = streamOutput()
   output.noteOn(60)

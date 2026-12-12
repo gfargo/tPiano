@@ -799,6 +799,10 @@ case it only hiccuped, then the others that were found.
 */
 export class PlayerSwitcher {
   private child: ChildProcess | undefined
+  /**
+  The player that was ended for taking no audio, so its exit can say so.
+  */
+  private stuckChild: ChildProcess | undefined
   private switches: number[] = []
   private switching = false
   private readonly clock: Clock
@@ -823,6 +827,7 @@ export class PlayerSwitcher {
     output.onStuck = () => {
       // It has taken nothing for a while: end it, and the exit moves the
       // sound on.
+      this.stuckChild = this.child
       this.child?.kill('SIGKILL')
     }
 
@@ -857,6 +862,8 @@ export class PlayerSwitcher {
 
     let settled = false
     let errorText = ''
+    // The player's last word that wasn't progress: why it stopped, if it says.
+    let lastWord = ''
     let partial = ''
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => {
@@ -868,8 +875,11 @@ export class PlayerSwitcher {
           if (this.child === child) {
             this.output.syncToPlayer(progress)
           }
-        } else if (!settled && line.trim() !== '') {
-          errorText += line + '\n'
+        } else if (line.trim() !== '') {
+          lastWord = line.trim()
+          if (!settled) {
+            errorText += line + '\n'
+          }
         }
       }
     })
@@ -894,9 +904,18 @@ export class PlayerSwitcher {
       child.once('error', (error) => {
         fail(error.message)
       })
-      child.once('exit', (code) => {
+      child.once('exit', (code, signal) => {
         if (settled) {
-          this.lost(child, player)
+          this.lost(
+            child,
+            player,
+            this.whyStopped(
+              child,
+              lastWord,
+              code ?? undefined,
+              signal ?? undefined
+            )
+          )
           return
         }
 
@@ -922,9 +941,32 @@ export class PlayerSwitcher {
   }
 
   /**
+  Why a player that was playing stopped, as words to follow its name.
+  */
+  private whyStopped(
+    child: ChildProcess,
+    lastWord: string,
+    code: number | undefined,
+    signal: NodeJS.Signals | undefined
+  ): string {
+    if (this.stuckChild === child) {
+      this.stuckChild = undefined
+      return 'stopped taking audio'
+    }
+
+    if (lastWord !== '') {
+      return `stopped (${lastWord})`
+    }
+
+    return signal === undefined
+      ? `stopped (exit code ${String(code)})`
+      : `stopped (${signal})`
+  }
+
+  /**
   The player that was playing quit. Move the sound to another one.
   */
-  private lost(child: ChildProcess, player: StreamPlayer): void {
+  private lost(child: ChildProcess, player: StreamPlayer, why: string): void {
     if (this.child !== child || this.output.isClosed || this.switching) {
       return
     }
@@ -932,10 +974,10 @@ export class PlayerSwitcher {
     this.child = undefined
     // Keep time with no sound until another player starts.
     this.output.replacePlayer(undefined, player.name)
-    void this.switchFrom(player)
+    void this.switchFrom(player, why)
   }
 
-  private async switchFrom(lost: StreamPlayer): Promise<void> {
+  private async switchFrom(lost: StreamPlayer, why: string): Promise<void> {
     const now = this.clock()
     this.switches = this.switches.filter((time) => now - time < SWITCH_WINDOW)
     if (this.switches.length >= MAX_SWITCHES) {
@@ -961,8 +1003,8 @@ export class PlayerSwitcher {
         if (result === undefined) {
           this.output.notify(
             player === lost
-              ? `${lost.name} stopped and started again`
-              : `${lost.name} stopped, so sound moved to ${player.name}`
+              ? `${lost.name} ${why} and started again`
+              : `${lost.name} ${why}, so sound moved to ${player.name}`
           )
           return
         }
@@ -972,7 +1014,7 @@ export class PlayerSwitcher {
     }
 
     this.giveUp(
-      `${lost.name} stopped and no other player started, so there's no sound`
+      `${lost.name} ${why} and no other player started, so there's no sound`
     )
   }
 
