@@ -1,5 +1,5 @@
 import test from 'ava'
-import type { TrackerTimers } from '../key-tracker.js'
+import type { TrackerTimers } from '@gfargo/tsoundkit/key-tracker'
 import { TapFilter } from '../tap-filter.js'
 
 const setup = () => {

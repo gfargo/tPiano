@@ -8,14 +8,15 @@ import React, {
   useRef,
   useState,
 } from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
-import { Box, Text } from './components/ink.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
   octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
-import { KeyTracker, type InputMode } from './key-tracker.js'
 import { Looper, type HeldNote, type LoopSettings } from './looper.js'
 import {
   clampOctave,
@@ -26,7 +27,6 @@ import {
 } from './notes.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { TapFilter } from './tap-filter.js'
-import { CannotSuspendError, suspendToShell } from './terminal.js'
 
 export type AppProps = {
   readonly initialOctave?: number

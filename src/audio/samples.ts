@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
 import { sampleFileName } from '../notes.js'
-import { decodeWav, resample } from './wav.js'
 
 /**
 The piano's sound files: one WAV per key, read and decoded the first time

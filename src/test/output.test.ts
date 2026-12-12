@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url'
 import type { spawn } from 'node:child_process'
 import test from 'ava'
 import {
+  ffplayProgress,
+  filePlayers,
+  soxProgress,
+  streamPlayers,
+} from '@gfargo/tsoundkit/players'
+import {
   FileOutput,
   installHint,
   openOutput,
@@ -19,12 +25,6 @@ import {
   StreamOutput,
   type NoteSamples,
 } from '../audio/output.js'
-import {
-  ffplayProgress,
-  filePlayers,
-  soxProgress,
-  streamPlayers,
-} from '../audio/players.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
 
