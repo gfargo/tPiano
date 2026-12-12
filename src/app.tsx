@@ -23,7 +23,7 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
-import { suspendToShell } from './terminal.js'
+import { CannotSuspendError, suspendToShell } from './terminal.js'
 
 export type AppProps = {
   readonly initialOctave?: number
@@ -413,7 +413,9 @@ export default function App({
         setSounding(new Set())
         suspendToShell(suspendTerminal).catch((error_: unknown) => {
           setMessage(
-            `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
+            error_ instanceof CannotSuspendError
+              ? `${error_.message}: this terminal has no job control`
+              : `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
           )
         })
       }
