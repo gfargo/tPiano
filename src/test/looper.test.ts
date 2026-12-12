@@ -213,6 +213,27 @@ test('undo takes away the newest layer and silences the loop', (t) => {
   t.false(looper.undo())
 })
 
+test('undo keeps a note held from an earlier layer, so it still ends', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  // Held across the end of the pass: its layer closes while the key is down.
+  engine.advanceTo(loopStart + BAR + 3 * BEAT)
+  const held = looper.noteStart(65)
+  engine.advanceTo(loopStart + 2 * BAR + BEAT / 2)
+  // Something played on the new pass, then thrown away.
+  looper.noteStart(67)
+  t.true(looper.undo())
+  engine.advanceTo(loopStart + 2 * BAR + BEAT)
+  looper.noteEnd(held)
+  engine.notes = []
+  engine.advanceTo(loopStart + 4 * BAR)
+  const played = engine.notesFor(65)
+  t.true(played.length > 0)
+  // Two beats long, not the whole loop.
+  t.is(played[0]!.off - played[0]!.on, 2 * BEAT)
+  t.deepEqual(engine.notesFor(67), [])
+})
+
 test('snaps notes to the grid when asked', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)
