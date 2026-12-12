@@ -8,7 +8,13 @@ import React from 'react'
 import App from './app.js'
 import { installHint, openOutput } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
-import { commandProblem, wholeNumberProblem } from './flags.js'
+import {
+  commandProblem,
+  isQuantize,
+  quantizeProblem,
+  wholeNumberProblem,
+} from './flags.js'
+import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
@@ -21,6 +27,10 @@ const cli = meow(
     --octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
     --octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
     --mute, -m     Start with sound off
+    --tempo, -t    Loop tempo in BPM, 40-240 (default 96)
+    --quantize     Snap loop notes to a grid: off, 1/4, 1/8 or 1/16
+                   (default off)
+    --no-click     No click while the loop plays (it still counts in)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -51,7 +61,10 @@ const cli = meow(
     Backspace                   loop: undo the last layer
     \\ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
+    0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
+    9                           save the loop as a MIDI file (tpiano-loop.mid,
+                                never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
@@ -72,6 +85,9 @@ const cli = meow(
       octave: { type: 'number', shortFlag: 'o', default: 4 },
       octaves: { type: 'number', default: 2 },
       mute: { type: 'boolean', shortFlag: 'm', default: false },
+      tempo: { type: 'number', shortFlag: 't', default: 96 },
+      quantize: { type: 'string', default: 'off' },
+      click: { type: 'boolean', default: true },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -88,6 +104,8 @@ const fileCommand = nonEmpty(cli.flags.player ?? process.env['TPIANO_PLAYER'])
 const flagProblems = [
   wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
   wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
+  wholeNumberProblem('tempo', cli.flags.tempo, MIN_TEMPO, MAX_TEMPO),
+  quantizeProblem(cli.flags.quantize),
   commandProblem(
     cli.flags.stream === undefined ? 'TPIANO_STREAM' : '--stream',
     streamCommand
@@ -136,6 +154,11 @@ const app = render(
     initialOctaves={cli.flags.octaves}
     output={output}
     muted={cli.flags.mute}
+    loop={{
+      tempo: cli.flags.tempo,
+      quantize: isQuantize(cli.flags.quantize) ? cli.flags.quantize : 'off',
+      metronome: cli.flags.click,
+    }}
     notice={notice}
   />,
   {

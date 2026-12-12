@@ -86,6 +86,21 @@ const recordOneBar = (
   return loopStart
 }
 
+test('starts with the tempo, grid and click it is given', (t) => {
+  const looper = new Looper(new FakeEngine(), {
+    tempo: 300,
+    quantize: '1/8',
+    metronome: false,
+  })
+  t.is(looper.tempo, 240)
+  t.is(looper.quantize, '1/8')
+  t.false(looper.metronome)
+  const plain = new Looper(new FakeEngine())
+  t.is(plain.tempo, 96)
+  t.is(plain.quantize, 'off')
+  t.true(plain.metronome)
+})
+
 test('counts in with a click on every beat, accented on the bar', (t) => {
   const { engine, looper } = newLooper()
   looper.record()
@@ -456,4 +471,47 @@ test('a first note played just before the click is caught up too', (t) => {
     engine.notesFor(60).map((note) => note.on - loopStart),
     [BAR + 5 * TICK, 2 * BAR - 2 * TICK]
   )
+})
+
+test('tapping sets the tempo from the average of the last taps', (t) => {
+  const { engine, looper } = newLooper()
+  t.is(looper.tap(), undefined)
+  t.is(looper.tempo, 60)
+  // Half a second apart: 120 bpm.
+  for (let index = 0; index < 4; index++) {
+    engine.advance(RATE / 2)
+    t.is(looper.tap(), 120)
+  }
+
+  // A long pause starts the count again.
+  engine.advance(RATE * 3)
+  t.is(looper.tap(), undefined)
+  engine.advance(RATE)
+  t.is(looper.tap(), 60)
+})
+
+test('tapped tempos stay in range and keep the loop in place', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  engine.advanceTo(loopStart + BAR / 2)
+  looper.tap()
+  engine.advance(RATE / 10)
+  const before = looper.position()
+  t.is(looper.tap(), 240)
+  t.is(looper.position(), before)
+  t.is(looper.state, 'overdub')
+})
+
+test('lists every note of the loop, a held one with its length so far', (t) => {
+  const { engine, looper } = newLooper()
+  recordOneBar(engine, looper)
+  const handle = looper.noteStart(64)
+  engine.advance(BEAT)
+  const notes = looper.notes()
+  t.deepEqual(
+    notes.map((note) => note.midi),
+    [60, 64]
+  )
+  t.true(notes[1]!.length >= PPQ - 2 && notes[1]!.length <= PPQ + 2)
+  looper.noteEnd(handle)
 })

@@ -81,8 +81,12 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `Backspace` | Undo the newest layer                                                                                             |
 | `\`         | Clear the loop (press it twice)                                                                                   |
 | `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
+| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                  |
 | `5`         | Click on / off while the loop plays (it always counts in)                                                         |
 | `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                     |
+| `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                   |
+
+`9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
 Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install.
 
@@ -111,6 +115,9 @@ Run `tpiano --help` for every option and key:
 | `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                         |
 | `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)               |
 | `--mute`, `-m`   | Start with the sound off                                                         |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                           |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)         |
+| `--no-click`     | No click while the loop plays (it still counts in)                               |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |
