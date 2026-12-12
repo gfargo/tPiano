@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/gfargo/tPiano/compare/v0.3.4...v0.4.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* save the loop as a MIDI file with 9 ([299cef1](https://github.com/gfargo/tPiano/commit/299cef12d9e8ae041c988166f32f3760060ed32b))
+* set the loop's tempo, grid and click from the command line ([3e0cc9a](https://github.com/gfargo/tPiano/commit/3e0cc9afe46910f0e81f61e67161c16921e98703))
+* tap the loop tempo on 0 ([692d524](https://github.com/gfargo/tPiano/commit/692d52451e802e36d55c1d155f4d713d30c6bc2e))
+* tempo flags, tap tempo and MIDI export for the loop ([130cbc4](https://github.com/gfargo/tPiano/commit/130cbc4d957a8a6a21c90d4f4657a4b40e8077f4))
+
+
+### 🐞 Bug Fixes
+
+* keep a held key sustaining instead of restarting it ([4ecdffb](https://github.com/gfargo/tPiano/commit/4ecdffbe7b4637131484a5c2137bbac7005e731b))
+* keep held keys sustaining and say why a sound player stopped ([97439a1](https://github.com/gfargo/tPiano/commit/97439a1f26546b9d7100482a1d2fda58ea468bb2))
+* polish Ctrl+Z, the pedal, player messages and the looper text ([c1f80b3](https://github.com/gfargo/tPiano/commit/c1f80b3dce7bc604eabfd4e7b130925006e03504))
+* run in production mode and say so plainly when there's no terminal ([10eb73b](https://github.com/gfargo/tPiano/commit/10eb73b44d4a6cdbe26cd69e45b89337666e362f))
+* say why a sound player stopped, and give SoX more room on macOS ([9941627](https://github.com/gfargo/tPiano/commit/9941627d3a3f3872459f8ce0b2f1c53a9ab80a55))
+
 ## [0.3.4](https://github.com/gfargo/tPiano/compare/v0.3.3...v0.3.4) (2026-12-12)
 
 
