@@ -91,7 +91,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
-Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
+Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. When the window has room, the loop's notes are drawn under that line in lanes, one for each octave the loop uses (or a few octaves together), highest on top. `●` marks where a note of the newest layer starts, the layer `Delete` takes back, and `•` a note of an older layer; `│` separates the bars, `·` marks the beats, and the playhead shows in inverse video, red while recording. The lanes leave the screen in a window too short for them. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
 
 ### Screens
 
@@ -186,24 +186,25 @@ Project layout:
 
 ```text
 src/
-├── cli.tsx                  Entry point and command-line options
-├── app.tsx                  The app: input handling, state and layout
-├── components/keyboard.tsx  Draws the piano
-├── components/loop-line.tsx Shows where the loop is
-├── key-tracker.ts           Turns key events into note on and off
-├── looper.ts                Records and plays back the loop
+├── cli.tsx                   Entry point and command-line options
+├── app.tsx                   The app: input handling, state and layout
+├── components/keyboard.tsx   Draws the piano
+├── components/loop-line.tsx  Shows where the loop is
+├── components/loop-lanes.tsx Draws the loop's notes under the loop line
+├── key-tracker.ts            Turns key events into note on and off
+├── looper.ts                 Records and plays back the loop
 ├── audio/
-│   ├── output.ts            Finds a player; streams the mix, or plays files
-│   ├── mixer.ts             Mixes notes and fades them out on release
-│   ├── click.ts             The metronome click
-│   ├── players.ts           The players tPiano knows how to run
-│   ├── samples.ts           Loads the note samples on first use
-│   └── wav.ts               Reads WAV files
-├── notes.ts                 Note names, MIDI numbers and the key map
-└── test/                    Tests (AVA and ink-testing-library)
-scripts/generate-notes.mjs   Note sample generator
-assets/piano-sounds/         The 88 note samples
-docs/screenshots/            Screenshots used in this readme
+│   ├── output.ts             Finds a player; streams the mix, or plays files
+│   ├── mixer.ts              Mixes notes and fades them out on release
+│   ├── click.ts              The metronome click
+│   ├── players.ts            The players tPiano knows how to run
+│   ├── samples.ts            Loads the note samples on first use
+│   └── wav.ts                Reads WAV files
+├── notes.ts                  Note names, MIDI numbers and the key map
+└── test/                     Tests (AVA and ink-testing-library)
+scripts/generate-notes.mjs    Note sample generator
+assets/piano-sounds/          The 88 note samples
+docs/screenshots/             Screenshots used in this readme
 ```
 
 ## Releasing

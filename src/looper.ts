@@ -471,17 +471,32 @@ export class Looper {
   recorded, and notes still held, with the length they've had so far.
   */
   notes(frame = this.engine.frame): LoopNote[] {
+    return this.drawnNotes(frame).map(({ newest, ...note }) => note)
+  }
+
+  /**
+  Like `notes`, and says which notes are in the newest layer: the one Delete
+  would take back. For drawing the loop.
+  */
+  drawnNotes(frame = this.engine.frame): Array<LoopNote & { newest: boolean }> {
     const held = new Map(
       [...this.held].map((handle) => [handle.note, handle.startTick])
     )
+    const newestLayer =
+      this.recording && this.recording.notes.length > 0
+        ? this.recording
+        : this.layers.at(-1)
     return [...this.layers, ...(this.recording ? [this.recording] : [])]
-      .flatMap((layer) => layer.notes)
-      .map((note) => {
+      .flatMap((layer) =>
+        layer.notes.map((note) => ({ note, newest: layer === newestLayer }))
+      )
+      .map(({ note, newest }) => {
         const start = held.get(note)
         return start === undefined
-          ? { ...note }
+          ? { ...note, newest }
           : {
               ...note,
+              newest,
               length: Math.max(MIN_LENGTH, this.tickAt(frame) - start),
             }
       })

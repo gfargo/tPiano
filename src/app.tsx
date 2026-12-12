@@ -12,6 +12,7 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
+import LoopLanes from './components/loop-lanes.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
   notesPastEdge,
@@ -52,6 +53,10 @@ export type AppProps = {
 const PEDAL = ' '
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
+/**
+Most rows the loop's lanes take, one per octave (or run of octaves).
+*/
+const MAX_LOOP_LANES = 3
 
 /**
 Smallest window tPiano draws in: one octave of keys, the status line and the
@@ -59,6 +64,10 @@ footer. Below it, a message asks for a bigger window.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
+/**
+From this height up, blank rows pad the screen and frame the keyboard.
+*/
+const ROOMY_ROWS = 16
 
 /**
 How the pedal works, which depends on whether key releases are reported.
@@ -578,7 +587,7 @@ export default function App({
   }
 
   // Short windows lose the blank rows first.
-  const roomy = height >= 16
+  const roomy = height >= ROOMY_ROWS
 
   return (
     <Box
@@ -627,6 +636,9 @@ export default function App({
             pastEdge={notesPastEdge(startOctave, shownOctaves, octave)}
           />
           {looper ? <LoopLine view={loopView(looper)} /> : null}
+          {looper ? (
+            <Lanes looper={looper} width={width - 2} rows={laneRows(height)} />
+          ) : null}
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
@@ -667,6 +679,47 @@ function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
         <Text dimColor>{'  › off screen to the right'}</Text>
       ) : null}
     </Text>
+  )
+}
+
+/**
+Rows the loop's lanes can have in a window `height` rows tall: what's left
+under the loop line, keeping one blank row above the status line.
+*/
+const laneRows = (height: number): number => {
+  const used =
+    (height >= ROOMY_ROWS ? 4 : 0) + // Padding, and the blank rows around the keyboard
+    1 + // Header
+    6 + // Keyboard and its octave markers
+    1 + // What's playing
+    1 + // Loop line
+    2 // Status line and footer
+  return Math.min(MAX_LOOP_LANES, height - used - 1)
+}
+
+type LanesProps = {
+  readonly looper: Looper
+  readonly width: number
+  readonly rows: number
+}
+
+/**
+The loop's notes under the loop line, once there is a loop and room.
+*/
+function Lanes({ looper, width, rows }: LanesProps) {
+  if (!looper.hasLoop || rows < 1) {
+    return null
+  }
+
+  return (
+    <LoopLanes
+      notes={looper.drawnNotes()}
+      loopTicks={looper.loopTicks}
+      position={looper.running ? looper.position() : undefined}
+      recording={looper.recordingNow}
+      width={width}
+      lanes={rows}
+    />
   )
 }
 

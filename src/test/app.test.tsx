@@ -296,6 +296,34 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   unmount()
 })
 
+test('a loop draws its notes in lanes under the loop line', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  t.false(lastFrame()?.includes('C4 │'))
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  const lane = (lastFrame() ?? '')
+    .split('\n')
+    .find((line) => line.trimStart().startsWith('C4 │'))
+  t.truthy(lane)
+  t.true(lane?.includes('●'))
+  stdin.write('\\')
+  await delay(20)
+  stdin.write('\\') // Clear the loop: the lanes go
+  await delay(20)
+  t.false(lastFrame()?.includes('C4 │'))
+  unmount()
+})
+
 test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const engine = fakeLoopEngine()
