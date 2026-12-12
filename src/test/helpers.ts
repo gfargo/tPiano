@@ -1,4 +1,11 @@
 import type { Clock, Sink, Timers } from '@gfargo/tsoundkit/stream'
+import {
+  retempo,
+  type SyncChange,
+  type SyncGrid,
+  type SyncRole,
+} from '@gfargo/tsoundkit/sync'
+import type { BeatLink } from '../sync.js'
 
 /**
 A clock that only moves when a test says so, and timers that never fire on
@@ -85,4 +92,77 @@ export const biggestJump = (samples: ArrayLike<number>): number => {
   }
 
   return biggest
+}
+
+/**
+Where a fake link's clock is at frame 0, in seconds.
+*/
+export const LINK_START = 1000
+
+/**
+A link that keeps what it's told. As the leader, a tempo set here comes back
+as a change from this app, as tSoundKit's does.
+*/
+export class FakeLink implements BeatLink {
+  grid: SyncGrid
+  apps: string[]
+  readonly tempos: number[] = []
+  closed = false
+  private readonly listeners = new Set<(change: SyncChange) => void>()
+
+  constructor(
+    public role: SyncRole,
+    grid: Partial<SyncGrid> = {},
+    apps: string[] = []
+  ) {
+    this.grid = {
+      tempo: 60,
+      beatsPerBar: 4,
+      anchor: LINK_START + 0.53,
+      ...grid,
+    }
+    this.apps = apps
+  }
+
+  setTempo(tempo: number): void {
+    this.tempos.push(tempo)
+    if (this.role === 'leader') {
+      this.change(tempo, 'tpiano')
+    }
+  }
+
+  onChange(listener: (change: SyncChange) => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  close(): void {
+    this.closed = true
+  }
+
+  /**
+  Apps joined or left, or this one took over.
+  */
+  announce(apps: string[], role: SyncRole = this.role): void {
+    this.apps = apps
+    this.role = role
+    for (const listener of this.listeners) {
+      listener({
+        grid: this.grid,
+        reason: role === 'leader' ? 'leader' : 'apps',
+      })
+    }
+  }
+
+  /**
+  Another app changes the tempo at `time` on the link's clock.
+  */
+  change(tempo: number, app: string, time = LINK_START): void {
+    this.grid = retempo(this.grid, tempo, time)
+    for (const listener of this.listeners) {
+      listener({ grid: this.grid, reason: 'tempo', app })
+    }
+  }
 }

@@ -11,6 +11,7 @@ import {
   type OutputEvents,
 } from '../audio/output.js'
 import type { LoopEngine } from '../looper.js'
+import { FakeLink } from './helpers.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -559,3 +560,38 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   t.true(lastFrame()?.includes('Nothing to undo'))
   unmount()
 })
+
+/**
+Waits up to a second for the screen to show `text`: a busy test run can
+take longer than a fixed delay to redraw.
+*/
+const shows = async (
+  lastFrame: () => string | undefined,
+  text: string
+): Promise<boolean> => {
+  for (let tries = 0; tries < 50; tries++) {
+    if (lastFrame()?.includes(text)) {
+      return true
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    await delay(20)
+  }
+
+  return false
+}
+
+test.serial(
+  'with --sync, the status line says who leads and who plays',
+  async (t) => {
+    const link = new FakeLink('follower', {}, ['tdrums', 'tpiano'])
+    const { lastFrame, unmount } = renderApp({ sync: link })
+    t.true(await shows(lastFrame, 'Sync: following tdrums'))
+    // The leader quit and tPiano took over.
+    link.announce(['tpiano'], 'leader')
+    t.true(await shows(lastFrame, 'Sync: leading, no other apps yet'))
+    link.announce(['tpiano', 'tband'])
+    t.true(await shows(lastFrame, 'Sync: leading (tband)'))
+    unmount()
+  }
+)
