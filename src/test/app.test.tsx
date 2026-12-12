@@ -135,6 +135,9 @@ const recordingOutput = (
     end(midi: number) {
       listener.noteEnd?.(midi)
     },
+    problem(text: string) {
+      listener.problem?.(text)
+    },
   }
 }
 
@@ -259,5 +262,21 @@ test('started muted, the count-in click is muted too', async (t) => {
   await delay(20)
   engine.advance(9600 * 4)
   t.is(engine.clicks, 0)
+  unmount()
+})
+
+test('a new message shows over an earlier error, which comes back after', async (t) => {
+  const { output, problem } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  problem('sox stopped')
+  await delay(20)
+  t.true(lastFrame()?.includes('sox stopped'))
+  stdin.write('\u{7F}') // Backspace with nothing recorded
+  await delay(20)
+  t.true(lastFrame()?.includes('Nothing to undo'))
+  stdin.write('5') // Click off: a loop key with nothing to say
+  await delay(20)
+  t.true(lastFrame()?.includes('sox stopped'))
   unmount()
 })

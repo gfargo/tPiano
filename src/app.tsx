@@ -531,16 +531,7 @@ export default function App({
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
-        {/* An error takes the notice's line, so the footer stays still. */}
-        {error === undefined ? (
-          <Text dimColor wrap="truncate-end">
-            {message ?? notice}
-          </Text>
-        ) : (
-          <Text color="red" wrap="truncate-end">
-            {error}
-          </Text>
-        )}
+        <StatusLine error={error} message={message} notice={notice} />
         <Text dimColor wrap="truncate-end">
           {showHelp
             ? '? or Esc closes help'
@@ -550,6 +541,32 @@ export default function App({
         </Text>
       </Box>
     </Box>
+  )
+}
+
+type StatusLineProps = {
+  readonly error: string | undefined
+  readonly message: string | undefined
+  readonly notice: string
+}
+
+/**
+An error takes the notice's line, so the footer stays still. A newer message
+shows over it, and the error comes back once the message clears.
+*/
+function StatusLine({ error, message, notice }: StatusLineProps) {
+  if (error !== undefined && message === undefined) {
+    return (
+      <Text color="red" wrap="truncate-end">
+        {error}
+      </Text>
+    )
+  }
+
+  return (
+    <Text dimColor wrap="truncate-end">
+      {message ?? notice}
+    </Text>
   )
 }
 
