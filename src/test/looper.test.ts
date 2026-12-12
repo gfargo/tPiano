@@ -288,12 +288,53 @@ test('Tab stops the loop and plays it again from the top', (t) => {
   )
 })
 
-test('stopping before the first loop is closed throws it away', (t) => {
+test('Tab during the first take keeps it, closed to whole bars', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT + 200)
+  const handle = looper.noteStart(60)
+  engine.advance(BEAT)
+  looper.noteEnd(handle)
+  // 1.6 bars in: Enter would close at 2 bars, and so does Tab.
+  engine.advance(Math.round(1.6 * BAR) - BEAT)
+  t.is(looper.closingBars(), 2)
+  looper.playStop()
+  t.is(looper.state, 'stopped')
+  t.true(looper.hasLoop)
+  t.is(looper.bars, 2)
+  t.is(looper.layerCount, 1)
+})
+
+test('the first take closes to the nearest bar, at least one', (t) => {
   const { engine, looper } = newLooper()
   looper.record()
   engine.advance(BEAT + 200)
   looper.noteStart(60)
   engine.advance(BEAT)
+  t.is(looper.closingBars(), 1)
+  engine.advance(BAR)
+  t.is(looper.closingBars(), 1)
+  engine.advance(BAR / 2)
+  t.is(looper.closingBars(), 2)
+})
+
+test('stopping before a note is played keeps nothing', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT * 3)
+  looper.playStop()
+  t.is(looper.state, 'stopped')
+  t.false(looper.hasLoop)
+})
+
+test('stopping a first take whose notes were undone keeps nothing', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT + 200)
+  const handle = looper.noteStart(60)
+  engine.advance(BEAT)
+  looper.noteEnd(handle)
+  t.true(looper.undo())
   looper.playStop()
   t.is(looper.state, 'stopped')
   t.false(looper.hasLoop)

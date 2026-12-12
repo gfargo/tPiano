@@ -10,6 +10,7 @@ export type LoopView = {
   tempo: number
   bars: number
   recordedBars: number
+  closingBars: number
   layers: number
   position: number
   bar: number
@@ -25,6 +26,7 @@ export const loopView = (looper: Looper): LoopView => {
     tempo: looper.tempo,
     bars: looper.bars,
     recordedBars: looper.recordedBars(),
+    closingBars: looper.closingBars(),
     layers: looper.layerCount,
     position: looper.position(),
     bar,
@@ -94,7 +96,7 @@ const shown = (view: LoopView): Shown => {
         mark: '●',
         color: 'red',
         text: `recording bar ${view.recordedBars}`,
-        hint: 'Enter closes the loop',
+        hint: `Enter closes at ${plural(view.closingBars, 'bar')}`,
       }
     }
 

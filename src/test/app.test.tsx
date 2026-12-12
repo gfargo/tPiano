@@ -42,10 +42,24 @@ test('opens and closes the help', async (t) => {
   stdin.write('?')
   await delay(20)
   t.true(lastFrame()?.includes('Key release: estimated'))
+  t.true(lastFrame()?.includes('tap it on, tap again to let go'))
   t.true(lastFrame()?.includes('Ctrl+Z'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('Key release'))
+  unmount()
+})
+
+test('the help says to hold the pedal where releases are reported', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\u{1B}[97u') // A down, with key events
+  stdin.write('\u{1B}[97;1:3u') // A up
+  await delay(20)
+  stdin.write('\u{1B}[47;2u') // ? (Shift+/) down
+  await delay(20)
+  t.true(lastFrame()?.includes('Key release: reported'))
+  t.true(lastFrame()?.includes('sustain pedal (hold it down)'))
   unmount()
 })
 

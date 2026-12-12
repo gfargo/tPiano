@@ -49,6 +49,15 @@ footer. Below it, a message asks for a bigger window.
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
 
+/**
+How the pedal works, which depends on whether key releases are reported.
+*/
+const pedalText: Record<InputMode, string> = {
+  unknown: 'sustain pedal',
+  native: 'sustain pedal (hold it down)',
+  estimated: 'sustain pedal (tap it on, tap again to let go)',
+}
+
 const modeText: Record<InputMode, string> = {
   unknown: 'waiting for the first key',
   native: 'reported by your terminal',
@@ -59,11 +68,11 @@ const modeText: Record<InputMode, string> = {
 const HELP: Array<[string, string]> = [
   ["A S D F G H J K L ; '", 'play notes'],
   ['W E T Y U O P', 'play the sharps'],
-  ['Space', 'sustain pedal (hold it, or tap it on and off)'],
+  ['Space', 'sustain pedal'],
   ['Z X  or  ↓ ↑', 'octave down / up'],
   ['← →', 'show fewer / more octaves'],
   ['Enter', 'loop: record, close the loop, overdub'],
-  ['Tab', 'loop: play / stop'],
+  ['Tab', 'loop: play / stop (stopping the first take keeps it)'],
   ['Backspace', 'loop: undo the last layer'],
   ['\\', 'loop: clear (press twice)'],
   ['- =', 'loop tempo (Shift: ±5)'],
@@ -554,7 +563,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help width={width - 2} release={modeText[mode]} />
+          <Help width={width - 2} mode={mode} />
         </Box>
       ) : (
         <Box flexDirection="column" flexGrow={1}>
@@ -614,18 +623,21 @@ function StatusLine({ error, message, notice }: StatusLineProps) {
 
 type HelpProps = {
   readonly width: number
-  readonly release: string
+  readonly mode: InputMode
 }
 
 /**
 Every key, one to a line, with how this terminal reports key releases.
 */
-function Help({ width, release }: HelpProps) {
+function Help({ width, mode }: HelpProps) {
   const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
+  const rows = HELP.map(([keys, text]): [string, string] =>
+    keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
+  )
   return (
     // Rows keep their height in a short window; the end is cut off instead.
     <Box flexDirection="column" flexShrink={0}>
-      {HELP.map(([keys, text]) => (
+      {rows.map(([keys, text]) => (
         <Box key={keys} flexShrink={0}>
           <Box width={keyWidth} flexShrink={0}>
             <Text bold>{keys}</Text>
@@ -635,7 +647,7 @@ function Help({ width, release }: HelpProps) {
       ))}
       <Box marginTop={1} width={width} flexShrink={0}>
         <Text dimColor wrap="wrap">
-          Key release: {release}
+          Key release: {modeText[mode]}
         </Text>
       </Box>
     </Box>

@@ -46,7 +46,8 @@ const cli = meow(
     Z / X, ↓ / ↑                octave down / up
     ← / →                       show fewer / more octaves
     Enter                       loop: count in, close the loop, overdub
-    Tab                         loop: play / stop
+    Tab                         loop: play / stop (stopping the first take
+                                keeps it)
     Backspace                   loop: undo the last layer
     \\ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)

@@ -69,20 +69,20 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 1. Press `Enter`. A click counts the beat.
 2. Play. Your first note starts the loop; played close to a click, the loop starts on that click.
-3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
+3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar (the line under the keyboard shows how many bars that is) and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
 4. Press `Enter` to stop recording and just listen, and again to record more.
 
 ![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm](docs/screenshots/looper.png)
 
-| Keys        | What they do                                                  |
-| ----------- | ------------------------------------------------------------- |
-| `Enter`     | Count in, close the first loop, start or stop overdubbing     |
-| `Tab`       | Stop the loop, or play it again from the top                  |
-| `Backspace` | Undo the newest layer                                         |
-| `\`         | Clear the loop (press it twice)                               |
-| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)           |
-| `5`         | Click on / off while the loop plays (it always counts in)     |
-| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off) |
+| Keys        | What they do                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                         |
+| `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter` |
+| `Backspace` | Undo the newest layer                                                                                             |
+| `\`         | Clear the loop (press it twice)                                                                                   |
+| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
+| `5`         | Click on / off while the loop plays (it always counts in)                                                         |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                     |
 
 Notes keep the length you played them, the sustain pedal included. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install.
 

@@ -239,6 +239,14 @@ export class Looper {
     return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
   }
 
+  /**
+  Length the first loop would get if it closed now: the bars recorded so
+  far, rounded to the nearest whole bar, at least one.
+  */
+  closingBars(frame = this.engine.frame): number {
+    return Math.max(1, Math.round(this.tickAt(frame) / BAR_TICKS))
+  }
+
   setTempo(tempo: number): void {
     const { frame } = this.engine
     const tick = this.tickAt(frame)
@@ -261,9 +269,19 @@ export class Looper {
   }
 
   /**
-  Play or stop. With no loop yet, playing starts the count-in.
+  Play or stop. With no loop yet, playing starts the count-in. Stopping the
+  first take keeps it, closed to whole bars the way Enter closes it, if any
+  notes were played.
   */
   playStop(heard = this.engine.frame): void {
+    if (
+      this.state === 'first' &&
+      this.recording !== undefined &&
+      this.recording.notes.length > 0
+    ) {
+      this.closeFirstLoop(heard)
+    }
+
     if (this.running) {
       this.stop(heard)
     } else {
@@ -464,7 +482,7 @@ export class Looper {
 
   private closeFirstLoop(heard: number): void {
     const end = this.tickAt(heard)
-    const loop = Math.max(1, Math.round(end / BAR_TICKS)) * BAR_TICKS
+    const loop = this.closingBars(heard) * BAR_TICKS
     this.finishHeld(heard)
     this.loopTicks = loop
     for (const note of this.recording?.notes ?? []) {
