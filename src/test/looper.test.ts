@@ -1,5 +1,13 @@
 import test from 'ava'
-import { BAR_TICKS, Looper, PPQ, type LoopEngine } from '../looper.js'
+import {
+  BAR_TICKS,
+  DEFAULT_UNDO_NOTES,
+  Looper,
+  MAX_UNDO_NOTES,
+  PPQ,
+  type LoopEngine,
+  type LoopSettings,
+} from '../looper.js'
 
 /**
 At 9600 frames a second and 60 bpm, a tick is exactly 100 frames, a beat
@@ -19,6 +27,7 @@ class FakeEngine implements LoopEngine {
   notes: Scheduled[] = []
   clicks: Array<{ frame: number; accent: boolean }> = []
   silenced = 0
+  silencedNotes: number[] = []
 
   scheduleNote(midi: number, on: number, off: number): void {
     this.notes.push({ midi, on, off })
@@ -30,6 +39,10 @@ class FakeEngine implements LoopEngine {
 
   silenceLoop(): void {
     this.silenced++
+  }
+
+  silenceLoopNote(midi: number): void {
+    this.silencedNotes.push(midi)
   }
 
   /**
@@ -56,9 +69,9 @@ class FakeEngine implements LoopEngine {
   }
 }
 
-const newLooper = () => {
+const newLooper = (settings: LoopSettings = {}) => {
   const engine = new FakeEngine()
-  const looper = new Looper(engine)
+  const looper = new Looper(engine, settings)
   looper.setTempo(60)
   return { engine, looper }
 }
@@ -206,7 +219,7 @@ test('a note held past the end of the pass still gets a length', (t) => {
   t.is(played[0]!.off - played[0]!.on, 2 * BEAT)
 })
 
-test('undo takes away the newest layer and silences the loop', (t) => {
+test('undoing a layer takes away the newest one and silences the loop', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)
   engine.advanceTo(loopStart + BAR + BEAT)
@@ -214,7 +227,7 @@ test('undo takes away the newest layer and silences the loop', (t) => {
   engine.advanceTo(loopStart + 2 * BAR + BEAT)
   t.is(looper.layerCount, 2)
   const { silenced } = engine
-  t.true(looper.undo())
+  t.true(looper.undoLayer())
   t.is(looper.layerCount, 1)
   t.is(engine.silenced, silenced + 1)
   engine.notes = []
@@ -224,11 +237,11 @@ test('undo takes away the newest layer and silences the loop', (t) => {
     engine.notes.map((note) => note.midi),
     [60]
   )
-  t.true(looper.undo())
-  t.false(looper.undo())
+  t.true(looper.undoLayer())
+  t.false(looper.undoLayer())
 })
 
-test('undo keeps a note held from an earlier layer, so it still ends', (t) => {
+test('undoing a layer keeps a note held from an earlier one, so it still ends', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)
   // Held across the end of the pass: its layer closes while the key is down.
@@ -237,7 +250,7 @@ test('undo keeps a note held from an earlier layer, so it still ends', (t) => {
   engine.advanceTo(loopStart + 2 * BAR + BEAT / 2)
   // Something played on the new pass, then thrown away.
   looper.noteStart(67)
-  t.true(looper.undo())
+  t.true(looper.undoLayer())
   engine.advanceTo(loopStart + 2 * BAR + BEAT)
   looper.noteEnd(held)
   engine.notes = []
@@ -349,7 +362,7 @@ test('stopping a first take whose notes were undone keeps nothing', (t) => {
   const handle = looper.noteStart(60)
   engine.advance(BEAT)
   looper.noteEnd(handle)
-  t.true(looper.undo())
+  t.true(looper.undoLayer())
   looper.playStop()
   t.is(looper.state, 'stopped')
   t.false(looper.hasLoop)
@@ -514,4 +527,147 @@ test('lists every note of the loop, a held one with its length so far', (t) => {
   )
   t.true(notes[1]!.length >= PPQ - 2 && notes[1]!.length <= PPQ + 2)
   looper.noteEnd(handle)
+})
+
+/**
+Record a one-bar loop with 60 on its first beat, then overdub `midis` one
+beat apart on the next pass, each its own short note. Returns the loop's
+first frame.
+*/
+const overdub = (
+  engine: FakeEngine,
+  looper: Looper,
+  midis: number[]
+): number => {
+  const loopStart = recordOneBar(engine, looper)
+  for (const [index, midi] of midis.entries()) {
+    engine.advanceTo(loopStart + BAR + (index + 1) * (BEAT / 2))
+    const handle = looper.noteStart(midi)
+    engine.advance(TICK * 10)
+    looper.noteEnd(handle)
+  }
+
+  return loopStart
+}
+
+const midisIn = (looper: Looper): number[] =>
+  looper
+    .notes()
+    .map((note) => note.midi)
+    .toSorted((a, b) => a - b)
+
+test('Backspace takes back notes one at a time, newest first', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62, 64, 65])
+  t.deepEqual(midisIn(looper), [60, 62, 64, 65])
+  const { silenced } = engine
+  const undone = looper.undoNote()
+  t.is(undone.result, 'undone')
+  t.is(undone.result === 'undone' ? undone.note.midi : 0, 65)
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+  // Only that pitch stops; the rest of the loop keeps playing.
+  t.deepEqual(engine.silencedNotes, [65])
+  t.is(engine.silenced, silenced)
+  t.is(looper.undoNote().result, 'undone')
+  t.deepEqual(midisIn(looper), [60, 62])
+  engine.notes = []
+  engine.advanceTo(loopStart + 4 * BAR)
+  t.deepEqual(engine.notesFor(64), [])
+  t.deepEqual(engine.notesFor(65), [])
+  t.true(engine.notesFor(62).length > 0)
+  t.true(engine.notesFor(60).length > 0)
+})
+
+test('taking back every note of a layer takes the layer away too', (t) => {
+  const { engine, looper } = newLooper()
+  overdub(engine, looper, [62])
+  // The overdub pass closes into its own layer.
+  engine.advance(2 * BAR)
+  t.is(looper.layerCount, 2)
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.layerCount, 1)
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.layerCount, 0)
+  // The loop keeps its length, ready for new notes.
+  t.true(looper.hasLoop)
+  t.is(looper.undoNote().result, 'nothing')
+})
+
+test('note undo goes back only as far as its budget', (t) => {
+  const { engine, looper } = newLooper({ undoNotes: 2 })
+  t.is(looper.undoNotes, 2)
+  overdub(engine, looper, [62, 64, 65])
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'used-up')
+  t.deepEqual(midisIn(looper), [60, 62])
+  // A whole layer can still be taken back.
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60])
+})
+
+test('a budget of 0 turns note undo off', (t) => {
+  const { engine, looper } = newLooper({ undoNotes: 0 })
+  overdub(engine, looper, [62])
+  t.is(looper.undoNote().result, 'used-up')
+  t.deepEqual(midisIn(looper), [60, 62])
+})
+
+test('the undo budget defaults to 50 and stays in range', (t) => {
+  t.is(new Looper(new FakeEngine()).undoNotes, DEFAULT_UNDO_NOTES)
+  t.is(DEFAULT_UNDO_NOTES, 50)
+  t.is(new Looper(new FakeEngine(), { undoNotes: -3 }).undoNotes, 0)
+  t.is(
+    new Looper(new FakeEngine(), { undoNotes: 5000 }).undoNotes,
+    MAX_UNDO_NOTES
+  )
+})
+
+test('a note still held can be taken back, and letting go of it is harmless', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  engine.advanceTo(loopStart + BAR + BEAT)
+  const held = looper.noteStart(67)
+  t.deepEqual(midisIn(looper), [60, 67])
+  t.is(looper.undoNote().result, 'undone')
+  engine.advance(BEAT)
+  looper.noteEnd(held)
+  t.deepEqual(midisIn(looper), [60])
+  engine.notes = []
+  engine.advanceTo(loopStart + 4 * BAR)
+  t.deepEqual(engine.notesFor(67), [])
+})
+
+test('undoing a layer takes its notes out of the note history', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62])
+  engine.advanceTo(loopStart + 2 * BAR + BEAT)
+  looper.noteEnd(looper.noteStart(64))
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60, 62])
+  // Next is the newest note still in the loop.
+  const undone = looper.undoNote()
+  t.is(undone.result === 'undone' ? undone.note.midi : 0, 62)
+})
+
+test('notes can be taken back while recording the first take', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT + 200)
+  looper.noteEnd(looper.noteStart(60))
+  engine.advance(BEAT)
+  looper.noteEnd(looper.noteStart(62))
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.state, 'first')
+  t.deepEqual(midisIn(looper), [60])
+})
+
+test('clearing the loop empties the note history', (t) => {
+  const { engine, looper } = newLooper()
+  overdub(engine, looper, [62])
+  looper.clear()
+  t.is(looper.undoNote().result, 'nothing')
+  overdub(engine, looper, [])
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'nothing')
 })

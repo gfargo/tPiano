@@ -54,7 +54,7 @@ Hold several keys for a chord, and hold `Space` for the sustain pedal.
 | `←` / `→`              | Show fewer / more octaves     |
 | `Enter`                | Loop: record, close, overdub  |
 | `Tab`                  | Loop: play / stop             |
-| `Backspace`            | Loop: undo the last layer     |
+| `Backspace`            | Loop: take back the last note |
 | `M`                    | Mute                          |
 | `Esc`                  | All notes off, or close help  |
 | `?`                    | Show or hide the help         |
@@ -78,7 +78,8 @@ Record a short part, then play over it while it repeats. The looper works like [
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
 | `Enter`     | Count in, close the first loop, start or stop overdubbing                                                         |
 | `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter` |
-| `Backspace` | Undo the newest layer                                                                                             |
+| `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes      |
+| `Delete`    | Take back the newest layer (`Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`)       |
 | `\`         | Clear the loop (press it twice)                                                                                   |
 | `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
 | `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                  |
@@ -118,6 +119,7 @@ Run `tpiano --help` for every option and key:
 | `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                           |
 | `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)         |
 | `--no-click`     | No click while the loop plays (it still counts in)                               |
+| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)        |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none` |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                    |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                       |

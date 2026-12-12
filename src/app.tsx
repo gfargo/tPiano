@@ -83,7 +83,7 @@ const HELP: Array<[string, string]> = [
   ['← →', 'show fewer / more octaves'],
   ['Enter', 'loop: record, close the loop, overdub'],
   ['Tab', 'loop: play / stop (stopping the first take keeps it)'],
-  ['Backspace', 'loop: undo the last layer'],
+  ['Backspace', 'loop: take back the last note (Delete: the last layer)'],
   ['\\', 'loop: clear (press twice)'],
   ['- =  0', 'loop tempo (Shift: ±5), or tap it on 0'],
   ['5  8  9', 'loop click on / off, snap to a grid, save as MIDI'],
@@ -446,8 +446,9 @@ export default function App({
       return
     }
 
-    // Everything below acts once, on press.
-    if (type === 'release' || type === 'repeat') {
+    // Everything below acts once, on press, but holding Backspace keeps
+    // taking back notes, as it keeps deleting letters.
+    if (!actsNow(key)) {
       return
     }
 
@@ -728,8 +729,51 @@ const saveLoop = (looper: Looper, directory: string): string => {
   }
 }
 
+/**
+Backspace on its own takes back a note; with Alt or Shift, or as Delete, it
+takes back a layer.
+*/
+const isNoteUndo = (key: Key): boolean =>
+  key.backspace && !key.meta && !key.shift
+
+/**
+Keys other than notes and the pedal act when pressed. Backspace also acts as
+it repeats.
+*/
+const actsNow = (key: Key): boolean =>
+  key.eventType !== 'release' && (key.eventType !== 'repeat' || isNoteUndo(key))
+
 const isLoopKey = (input: string, key: Key): boolean =>
-  key.return || key.tab || key.backspace || LOOP_CHARACTERS.has(input)
+  key.return ||
+  key.tab ||
+  key.backspace ||
+  key.delete ||
+  LOOP_CHARACTERS.has(input)
+
+/**
+Take back the newest note, or with --undo 0 the newest layer. Returns what
+to tell the player, if anything.
+*/
+const undoLast = (looper: Looper): string | undefined => {
+  if (looper.undoNotes === 0) {
+    return looper.undoLayer() ? undefined : 'Nothing to undo'
+  }
+
+  const undone = looper.undoNote()
+  switch (undone.result) {
+    case 'undone': {
+      return `Took back ${noteLabel(undone.note.midi)}`
+    }
+
+    case 'used-up': {
+      return `Backspace takes back the last ${looper.undoNotes} notes; Delete takes back a whole layer`
+    }
+
+    case 'nothing': {
+      return 'Nothing to undo'
+    }
+  }
+}
 
 type LoopResult = {
   message?: string
@@ -741,8 +785,9 @@ type LoopResult = {
 }
 
 /**
-Do what a loop key asks: Enter records, Tab plays or stops, Backspace
-undoes, - and = change the tempo, 0 taps it, 5 the click, 8 the grid, 9
+Do what a loop key asks: Enter records, Tab plays or stops, Backspace takes
+back the last note, Delete or Alt+Backspace the last layer, - and = change
+the tempo, 0 taps it, 5 the click, 8 the grid, 9
 saves the loop as MIDI, \\ twice clears.
 */
 const actOnLoop = (
@@ -757,8 +802,10 @@ const actOnLoop = (
     looper.record()
   } else if (key.tab) {
     looper.playStop()
-  } else if (key.backspace) {
-    if (!looper.undo()) {
+  } else if (isNoteUndo(key)) {
+    return { message: undoLast(looper), confirmClear: false }
+  } else if (key.delete || key.backspace) {
+    if (!looper.undoLayer()) {
       return { message: 'Nothing to undo', confirmClear: false }
     }
   } else if (input === '-' || input === '_') {

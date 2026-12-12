@@ -10,7 +10,12 @@ import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
 import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
-import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
+import {
+  DEFAULT_UNDO_NOTES,
+  MAX_TEMPO,
+  MAX_UNDO_NOTES,
+  MIN_TEMPO,
+} from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
@@ -27,6 +32,9 @@ const cli = meow(
     --quantize     Snap loop notes to a grid: off, 1/4, 1/8 or 1/16
                    (default off)
     --no-click     No click while the loop plays (it still counts in)
+    --undo         How many recorded notes Backspace can take back, one at a
+                   time, 0-1000 (default 50). 0 makes Backspace take back
+                   whole layers instead.
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -54,7 +62,9 @@ const cli = meow(
     Enter                       loop: count in, close the loop, overdub
     Tab                         loop: play / stop (stopping the first take
                                 keeps it)
-    Backspace                   loop: undo the last layer
+    Backspace                   loop: take back the last note (hold to keep
+                                going)
+    Delete, Alt+Backspace       loop: take back the last layer
     \\ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
@@ -84,6 +94,7 @@ const cli = meow(
       tempo: { type: 'number', shortFlag: 't', default: 96 },
       quantize: { type: 'string', default: 'off' },
       click: { type: 'boolean', default: true },
+      undo: { type: 'number', default: DEFAULT_UNDO_NOTES },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -101,6 +112,7 @@ const flagProblems = [
   wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
   wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
   wholeNumberProblem('tempo', cli.flags.tempo, MIN_TEMPO, MAX_TEMPO),
+  wholeNumberProblem('undo', cli.flags.undo, 0, MAX_UNDO_NOTES),
   quantizeProblem(cli.flags.quantize),
   commandProblem(
     cli.flags.stream === undefined ? 'TPIANO_STREAM' : '--stream',
@@ -158,6 +170,7 @@ const app = render(
       tempo: cli.flags.tempo,
       quantize: isQuantize(cli.flags.quantize) ? cli.flags.quantize : 'off',
       metronome: cli.flags.click,
+      undoNotes: cli.flags.undo,
     }}
     notice={notice}
   />,

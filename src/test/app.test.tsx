@@ -124,6 +124,9 @@ const fakeLoopEngine = (): LoopEngine & {
     silenceLoop() {
       // Nothing to silence.
     },
+    silenceLoopNote() {
+      // Nothing to silence.
+    },
     advance(frames: number) {
       engine.onBlock?.(engine.frame, engine.frame + frames)
       engine.frame += frames
@@ -458,3 +461,34 @@ test.serial(
     unmount()
   }
 )
+
+test('Backspace takes back the last note and Delete the last layer', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write('\u{1B}[115u') // S down
+  engine.advance(4800)
+  stdin.write('\u{1B}[115;1:3u') // S up
+  engine.advance(9600 * 2)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  t.true(lastFrame()?.includes('1 layer'))
+  stdin.write('\u{7F}') // Backspace
+  await delay(20)
+  t.true(lastFrame()?.includes('Took back D4'))
+  t.true(lastFrame()?.includes('1 layer'))
+  stdin.write('\u{1B}[3~') // Delete
+  await delay(20)
+  t.true(lastFrame()?.includes('0 layers'))
+  stdin.write('\u{7F}') // Backspace
+  await delay(20)
+  t.true(lastFrame()?.includes('Nothing to undo'))
+  unmount()
+})

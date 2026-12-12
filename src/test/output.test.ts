@@ -499,6 +499,25 @@ test('silencing the loop leaves the keys being played alone', (t) => {
   t.true(output.mixer.hasGroup('72'))
 })
 
+test('silencing one loop note leaves the rest of the loop playing', (t) => {
+  const { output, run } = streamOutput()
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(48, from, from + 100_000)
+    output.scheduleNote(55, from, from + 100_000)
+  }
+
+  run(0.1)
+  output.noteOn(48)
+  run(0.05)
+  t.is(output.mixer.activeVoices, 3)
+  output.silenceLoopNote(48)
+  run(0.2)
+  // The loop's 48 faded out; its 55 and the played 48 ring on.
+  t.is(output.mixer.activeVoices, 2)
+  t.true(output.mixer.hasGroup('48'))
+})
+
 test('the click sounds on its frame', (t) => {
   const { sink, output, run } = streamOutput()
   output.onBlock = (from, to) => {
