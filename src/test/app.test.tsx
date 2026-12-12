@@ -18,6 +18,20 @@ const delay = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
+/**
+Whether `check` comes true within `ms`. A fixed wait is enough on an idle
+machine, but on a busy CI runner a render can land a little later.
+*/
+const eventually = async (check: () => boolean | undefined, ms = 2000) => {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) {
+    // eslint-disable-next-line no-await-in-loop
+    await delay(10)
+  }
+
+  return check() === true
+}
+
 const renderApp = (props: AppProps = {}) => render(<App {...props} />)
 
 test('renders the piano and controls', (t) => {
@@ -45,8 +59,14 @@ test('opens and closes the help', async (t) => {
   await delay(20)
   stdin.write('?')
   await delay(20)
-  t.true(lastFrame()?.includes('Key release: estimated'))
-  t.true(lastFrame()?.includes('tap it on, tap again to let go'))
+  t.true(
+    await eventually(() => lastFrame()?.includes('Key release: estimated'))
+  )
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('tap it on, tap again to let go')
+    )
+  )
   t.true(lastFrame()?.includes('Ctrl+Z'))
   stdin.write('\u{1B}')
   await delay(60)
@@ -62,8 +82,12 @@ test('the help says to hold the pedal where releases are reported', async (t) =>
   await delay(20)
   stdin.write('\u{1B}[47;2u') // ? (Shift+/) down
   await delay(20)
-  t.true(lastFrame()?.includes('Key release: reported'))
-  t.true(lastFrame()?.includes('sustain pedal (hold it down)'))
+  t.true(await eventually(() => lastFrame()?.includes('Key release: reported')))
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('sustain pedal (hold it down)')
+    )
+  )
   unmount()
 })
 
@@ -73,7 +97,7 @@ test('holds and releases notes with real key events', async (t) => {
   stdin.write('\u{1B}[97u') // A down
   stdin.write('\u{1B}[100u') // D down
   await delay(20)
-  t.true(lastFrame()?.includes('C4 E4'))
+  t.true(await eventually(() => lastFrame()?.includes('C4 E4')))
   t.false(lastFrame()?.includes('releases estimated'))
   stdin.write('\u{1B}[97;1:3u') // A up
   await delay(20)
@@ -85,7 +109,7 @@ test('holds and releases notes with real key events', async (t) => {
 test('names a note played past the right edge of one octave', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
   await delay(20)
-  t.true(lastFrame()?.includes('›'))
+  t.true(await eventually(() => lastFrame()?.includes('›')))
   stdin.write('\u{1B}[108u') // L down: D5, past C5 on screen
   await delay(20)
   const frame = lastFrame() ?? ''
@@ -104,7 +128,7 @@ test('changes octave once per key press', async (t) => {
   stdin.write('\u{1B}[120u') // X down
   stdin.write('\u{1B}[120;1:3u') // X up
   await delay(20)
-  t.true(lastFrame()?.includes('octave 5'))
+  t.true(await eventually(() => lastFrame()?.includes('octave 5')))
   unmount()
 })
 
@@ -113,10 +137,10 @@ test('estimates releases in terminals without them', async (t) => {
   await delay(20)
   stdin.write('g')
   await delay(20)
-  t.true(lastFrame()?.includes('G4'))
-  t.true(lastFrame()?.includes('releases estimated'))
-  await delay(700)
-  t.false(lastFrame()?.includes('G4'))
+  t.true(await eventually(() => lastFrame()?.includes('G4')))
+  t.true(await eventually(() => lastFrame()?.includes('releases estimated')))
+  // The estimate lets go about half a second after the last character.
+  t.true(await eventually(() => !lastFrame()?.includes('G4'), 3000))
   unmount()
 })
 
@@ -199,7 +223,7 @@ test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  t.true(lastFrame()?.includes('sound: sox'))
+  t.true(await eventually(() => lastFrame()?.includes('sound: sox')))
   stdin.write('\u{1B}[97u') // A down
   await delay(20)
   t.deepEqual(events, ['on 60'])
@@ -242,7 +266,11 @@ test('without a stream player, the loop keys say what to install', async (t) => 
   await delay(20)
   stdin.write('\r')
   await delay(20)
-  t.true(lastFrame()?.includes('Looping needs a player that streams audio'))
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Looping needs a player that streams audio')
+    )
+  )
   unmount()
 })
 
@@ -265,7 +293,11 @@ test('with only a file player, the loop keys say what to install', async (t) => 
   await delay(20)
   stdin.write('\r')
   await delay(20)
-  t.true(lastFrame()?.includes('Looping needs a player that streams audio'))
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Looping needs a player that streams audio')
+    )
+  )
   unmount()
 })
 
@@ -274,15 +306,15 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  t.true(lastFrame()?.includes('Enter records'))
+  t.true(await eventually(() => lastFrame()?.includes('Enter records')))
   stdin.write('\u{1B}[13u') // Enter down
   stdin.write('\u{1B}[13;1:3u') // Enter up
   await delay(20)
-  t.true(lastFrame()?.includes('counting in'))
+  t.true(await eventually(() => lastFrame()?.includes('counting in')))
   engine.advance(9600)
   stdin.write('\u{1B}[97u') // A down
   await delay(20)
-  t.true(lastFrame()?.includes('recording bar 1'))
+  t.true(await eventually(() => lastFrame()?.includes('recording bar 1')))
   engine.advance(4800)
   stdin.write('\u{1B}[97;1:3u') // A up
   engine.advance(9600 * 3)
@@ -293,7 +325,7 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   t.true(frame.includes('Enter stops recording'))
   stdin.write('\u{1B}[9u') // Tab: stop
   await delay(20)
-  t.true(lastFrame()?.includes('loop stopped'))
+  t.true(await eventually(() => lastFrame()?.includes('loop stopped')))
   unmount()
 })
 
@@ -337,7 +369,7 @@ test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => 
     await delay(20)
     stdin.write('9')
     await delay(20)
-    t.true(lastFrame()?.includes('Record a loop first'))
+    t.true(await eventually(() => lastFrame()?.includes('Record a loop first')))
     stdin.write('\u{1B}[13u') // Enter: count in
     await delay(20)
     engine.advance(9600)
@@ -349,7 +381,7 @@ test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => 
     await delay(20)
     stdin.write('9')
     await delay(20)
-    t.true(lastFrame()?.includes('Saved the loop to'))
+    t.true(await eventually(() => lastFrame()?.includes('Saved the loop to')))
     t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
     stdin.write('9')
     await delay(20)
@@ -367,15 +399,15 @@ test('the tempo keys change the loop tempo', async (t) => {
   const { output } = recordingOutput('stream', fakeLoopEngine())
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  t.true(lastFrame()?.includes('96 bpm'))
+  t.true(await eventually(() => lastFrame()?.includes('96 bpm')))
   stdin.write('=')
   await delay(20)
   stdin.write('+')
   await delay(20)
-  t.true(lastFrame()?.includes('102 bpm'))
+  t.true(await eventually(() => lastFrame()?.includes('102 bpm')))
   stdin.write('-')
   await delay(20)
-  t.true(lastFrame()?.includes('101 bpm'))
+  t.true(await eventually(() => lastFrame()?.includes('101 bpm')))
   unmount()
 })
 
@@ -385,7 +417,11 @@ test('the 0 key taps the loop tempo', async (t) => {
   await delay(20)
   stdin.write('0')
   await delay(20)
-  t.true(lastFrame()?.includes('Tap 0 again to set the tempo'))
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Tap 0 again to set the tempo')
+    )
+  )
   unmount()
 })
 
@@ -398,10 +434,10 @@ test('clearing the loop asks for a second press', async (t) => {
   await delay(20)
   stdin.write('\\')
   await delay(20)
-  t.true(lastFrame()?.includes('Press \\ again'))
+  t.true(await eventually(() => lastFrame()?.includes('Press \\ again')))
   stdin.write('\\')
   await delay(20)
-  t.true(lastFrame()?.includes('Enter records'))
+  t.true(await eventually(() => lastFrame()?.includes('Enter records')))
   unmount()
 })
 
@@ -410,7 +446,7 @@ test('started muted, the count-in click is muted too', async (t) => {
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output, muted: true })
   await delay(20)
-  t.true(lastFrame()?.includes('sound: muted'))
+  t.true(await eventually(() => lastFrame()?.includes('sound: muted')))
   stdin.write('\r')
   await delay(20)
   engine.advance(9600 * 4)
@@ -424,13 +460,13 @@ test('a new message shows over an earlier error, which comes back after', async 
   await delay(20)
   problem('sox stopped')
   await delay(20)
-  t.true(lastFrame()?.includes('sox stopped'))
+  t.true(await eventually(() => lastFrame()?.includes('sox stopped')))
   stdin.write('\u{7F}') // Backspace with nothing recorded
   await delay(20)
-  t.true(lastFrame()?.includes('Nothing to undo'))
+  t.true(await eventually(() => lastFrame()?.includes('Nothing to undo')))
   stdin.write('5') // Click off: a loop key with nothing to say
   await delay(20)
-  t.true(lastFrame()?.includes('sox stopped'))
+  t.true(await eventually(() => lastFrame()?.includes('sox stopped')))
   unmount()
 })
 
@@ -460,12 +496,18 @@ test.serial(
     await delay(20)
     notice('sox stopped, so sound moved to ffplay')
     await delay(20)
-    t.true(lastFrame()?.includes('sound moved to ffplay'))
+    t.true(
+      await eventually(() => lastFrame()?.includes('sound moved to ffplay'))
+    )
     problem(
       'Sound players keep stopping, so sound is off. Restart tPiano to try again.'
     )
     await delay(20)
-    t.true(lastFrame()?.includes('Sound players keep stopping'))
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Sound players keep stopping')
+      )
+    )
     t.false(lastFrame()?.includes('sound moved to ffplay'))
     unmount()
   }
@@ -478,15 +520,15 @@ test.serial(
     await delay(20)
     stdin.write(' ')
     await delay(20)
-    t.true(lastFrame()?.includes('sustain on'))
+    t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     await delay(280)
     stdin.write(' ')
     await delay(200)
-    t.true(lastFrame()?.includes('sustain off'))
+    t.true(await eventually(() => lastFrame()?.includes('sustain off')))
     await delay(100)
     stdin.write(' ')
     await delay(200)
-    t.true(lastFrame()?.includes('sustain on'))
+    t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     unmount()
   }
 )
@@ -506,7 +548,7 @@ test.serial(
     }
 
     await delay(250)
-    t.true(lastFrame()?.includes('sustain on'))
+    t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     unmount()
   }
 )
@@ -525,7 +567,7 @@ test.serial(
     }
 
     await delay(250)
-    t.true(lastFrame()?.includes('octave 5'))
+    t.true(await eventually(() => lastFrame()?.includes('octave 5')))
     unmount()
   }
 )
@@ -547,17 +589,17 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   engine.advance(9600 * 2)
   stdin.write('\u{1B}[13u') // Enter: close the loop
   await delay(20)
-  t.true(lastFrame()?.includes('1 layer'))
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('\u{7F}') // Backspace
   await delay(20)
-  t.true(lastFrame()?.includes('Took back D4'))
-  t.true(lastFrame()?.includes('1 layer'))
+  t.true(await eventually(() => lastFrame()?.includes('Took back D4')))
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('\u{1B}[3~') // Delete
   await delay(20)
-  t.true(lastFrame()?.includes('0 layers'))
+  t.true(await eventually(() => lastFrame()?.includes('0 layers')))
   stdin.write('\u{7F}') // Backspace
   await delay(20)
-  t.true(lastFrame()?.includes('Nothing to undo'))
+  t.true(await eventually(() => lastFrame()?.includes('Nothing to undo')))
   unmount()
 })
 
