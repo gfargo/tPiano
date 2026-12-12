@@ -5,15 +5,11 @@ import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
+import { commandProblem } from '@gfargo/tsoundkit/players'
 import App from './app.js'
 import { installHint, openOutput } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
-import {
-  commandProblem,
-  isQuantize,
-  quantizeProblem,
-  wholeNumberProblem,
-} from './flags.js'
+import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 

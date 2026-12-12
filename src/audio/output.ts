@@ -1,9 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
-import type { LoopEngine } from '../looper.js'
-import { clickSound } from './click.js'
-import { CHANNELS, Mixer } from './mixer.js'
 import {
   filePlayers,
   isOnPath,
@@ -13,9 +10,12 @@ import {
   type FilePlayer,
   type PlayerProgress,
   type StreamPlayer,
-} from './players.js'
+} from '@gfargo/tsoundkit/players'
+import { toInt16 } from '@gfargo/tsoundkit/wav'
+import type { LoopEngine } from '../looper.js'
+import { clickSound } from './click.js'
+import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
-import { toInt16 } from './wav.js'
 
 /**
 The rate tPiano mixes at, which is the rate its piano samples are stored at.
@@ -723,7 +723,7 @@ export const openOutput = async (
     streamCandidates.push(custom)
   } else if (options.fileCommand === undefined) {
     streamCandidates.push(
-      ...streamPlayers(platform).filter(
+      ...streamPlayers(platform, 'tPiano').filter(
         (player) => prefer === undefined || player.name === prefer
       )
     )
@@ -808,7 +808,7 @@ const unavailablePlayer = (
   platform: NodeJS.Platform | undefined
 ): string => {
   const known = [
-    ...streamPlayers(platform).map((player) => player.name),
+    ...streamPlayers(platform, 'tPiano').map((player) => player.name),
     ...filePlayers(platform).map((player) => player.name),
   ]
   return known.includes(prefer)

@@ -3,13 +3,13 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import type { StreamPlayer } from '@gfargo/tsoundkit/players'
 import {
   PlayerSwitcher,
   SAMPLE_RATE,
   StreamOutput,
   type NoteSamples,
 } from '../audio/output.js'
-import type { StreamPlayer } from '../audio/players.js'
 import { sine } from './helpers.js'
 
 const samples: NoteSamples = {

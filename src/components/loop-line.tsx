@@ -1,6 +1,6 @@
 import React from 'react'
+import { Text } from '@gfargo/tsoundkit/ink'
 import type { Looper, LooperState, Quantize } from '../looper.js'
-import { Text } from './ink.js'
 
 /**
 What the loop line shows, read from the looper when the app draws.
