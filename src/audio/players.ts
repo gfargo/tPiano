@@ -86,9 +86,11 @@ export const streamPlayers = (
     command: 'play',
     args: (rate, channels) => [
       // A small read buffer: SoX's default holds tens of milliseconds of
-      // audio before it reaches the speakers.
+      // audio before it reaches the speakers. On macOS the same number also
+      // sizes SoX's ring of audio for the sound device, and 512 bytes leaves
+      // room for only 256 frames, less than some devices take at a time.
       '--buffer',
-      '512',
+      platform === 'darwin' ? '2048' : '512',
       // Report progress (and only failures besides), so tPiano can tell how
       // far behind the speakers are.
       '-V1',

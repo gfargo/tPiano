@@ -60,12 +60,45 @@ test('uses real key releases when the terminal reports them', (t) => {
 })
 
 test('a press for a key whose release was lost strikes it again', (t) => {
-  const { tracker, events } = setup()
-  tracker.handle('a', 'press')
-  // The release never arrives, then the key is pressed again.
+  const { tracker, events, advance } = setup()
   tracker.handle('a', 'press')
   tracker.handle('a', 'release')
-  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
+  tracker.handle('a', 'press')
+  // The release never arrives, then the key is pressed again much later.
+  advance(3000)
+  tracker.handle('a', 'press')
+  tracker.handle('a', 'release')
+  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a', 'down a', 'up a'])
+})
+
+test('auto-repeat sent as presses keeps a key held', (t) => {
+  const { tracker, events, advance } = setup()
+  tracker.handle('s', 'press')
+  tracker.handle('s', 'release')
+  tracker.handle('a', 'press')
+  advance(400)
+  for (let index = 0; index < 10; index++) {
+    tracker.handle('a', 'press')
+    advance(90)
+  }
+
+  tracker.handle('a', 'release')
+  t.deepEqual(events, ['down s', 'up s', 'down a', 'up a'])
+})
+
+test('presses alone, with no releases yet, are treated as auto-repeat', (t) => {
+  const { tracker, events, advance } = setup()
+  tracker.handle('a', 'press')
+  advance(30)
+  for (let index = 0; index < 10; index++) {
+    tracker.handle('a', 'press')
+    advance(30)
+  }
+
+  t.true(tracker.isHeld('a'))
+  advance(300)
+  t.false(tracker.isHeld('a'))
+  t.deepEqual(events, ['down a', 'up a'])
 })
 
 test('a repeat for a key it missed counts as a press', (t) => {
@@ -89,6 +122,50 @@ test('estimates the release from auto-repeat in legacy terminals', (t) => {
   t.true(tracker.isHeld('a'))
   advance(200)
   t.false(tracker.isHeld('a'))
+  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
+})
+
+test('macOS auto-repeat every 90 ms keeps a key held', (t) => {
+  const { tracker, events, advance } = setup()
+  tracker.handle('a', undefined)
+  advance(90)
+  for (let index = 0; index < 10; index++) {
+    tracker.handle('a', undefined)
+    advance(90)
+  }
+
+  t.true(tracker.isHeld('a'))
+  advance(300)
+  t.deepEqual(events, ['down a', 'up a'])
+})
+
+test('learns the delay before auto-repeat, so later holds never re-strike', (t) => {
+  const { tracker, events, advance } = setup()
+  const hold = (key: string) => {
+    tracker.handle(key, undefined)
+    advance(375)
+    for (let index = 0; index < 10; index++) {
+      tracker.handle(key, undefined)
+      advance(90)
+    }
+
+    advance(400)
+  }
+
+  hold('a')
+  t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
+  events.length = 0
+  hold('s')
+  hold('a')
+  t.deepEqual(events, ['down s', 'up s', 'down a', 'up a'])
+})
+
+test('striking the same key twice still plays it twice', (t) => {
+  const { tracker, events, advance } = setup()
+  tracker.handle('a', undefined)
+  advance(200)
+  tracker.handle('a', undefined)
+  advance(1000)
   t.deepEqual(events, ['down a', 'up a', 'down a', 'up a'])
 })
 

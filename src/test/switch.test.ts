@@ -26,7 +26,7 @@ runs quit at once, as a player whose sound device went away would.
 const fakePlayer = (
   name: string,
   behaviour: 'read' | 'quit' | 'stall' | 'fail',
-  { once = false, quitMs = 400 } = {}
+  { once = false, quitMs = 400, say = '' } = {}
 ): StreamPlayer => {
   const marker = path.join(directory, `${name}.ran`)
   const script = path.join(directory, `${name}.mjs`)
@@ -39,7 +39,10 @@ const behaviour = ${JSON.stringify(behaviour)}
 if (behaviour === 'fail') process.exit(1)
 if (behaviour === 'stall') { process.stdin.pause(); setInterval(() => {}, 1000) }
 else process.stdin.resume()
-if (behaviour === 'quit') setTimeout(() => process.exit(0), ${quitMs})
+if (behaviour === 'quit') setTimeout(() => {
+  if (${JSON.stringify(say)}) console.error(${JSON.stringify(say)})
+  process.exit(${say === '' ? 0 : 2})
+}, ${quitMs})
 `
   )
   return {
@@ -96,7 +99,7 @@ test.serial(
     t.true(await until(() => notices.length > 0))
     t.is(output.name, 'keeps-reading')
     t.deepEqual(notices, [
-      'quits-once stopped, so sound moved to keeps-reading',
+      'quits-once stopped (exit code 0), so sound moved to keeps-reading',
     ])
     t.deepEqual(problems, [])
     // The mixer, and so the loop, keeps going.
@@ -107,13 +110,28 @@ test.serial(
   }
 )
 
+test.serial('the message says why a player stopped', async (t) => {
+  const first = fakePlayer('complains', 'quit', {
+    once: true,
+    say: 'play FAIL coreaudio: can not open audio device',
+  })
+  const second = fakePlayer('carries-on', 'read')
+  const { output, switcher, notices } = setUp([first, second])
+  t.is(await switcher.start(first), undefined)
+  t.true(await until(() => notices.length > 0))
+  t.deepEqual(notices, [
+    'complains stopped (play FAIL coreaudio: can not open audio device), so sound moved to carries-on',
+  ])
+  output.close()
+})
+
 test.serial('the same player is tried again first', async (t) => {
   const first = fakePlayer('hiccups', 'quit', { quitMs: 300 })
   const second = fakePlayer('spare', 'read')
   const { output, switcher, notices } = setUp([first, second])
   t.is(await switcher.start(first), undefined)
   t.true(await until(() => notices.length > 0))
-  t.is(notices[0], 'hiccups stopped and started again')
+  t.is(notices[0], 'hiccups stopped (exit code 0) and started again')
   t.is(output.name, 'hiccups')
   output.close()
 })
@@ -125,7 +143,9 @@ test.serial('a player that stops reading is replaced', async (t) => {
   t.is(await switcher.start(first), undefined)
   t.true(await until(() => notices.length > 0, 8000))
   t.is(output.name, 'reads-on')
-  t.deepEqual(notices, ['stalls stopped, so sound moved to reads-on'])
+  t.deepEqual(notices, [
+    'stalls stopped taking audio, so sound moved to reads-on',
+  ])
   output.close()
 })
 
@@ -136,7 +156,7 @@ test.serial('with no player left, time goes on with no sound', async (t) => {
   t.is(await switcher.start(first), undefined)
   t.true(await until(() => problems.length > 0))
   t.deepEqual(problems, [
-    "only-once stopped and no other player started, so there's no sound",
+    "only-once stopped (exit code 0) and no other player started, so there's no sound",
   ])
   t.deepEqual(notices, [])
   t.is(output.name, 'stopped')
