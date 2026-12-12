@@ -1,5 +1,9 @@
 import test from 'ava'
-import { keyboardWidth, layoutKeyboard } from '../components/keyboard.js'
+import {
+  keyboardWidth,
+  layoutKeyboard,
+  octavesThatFit,
+} from '../components/keyboard.js'
 import { midiFor } from '../notes.js'
 
 const text = (row: Array<{ char: string }>) =>
@@ -68,4 +72,19 @@ test('reads without colors: black keys inverse, pressed keys shaded', (t) => {
   t.is(rows[3]![7]!.char, '░')
   // The key letter stays readable on a held key.
   t.is(rows[4]![2]!.char, 'A')
+})
+
+test('shows only as many octaves as fit, closing C included', (t) => {
+  // Two octaves need 76 columns, three 111 and four 146.
+  t.is(octavesThatFit(75, 4), 1)
+  t.is(octavesThatFit(76, 4), 2)
+  t.is(octavesThatFit(110, 4), 2)
+  t.is(octavesThatFit(111, 4), 3)
+  t.is(octavesThatFit(145, 4), 3)
+  t.is(octavesThatFit(146, 4), 4)
+  t.is(octavesThatFit(300, 4), 4)
+  t.is(octavesThatFit(20, 4), 1)
+  for (let columns = 41; columns < 200; columns++) {
+    t.true(keyboardWidth(octavesThatFit(columns, 4)) <= columns)
+  }
 })

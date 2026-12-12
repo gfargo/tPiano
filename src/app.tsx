@@ -11,7 +11,7 @@ import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import { Box, Text } from './components/ink.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
-  WHITE_KEY_WIDTH,
+  octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
 import { KeyTracker, type InputMode } from './key-tracker.js'
@@ -169,6 +169,8 @@ export default function App({
       return undefined
     }
 
+    // Started with --mute, the loop and its click are muted too.
+    looper.setMuted(liveRef.current.muted)
     const stopListening = looper.listen(() => {
       redraw()
     })
@@ -271,13 +273,24 @@ export default function App({
 
           liveRef.current.down.delete(key)
           setDown(new Map(liveRef.current.down))
-          // Without real key releases, let estimated notes ring out naturally.
-          if (tracker.mode === 'native' && !liveRef.current.sustain) {
-            stopNote(midi)
+          if (liveRef.current.sustain) {
+            return
           }
+
+          if (tracker.mode === 'native') {
+            stopNote(midi)
+          } else if (liveRef.current.muted) {
+            // Nothing is sounding, so no player will say when the note
+            // ends: let it go now, or the pedal would show it ringing.
+            endRecorded(midi)
+            setSounding((previous) => without(previous, midi))
+          }
+
+          // Otherwise, without real key releases, let estimated notes ring
+          // out naturally.
         },
       }),
-    [startNote, stopNote, stopUnheldNotes, changeSustain]
+    [startNote, stopNote, stopUnheldNotes, changeSustain, endRecorded]
   )
 
   useEffect(
@@ -288,14 +301,12 @@ export default function App({
     [tracker, output]
   )
 
-  const maxOctaves = Math.max(
-    1,
-    Math.min(
-      MAX_DISPLAY_OCTAVES,
-      Math.floor(((columns > 0 ? columns : 80) - 1) / WHITE_KEY_WIDTH - 1) / 7
-    )
+  // The keyboard is drawn inside one column of padding on each side.
+  const maxOctaves = octavesThatFit(
+    (columns > 0 ? columns : 80) - 2,
+    MAX_DISPLAY_OCTAVES
   )
-  const shownOctaves = Math.max(1, Math.min(octaves, Math.floor(maxOctaves)))
+  const shownOctaves = Math.max(1, Math.min(octaves, maxOctaves))
   const startOctave = Math.max(
     0,
     Math.min(octave, MAX_OCTAVE + 1 - shownOctaves)
@@ -394,7 +405,11 @@ export default function App({
         endAllRecorded()
         output.stopAll()
         setSounding(new Set())
-        void suspendToShell(suspendTerminal)
+        suspendToShell(suspendTerminal).catch((error_: unknown) => {
+          setMessage(
+            `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
+          )
+        })
       }
 
       return
@@ -409,7 +424,7 @@ export default function App({
     } else if (character === 'z' || key.downArrow) {
       changeOctave(liveRef.current.octave - 1)
     } else if (key.rightArrow) {
-      setOctaves(Math.min(Math.floor(maxOctaves), shownOctaves + 1))
+      setOctaves(Math.min(maxOctaves, shownOctaves + 1))
     } else if (key.leftArrow) {
       setOctaves(Math.max(1, shownOctaves - 1))
     } else if (character === 'm') {
@@ -529,16 +544,7 @@ export default function App({
         </Box>
       )}
       <Box flexShrink={0} flexDirection="column">
-        {/* An error takes the notice's line, so the footer stays still. */}
-        {error === undefined ? (
-          <Text dimColor wrap="truncate-end">
-            {message ?? notice}
-          </Text>
-        ) : (
-          <Text color="red" wrap="truncate-end">
-            {error}
-          </Text>
-        )}
+        <StatusLine error={error} message={message} notice={notice} />
         <Text dimColor wrap="truncate-end">
           {showHelp
             ? '? or Esc closes help'
@@ -548,6 +554,32 @@ export default function App({
         </Text>
       </Box>
     </Box>
+  )
+}
+
+type StatusLineProps = {
+  readonly error: string | undefined
+  readonly message: string | undefined
+  readonly notice: string
+}
+
+/**
+An error takes the notice's line, so the footer stays still. A newer message
+shows over it, and the error comes back once the message clears.
+*/
+function StatusLine({ error, message, notice }: StatusLineProps) {
+  if (error !== undefined && message === undefined) {
+    return (
+      <Text color="red" wrap="truncate-end">
+        {error}
+      </Text>
+    )
+  }
+
+  return (
+    <Text dimColor wrap="truncate-end">
+      {message ?? notice}
+    </Text>
   )
 }
 

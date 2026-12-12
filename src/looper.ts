@@ -425,10 +425,10 @@ export class Looper {
   */
   undo(): boolean {
     if (this.recording && this.recording.notes.length > 0) {
-      this.held.clear()
+      this.dropHeld(this.recording)
       this.recording = undefined
     } else if (this.layers.length > 0) {
-      this.layers.pop()
+      this.dropHeld(this.layers.pop()!)
     } else {
       return false
     }
@@ -523,6 +523,20 @@ export class Looper {
   private snap(tick: number): number {
     const grid = quantizeTicks(this.quantize)
     return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+  }
+
+  /**
+  Forget the held notes that belong to a layer being thrown away. Notes held
+  from earlier layers stay, so they still get a length when their key comes
+  up; without one they would ring for the whole loop.
+  */
+  private dropHeld(layer: Layer): void {
+    const notes = new Set(layer.notes)
+    for (const handle of this.held) {
+      if (notes.has(handle.note)) {
+        this.held.delete(handle)
+      }
+    }
   }
 
   private finishHeld(heard: number): void {

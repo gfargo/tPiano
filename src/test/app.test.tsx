@@ -75,16 +75,20 @@ test('estimates releases in terminals without them', async (t) => {
 /**
 A loop engine whose clock moves only when a test says so.
 */
-const fakeLoopEngine = (): LoopEngine & { advance(frames: number): void } => {
+const fakeLoopEngine = (): LoopEngine & {
+  advance(frames: number): void
+  clicks: number
+} => {
   const engine = {
     sampleRate: 9600,
     frame: 0,
+    clicks: 0,
     onBlock: undefined as LoopEngine['onBlock'],
     scheduleNote() {
       // Not heard in these tests.
     },
     scheduleClick() {
-      // Not heard in these tests.
+      engine.clicks++
     },
     silenceLoop() {
       // Nothing to silence.
@@ -130,6 +134,9 @@ const recordingOutput = (
     output,
     end(midi: number) {
       listener.noteEnd?.(midi)
+    },
+    problem(text: string) {
+      listener.problem?.(text)
     },
   }
 }
@@ -242,5 +249,49 @@ test('clearing the loop asks for a second press', async (t) => {
   stdin.write('\\')
   await delay(20)
   t.true(lastFrame()?.includes('Enter records'))
+  unmount()
+})
+
+test('started muted, the count-in click is muted too', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output, muted: true })
+  await delay(20)
+  t.true(lastFrame()?.includes('sound: muted'))
+  stdin.write('\r')
+  await delay(20)
+  engine.advance(9600 * 4)
+  t.is(engine.clicks, 0)
+  unmount()
+})
+
+test('a new message shows over an earlier error, which comes back after', async (t) => {
+  const { output, problem } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  problem('sox stopped')
+  await delay(20)
+  t.true(lastFrame()?.includes('sox stopped'))
+  stdin.write('\u{7F}') // Backspace with nothing recorded
+  await delay(20)
+  t.true(lastFrame()?.includes('Nothing to undo'))
+  stdin.write('5') // Click off: a loop key with nothing to say
+  await delay(20)
+  t.true(lastFrame()?.includes('sox stopped'))
+  unmount()
+})
+
+test('with no sound, estimated releases do not leave notes ringing', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('a')
+  stdin.write('s')
+  await delay(700)
+  stdin.write(' ') // Pedal on
+  await delay(20)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('sustain on'))
+  // The line under the keyboard lists what's playing: nothing.
+  t.false(frame.includes('C4 D4'))
   unmount()
 })
