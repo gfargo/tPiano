@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/gfargo/tPiano/compare/v0.4.2...v0.5.0) (2026-12-12)
+
+
+### 🌟 New Features
+
+* take back loop notes one at a time ([f8dfe9e](https://github.com/gfargo/tPiano/commit/f8dfe9e16a1b3c91dfecab5943a36e6698410c7b))
+* take back loop notes one at a time ([f74b255](https://github.com/gfargo/tPiano/commit/f74b2556780fc377b4e2baa94a9427e93c31b548))
+
+
+### 📦 Code Refactoring
+
+* take back loop notes with tSoundKit's undo history ([9d78925](https://github.com/gfargo/tPiano/commit/9d78925a0310b5b9d0e53937ad3d158523f0c416))
+* take back loop notes with tSoundKit's undo history ([0c9846c](https://github.com/gfargo/tPiano/commit/0c9846c75b63c94326eb61ce6c72650d6f40c86a))
+
+
+### 🎨 Styles
+
+* format app.tsx ([5a152cd](https://github.com/gfargo/tPiano/commit/5a152cd176937d97d16ce52ff0ad08af89d9a407))
+
 ## [0.4.2](https://github.com/gfargo/tPiano/compare/v0.4.1...v0.4.2) (2026-12-12)
 
 
