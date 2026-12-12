@@ -159,7 +159,13 @@ export default function App({
           endRecorded(midi)
           setSounding((previous) => without(previous, midi))
         },
-        problem: setError,
+        problem(problem) {
+          // Newer than any message, so it takes the line.
+          setMessage(undefined)
+          setError(problem)
+        },
+        // Sound moved to another player: the header shows its name.
+        notice: setMessage,
       }),
     [output, endRecorded]
   )

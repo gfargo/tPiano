@@ -457,3 +457,61 @@ test('the click sounds on its frame', (t) => {
   const start = firstSound(sink.mono)
   t.true(start > 3000 && start < 3005, String(start))
 })
+
+test('a new player picks up the stream where the old one stopped', (t) => {
+  const { output, run } = streamOutput()
+  run(2)
+  const next = new RecordingSink()
+  output.replacePlayer(next, 'next')
+  t.is(output.name, 'next')
+  run(0.5)
+  // The new player counts from its own start, not the session's.
+  output.syncToPlayer({ readSeconds: 0.45 })
+  const before = next.left.length
+  run(0.2)
+  // Audio keeps flowing: the clock didn't jump back two seconds.
+  t.true(next.left.length - before > 0.15 * SAMPLE_RATE)
+})
+
+test('without a player the output keeps time and writes nothing', (t) => {
+  const { output, sink, run } = streamOutput()
+  run(0.2)
+  const written = sink.left.length
+  output.replacePlayer(undefined, 'stopped')
+  const { frame } = output
+  run(0.5)
+  t.is(sink.left.length, written)
+  t.true(output.frame - frame > 0.4 * SAMPLE_RATE)
+})
+
+test('a player that takes nothing for a while is reported stuck once', (t) => {
+  const time = new FakeTime()
+  let stuck = 0
+  const output = new StreamOutput({
+    name: 'stalls',
+    sink: {
+      write: () => false,
+      onDrain() {
+        // Never drains.
+      },
+      close() {
+        // Nothing to close.
+      },
+    },
+    samples: fakeSamples(),
+    lead: LEAD,
+    clock: time.clock,
+    timers: time.timers,
+  })
+  output.onStuck = () => {
+    stuck++
+  }
+
+  for (let step = 0; step < 400; step++) {
+    time.time += 0.005
+    output.pump()
+  }
+
+  t.is(stuck, 1)
+  output.close()
+})
