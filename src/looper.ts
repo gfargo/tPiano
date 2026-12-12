@@ -159,6 +159,14 @@ enough to get the first notes ready.
 const GRID_START_LEAD = 0.1
 
 /**
+How far ahead, in seconds, a bar line is moved onto the grid: more than one
+block of audio, so it moves before anything on it is scheduled, and as far
+as it can move earlier in one go. The notes in that last moment of the bar
+before move with it.
+*/
+const GRID_LOOKAHEAD = 0.1
+
+/**
 A note being held while recording, finished when it stops sounding.
 */
 export type HeldNote = {
@@ -215,6 +223,16 @@ export class Looper {
   */
   private lastCycle = 0
   private scheduledTo = 0
+  /**
+  On a grid, the tick everything before has been scheduled up to, so moving
+  a bar line onto the grid never plays a tick twice or skips one. Unset, the
+  next block starts at its own first frame.
+  */
+  private scheduledTick: number | undefined
+  /**
+  The last bar (or beat) line moved onto the grid, so it moves only once.
+  */
+  private alignedTick: number | undefined
   /**
   Recent taps of the tempo key, in seconds.
   */
@@ -787,6 +805,8 @@ export class Looper {
   */
   private reschedule(): void {
     this.scheduledTo = this.engine.frame
+    this.scheduledTick = undefined
+    this.alignedTick = undefined
   }
 
   private changeTempo(tempo: number): void {
@@ -797,6 +817,36 @@ export class Looper {
     this.anchor = frame - tick * this.framesPerTick
     this.reschedule()
     this.changed()
+  }
+
+  /**
+  In time with other apps: before the next bar line is scheduled, move it
+  onto the grid's nearest bar, taking up drift between the clocks or the
+  phase a tempo change left. Only that bar's start moves. It can't move to
+  before what is already playing, so the rest of a big step back waits for
+  the bar after.
+  */
+  private alignToGrid(start: number, to: number): void {
+    if (!this.grid) {
+      return
+    }
+
+    // Bars line up when both count the same beats to a bar; otherwise beats.
+    const unit = this.grid.beatsPerBar === BEATS_PER_BAR ? 'bar' : 'beat'
+    const unitTicks = unit === 'bar' ? BAR_TICKS : PPQ
+    const tick = this.scheduledTick ?? this.tickAt(start)
+    const line = Math.ceil(tick / unitTicks) * unitTicks
+    const frame = this.frameAt(line)
+    if (
+      line === this.alignedTick ||
+      frame >= to + this.engine.sampleRate * GRID_LOOKAHEAD
+    ) {
+      return
+    }
+
+    this.alignedTick = line
+    const target = Math.max(start, this.grid.nearest(frame, unit))
+    this.anchor += target - frame
   }
 
   private changed(): void {
@@ -815,8 +865,12 @@ export class Looper {
       return
     }
 
-    const fromTick = this.tickAt(start)
-    const toTick = this.tickAt(to)
+    this.alignToGrid(start, to)
+    const fromTick = this.scheduledTick ?? this.tickAt(start)
+    const toTick = Math.max(fromTick, this.tickAt(to))
+    if (this.grid) {
+      this.scheduledTick = toTick
+    }
 
     if (this.hasLoop) {
       const cycle = Math.floor(toTick / this.loopTicks)

@@ -180,6 +180,74 @@ test('a tempo set here goes to the other apps once', (t) => {
   t.deepEqual(following.link.tempos, [120])
 })
 
+test('after a tempo change the bars come back onto the grid', (t) => {
+  const { engine, looper, link, clock } = setup()
+  const loopStart = recordOnGrid(engine, looper)
+  engine.advanceTo(loopStart + 2 * BAR + BEAT)
+  // The leader changed it a little before tPiano heard about it.
+  link.change(90, 'tdrums', clock.heardAt(engine.frame) - 0.2)
+  engine.clicks = []
+  engine.notes = []
+  const from = clock.heardAt(engine.frame)
+  engine.advance(4 * RATE * 3)
+  t.deepEqual(
+    accentTimes(engine, clock),
+    gridBars(link.grid, from, clock.heardAt(engine.frame))
+  )
+  // The loop's note still plays once a pass, 30 ticks after each bar.
+  const ticks = (30 * RATE * 60) / (90 * PPQ)
+  t.deepEqual(
+    engine.notesFor(60).map((note) => note.on),
+    engine.clicks
+      .filter((click) => click.accent)
+      .map((click) => Math.round(click.frame + ticks))
+  )
+})
+
+for (const drift of [0.005, -0.005]) {
+  test(`drift of ${drift * 1000} ms is taken up at the next bar`, (t) => {
+    const { engine, looper, link, clock } = setup()
+    const loopStart = recordOnGrid(engine, looper)
+    engine.advanceTo(loopStart + 2 * BAR + BEAT)
+    link.grid = { ...link.grid, anchor: link.grid.anchor + drift }
+    engine.notes = []
+    engine.clicks = []
+    engine.advanceTo(loopStart + 6 * BAR)
+    // One note a pass, none doubled or skipped, each on the moved bar.
+    t.deepEqual(
+      engine.notesFor(60).map((note) => note.on),
+      [3, 4, 5].map(
+        (bar) => loopStart + bar * BAR + Math.round(drift * RATE) + 3000
+      )
+    )
+    t.deepEqual(
+      accentTimes(engine, clock),
+      gridBars(
+        link.grid,
+        clock.heardAt(loopStart + 2.5 * BAR),
+        clock.heardAt(loopStart + 6 * BAR)
+      )
+    )
+  })
+}
+
+test('on a grid of three beats, beats line up instead of bars', (t) => {
+  const { engine, looper, link, clock } = setup('follower', {
+    beatsPerBar: 3,
+  })
+  recordOnGrid(engine, looper)
+  link.grid = { ...link.grid, anchor: link.grid.anchor + 0.004 }
+  engine.advance(BEAT)
+  engine.clicks = []
+  engine.advance(2 * BAR)
+  t.is(engine.clicks.length, 8)
+  for (const { frame } of engine.clicks) {
+    const beats = clock.heardAt(frame) - link.grid.anchor
+    // On a grid beat, to the frame.
+    t.true(Math.abs(beats - Math.round(beats)) <= 1 / RATE)
+  }
+})
+
 test('the status says who leads and who else is playing', (t) => {
   t.is(
     syncStatus(new FakeLink('leader', {}, ['tpiano'])),
