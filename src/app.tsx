@@ -23,7 +23,14 @@ import Keyboard, {
   type KeyState,
 } from './components/keyboard.js'
 import PianoRoll, { rollHeight } from './components/piano-roll.js'
-import { Looper, type HeldNote, type LoopSettings } from './looper.js'
+import {
+  BAR_TICKS,
+  Looper,
+  type HeldNote,
+  type LoopSettings,
+  type Quantize,
+} from './looper.js'
+import { describeLoop, type KeptLoop } from './loop-file.js'
 import {
   clampOctave,
   isInRange,
@@ -33,6 +40,7 @@ import {
   velocityFor,
 } from './notes.js'
 import { chordName } from './chords.js'
+import { splitInput } from './split-input.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { Take, takeToMidi } from './take.js'
@@ -81,9 +89,39 @@ export type AppProps = {
   */
   readonly onRollChange?: (roll: RollSetting) => string | undefined
   /**
+  Keeps a snap grid chosen with 8. Returns why it couldn't, if it couldn't.
+  */
+  readonly onQuantizeChange?: (quantize: Quantize) => string | undefined
+  /**
   The clock a take is timed by, in milliseconds. Tests set their own.
   */
   readonly takeClock?: () => number
+  /**
+  The loop kept from last time. Tab opens and plays it until another key
+  is pressed, unless `openLastLoop` opened it already.
+  */
+  readonly lastLoop?: KeptLoop
+  /**
+  Open `lastLoop` straight away, from --last-loop.
+  */
+  readonly openLastLoop?: boolean
+  /**
+  Keeps the loop between sessions, given the looper once it's made, and
+  how to tell the player about it. Returns what to call when the piano
+  closes.
+  */
+  readonly keepLoop?: (looper: Looper, report: LoopReport) => () => void
+}
+
+/**
+What keeping the loop has to say.
+*/
+export type LoopReport = {
+  /**
+  A quiet word, shown when nothing else is.
+  */
+  note: (text: string) => void
+  problem: (text: string) => void
 }
 
 /**
@@ -123,8 +161,6 @@ const modeText: Record<InputMode, string> = {
     "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
 }
 
-const HELP = helpLines()
-
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
@@ -155,6 +191,10 @@ export default function App({
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
+  onQuantizeChange,
+  lastLoop,
+  openLastLoop,
+  keepLoop,
   takeClock,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
@@ -170,7 +210,14 @@ export default function App({
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
   const [error, setError] = useState<string | undefined>()
-  const [message, setMessage] = useState<string | undefined>()
+  // With --last-loop the loop from last time opens at once; otherwise
+  // it's offered.
+  const [opened, offer] = splitLastLoop(lastLoop, openLastLoop)
+  const [message, setMessage] = useState<string | undefined>(() =>
+    opened && output.loopEngine
+      ? `Opened your last loop: ${describeLoop(opened)}`
+      : undefined
+  )
   const [confirmClear, setConfirmClear] = useState(false)
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
@@ -178,15 +225,17 @@ export default function App({
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
   const looper = useMemo(
-    () =>
-      output.loopEngine
-        ? new Looper(output.loopEngine, loopSettings)
-        : undefined,
+    () => makeLooper(output, loopSettings, opened),
     // The settings only matter when the looper is made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [output]
   )
   const looperRunning = looper?.running === true
+  const { offered, offerKey } = useLoopOffer({
+    looper,
+    loop: offer,
+    say: setMessage,
+  })
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
   // Tells taps from auto-repeat where the terminal reports no releases.
@@ -287,6 +336,25 @@ export default function App({
       stopListening()
       looper.dispose()
     }
+  }, [looper])
+
+  // Save the loop as it changes, and once more on the way out.
+  useEffect(() => {
+    if (!looper || !keepLoop) {
+      return undefined
+    }
+
+    return keepLoop(looper, {
+      note(text) {
+        setMessage((previous) => previous ?? text)
+      },
+      problem(text) {
+        setMessage(undefined)
+        setError(text)
+      },
+    })
+    // Only once, for the looper it was made with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [looper])
 
   // In time with other apps: the loop starts and stays on the shared beat
@@ -585,6 +653,7 @@ export default function App({
       bigStep: normalizeKey(input, key).shift,
       confirmingClear: confirmClear,
       exportDirectory: exportDirectory ?? process.cwd(),
+      keepQuantize: onQuantizeChange,
     })
     if (result.cleared) {
       endAllRecorded()
@@ -595,7 +664,7 @@ export default function App({
     return true
   }
 
-  useInput((input, key) => {
+  const handleKey = (input: string, key: Key) => {
     const type = key.eventType
     const character = input.toLowerCase()
 
@@ -713,6 +782,14 @@ export default function App({
     } else if (action === 'help') {
       setShowHelp((previous) => !previous)
     }
+  }
+
+  useInput((input, key) => {
+    for (const [character, characterKey] of splitInput(input, key)) {
+      if (!offerKey(character, characterKey)) {
+        handleKey(character, characterKey)
+      }
+    }
   })
 
   const heldNotes = new Set(down.values())
@@ -808,7 +885,12 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help width={width - 2} mode={mode} synced={sync !== undefined} />
+          <Help
+            width={width - 2}
+            mode={mode}
+            synced={sync !== undefined}
+            looper={looper}
+          />
         </Box>
       ) : (
         <PlayArea
@@ -823,6 +905,8 @@ export default function App({
       )}
       <Box flexShrink={0} flexDirection="column">
         <StatusLine
+          offer={offered}
+          width={width - 2}
           error={error}
           message={message}
           notice={sync ? restingWith(syncStatus(sync), notice) : notice}
@@ -1056,6 +1140,12 @@ function Roll({ looper, held, width, height, emptyHeight }: RollProps) {
 }
 
 type StatusLineProps = {
+  /**
+  The loop from last time on offer, which takes the line until a key is
+  pressed.
+  */
+  readonly offer?: KeptLoop
+  readonly width: number
   readonly error: string | undefined
   readonly message: string | undefined
   readonly notice: string
@@ -1065,7 +1155,11 @@ type StatusLineProps = {
 An error takes the notice's line, so the footer stays still. A newer message
 shows over it, and the error comes back once the message clears.
 */
-function StatusLine({ error, message, notice }: StatusLineProps) {
+function StatusLine({ offer, width, error, message, notice }: StatusLineProps) {
+  if (offer !== undefined) {
+    return <Text wrap="truncate-end">{offerText(offer, width)}</Text>
+  }
+
   if (error !== undefined && message === undefined) {
     return (
       <Text color="red" wrap="truncate-end">
@@ -1094,14 +1188,19 @@ type HelpProps = {
   Playing in time with other apps, from --sync.
   */
   readonly synced: boolean
+  /**
+  The loop, whose snap grid the help names.
+  */
+  readonly looper: Looper | undefined
 }
 
 /**
 Every key, one to a line, with how this terminal reports key releases.
 */
-function Help({ width, mode, synced }: HelpProps) {
-  const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
-  const rows = HELP.map(([keys, text]): [string, string] =>
+function Help({ width, mode, synced, looper }: HelpProps) {
+  const help = helpLines(looper?.quantize)
+  const keyWidth = Math.max(...help.map(([keys]) => keys.length)) + 2
+  const rows = help.map(([keys, text]): [string, string] =>
     keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
   )
   return (
@@ -1140,6 +1239,96 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   const next = new Set(set)
   next.delete(value)
   return next
+}
+
+/**
+The loop from last time as [to open at once, to offer].
+*/
+const splitLastLoop = (
+  loop: KeptLoop | undefined,
+  open = false
+): [KeptLoop | undefined, KeptLoop | undefined] =>
+  open ? [loop, undefined] : [undefined, loop]
+
+/**
+The looper, when the output can stream a loop, with the loop from last time
+already open if there is one to open.
+*/
+const makeLooper = (
+  output: NoteOutput,
+  settings: LoopSettings | undefined,
+  loop: KeptLoop | undefined
+): Looper | undefined => {
+  if (!output.loopEngine) {
+    return undefined
+  }
+
+  const looper = new Looper(output.loopEngine, settings)
+  if (loop) {
+    looper.open(loop)
+  }
+
+  return looper
+}
+
+type LoopOfferOptions = {
+  readonly looper: Looper | undefined
+  /**
+  The loop from last time, to offer.
+  */
+  readonly loop: KeptLoop | undefined
+  readonly say: (text: string) => void
+}
+
+/**
+The loop from last time, offered at the start: Tab opens and plays it, and
+any other key starts fresh and then does what it always does, so the offer
+never gets in the way of playing. The help and suspend keys leave it open.
+*/
+const useLoopOffer = ({ looper, loop, say }: LoopOfferOptions) => {
+  const [offer, setOffer] = useState(loop)
+  const offered = looper === undefined ? undefined : offer
+  /**
+  Returns whether the key was used up by the offer.
+  */
+  const offerKey = (input: string, key: Key): boolean => {
+    if (!offered || !looper || key.eventType === 'release') {
+      return false
+    }
+
+    const action = actionFor(KEYS, input, key)
+    if (action === 'playStop') {
+      setOffer(undefined)
+      looper.open(offered)
+      looper.play()
+      say(`Opened your last loop: ${describeLoop(offered)}`)
+      return true
+    }
+
+    if (action !== 'help' && action !== 'suspend') {
+      setOffer(undefined)
+      say('Starting fresh. Your last loop is kept until you record a new one')
+    }
+
+    return false
+  }
+
+  return { offered, offerKey }
+}
+
+/**
+What the start offers, as much as fits in `width`: Tab plays the loop from
+last time, any other key starts fresh.
+*/
+export const offerText = (loop: KeptLoop, width: number): string => {
+  const bars = loop.loopTicks / BAR_TICKS
+  const choices = [
+    `Your last loop is kept (${describeLoop(loop)}): Tab plays it, any other key starts fresh`,
+    `Last loop (${bars} ${bars === 1 ? 'bar' : 'bars'}, ${loop.tempo} bpm): Tab plays it, any other key starts fresh`,
+    'Tab plays your last loop, any other key starts fresh',
+    'Tab: last loop. Other keys: start fresh',
+  ]
+  return choices.find((text) => text.length <= width) ?? choices.at(-1)!
 }
 
 /**
@@ -1239,6 +1428,10 @@ type LoopKeyOptions = {
   bigStep: boolean
   confirmingClear: boolean
   exportDirectory: string
+  /**
+  Keeps the grid 8 moved on to. Returns why it couldn't, if it couldn't.
+  */
+  keepQuantize?: (quantize: Quantize) => string | undefined
 }
 
 /**
@@ -1250,7 +1443,7 @@ the tempo, 0 taps it, 5 the click, 8 the grid, 9 saves the loop as MIDI,
 const actOnLoop = (
   looper: Looper,
   action: SharedAction,
-  { bigStep, confirmingClear, exportDirectory }: LoopKeyOptions
+  { bigStep, confirmingClear, exportDirectory, keepQuantize }: LoopKeyOptions
 ): LoopResult => {
   switch (action) {
     case 'record': {
@@ -1305,8 +1498,13 @@ const actOnLoop = (
     }
 
     case 'quantize': {
-      looper.cycleQuantize()
-      break
+      const quantize = looper.cycleQuantize()
+      const text = quantize === 'off' ? 'Snap off' : `Snap to ${quantize} notes`
+      const problem = keepQuantize?.(quantize)
+      return {
+        message: problem === undefined ? text : `${text}. ${problem}`,
+        confirmClear: false,
+      }
     }
 
     case 'clear': {

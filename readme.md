@@ -92,10 +92,18 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                                    |
 | `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                       |
 | `5`         | Click on / off while the loop plays (it always counts in)                                                              |
-| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                          |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8, 1/16 or 1/32 (default off), kept in the [settings file](#settings)            |
 | `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                        |
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
+
+#### Your loop is kept
+
+Once you've recorded a loop, tPiano saves it a second after each change and again when you quit, with its tempo, grid and click, as `loop.json` in its config folder (beside [the settings file](#settings)). Quitting or closing the terminal doesn't lose it. Nothing is written until a loop has notes, so starting tPiano and quitting without recording leaves the last loop as it was.
+
+At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Tab plays it, any other key starts fresh`. `Tab` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
+
+Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own.
 
 #### Playing with tDrums and tBand
 
@@ -113,7 +121,7 @@ Notes keep the length you played them, the sustain pedal included, and each one 
 
 #### The piano roll
 
-The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
+The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. With a grid on, the roll's columns line up with it, so notes on the grid sit evenly apart, at 1/32 too. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
 
 `R` moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
 
@@ -150,22 +158,24 @@ Run `tpiano --help` for every option and key:
 
 ### Options
 
-| Option           | What it does                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                              |
-| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                    |
-| `--mute`, `-m`   | Start with the sound off                                                              |
-| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                                |
-| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)              |
-| `--no-click`     | No click while the loop plays (it still counts in)                                    |
-| `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)        |
-| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)             |
-| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal   |
-| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`      |
-| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                         |
-| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                            |
-| `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))       |
-| `--calibrate`    | Measure the latency by tapping along to a click, and save it, before the piano starts |
+| Option           | What it does                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                                             |
+| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                                   |
+| `--mute`, `-m`   | Start with the sound off                                                                             |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                                               |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8`, `1/16` or `1/32`, also typed as `32` (default `off`) |
+| `--no-click`     | No click while the loop plays (it still counts in)                                                   |
+| `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                       |
+| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
+| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal                  |
+| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
+| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                                        |
+| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                                           |
+| `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))                      |
+| `--calibrate`    | Measure the latency by tapping along to a click, and save it, before the piano starts                |
+| `--last-loop`    | Open the loop kept from last time straight away                                                      |
+| `--fresh`        | Start without offering the loop kept from last time                                                  |
 
 ### Settings
 
@@ -198,12 +208,12 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `octave`   | The octave the A key starts on, 0 to 7                                |
 | `octaves`  | Octaves to show, 1 to 4                                               |
 | `tempo`    | The loop tempo, 40 to 240 bpm                                         |
-| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"` or `"1/16"`                  |
+| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`        |
 | `click`    | `false` for no click while the loop plays, as `--no-click`            |
 | `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000          |
 | `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"` |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, and `roll`, when you press `R`. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, and `quantize`, when you press `8`. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -290,12 +300,13 @@ src/
 ├── roll-layout.ts             Puts the roll beside or below the keyboard
 ├── components/calibrate.tsx   The latency check (--calibrate)
 ├── looper.ts                  Records and plays back the loop
+├── loop-file.ts               Reads and writes the loop kept between sessions
+├── keep-loop.ts               Saves the loop as it changes and on quit
 ├── sync.ts                    Keeps the loop in time with other apps (--sync)
 ├── audio/
 │   ├── output.ts              Finds a player; streams the mix, or plays files
 │   ├── mixer.ts               Mixes notes and fades them out on release
 │   ├── piano.ts               Synthesizes notes that ring out past the samples
-│   ├── click.ts               The metronome click
 │   └── samples.ts             Loads the note samples on first use
 ├── notes.ts                   Note names, MIDI numbers and the key map
 ├── chords.ts                  Names the chord the held notes make
@@ -304,6 +315,8 @@ scripts/generate-notes.mjs     Note sample generator
 assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
+
+The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the sound players and the beat grid of `--sync`.
 
 ## Releasing
 
