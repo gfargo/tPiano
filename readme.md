@@ -331,7 +331,7 @@ assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
 
-The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the sound players and the beat grid of `--sync`.
+The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the keys read from the terminal, the check for a terminal at launch, the sound players and the beat grid of `--sync`.
 
 ## Releasing
 

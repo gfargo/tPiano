@@ -1,0 +1,24 @@
+/**
+The flags tPiano reads, as meow takes them. The launch check in bin.ts reads
+the same list, so a yes/no flag never takes the word after it as its value
+there either. Kept free of imports: bin.ts loads it before React.
+*/
+export const FLAGS = {
+  octave: { type: 'number', shortFlag: 'o' },
+  octaves: { type: 'number' },
+  mute: { type: 'boolean', shortFlag: 'm', default: false },
+  tempo: { type: 'number', shortFlag: 't' },
+  quantize: { type: 'string' },
+  click: { type: 'boolean' },
+  undo: { type: 'number' },
+  roll: { type: 'string' },
+  sound: { type: 'string' },
+  output: { type: 'string' },
+  stream: { type: 'string' },
+  player: { type: 'string' },
+  latency: { type: 'number' },
+  calibrate: { type: 'boolean', default: false },
+  sync: { type: 'boolean', default: false },
+  lastLoop: { type: 'boolean', default: false },
+  fresh: { type: 'boolean', default: false },
+} as const

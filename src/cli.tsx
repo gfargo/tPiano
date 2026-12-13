@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { render, type RenderOptions } from 'ink'
 import meow from 'meow'
 import React from 'react'
+import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { settingsPath } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
@@ -14,6 +15,7 @@ import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
+import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
@@ -153,25 +155,7 @@ const cli = readFlags(() =>
       // Options that weren't typed are left out, so the settings file and the
       // defaults can fill them in.
       booleanDefault: undefined,
-      flags: {
-        octave: { type: 'number', shortFlag: 'o' },
-        octaves: { type: 'number' },
-        mute: { type: 'boolean', shortFlag: 'm', default: false },
-        tempo: { type: 'number', shortFlag: 't' },
-        quantize: { type: 'string' },
-        click: { type: 'boolean' },
-        undo: { type: 'number' },
-        roll: { type: 'string' },
-        sound: { type: 'string' },
-        output: { type: 'string' },
-        stream: { type: 'string' },
-        player: { type: 'string' },
-        latency: { type: 'number' },
-        calibrate: { type: 'boolean', default: false },
-        sync: { type: 'boolean', default: false },
-        lastLoop: { type: 'boolean', default: false },
-        fresh: { type: 'boolean', default: false },
-      },
+      flags: FLAGS,
     }
   )
 )
@@ -241,15 +225,7 @@ let { output, problems } = await openSound(options.latency)
 
 const renderOptions: RenderOptions = {
   alternateScreen: true,
-  kittyKeyboard: {
-    mode: 'auto',
-    // Letters only report releases when every key is sent as an escape code.
-    flags: [
-      'disambiguateEscapeCodes',
-      'reportEventTypes',
-      'reportAllKeysAsEscapeCodes',
-    ],
-  },
+  kittyKeyboard: KITTY_KEYBOARD,
 }
 
 // Ink asks the terminal about key-release support as soon as it starts, before
