@@ -659,8 +659,6 @@ export default function App({
     ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
   ].toSorted((a, b) => a - b)
 
-  const chord = chordName(playing)
-
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
     soundText =
@@ -727,13 +725,7 @@ export default function App({
             <Text dimColor>{'  releases estimated'}</Text>
           ) : null}
         </Text>
-        {chord === undefined ? null : (
-          // What the held notes make, at the right, where it never moves the
-          // rest of the line.
-          <Box flexShrink={0} marginLeft={2}>
-            <Text bold>{chord}</Text>
-          </Box>
-        )}
+        <ChordName notes={playing} />
       </Box>
       {showHelp ? (
         <Box
@@ -785,6 +777,19 @@ type PlayingLineProps = {
 The notes sounding now. Notes past the right edge are marked, so a narrow
 window doesn't leave the player guessing what L, ; and ' just played.
 */
+/**
+What the held notes make, at the right of the header, where it never moves
+the rest of the line. Nothing for one note.
+*/
+function ChordName({ notes }: { readonly notes: readonly number[] }) {
+  const chord = chordName(notes)
+  return chord === undefined ? null : (
+    <Box flexShrink={0} marginLeft={2}>
+      <Text bold>{chord}</Text>
+    </Box>
+  )
+}
+
 function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
   const offScreen = notes.filter((midi) => pastEdge.includes(midi))
   const labels = notes.map(

@@ -120,7 +120,7 @@ test('holds and releases notes with real key events', async (t) => {
 test('names the chord being held on the header, and nothing for one note', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
-  const header = () => (lastFrame() ?? '').split('\n')[1] ?? ''
+  const header = () => (lastFrame() ?? '').split('\n', 2)[1] ?? ''
   stdin.write('\u{1B}[97u') // A down
   t.true(await eventually(() => lastFrame()?.includes('C4')))
   t.false(header().includes('major'))
@@ -143,7 +143,7 @@ test('names the chord the pedal keeps sounding', async (t) => {
   stdin.write('\u{1B}[32u') // Space down: pedal
   for (const code of [104, 107, 100, 103]) {
     stdin.write(`\u{1B}[${code}u`) // H K D G down: A C E G
-    stdin.write(`\u{1B}[${code};1:3u`) // and up, ringing on the pedal
+    stdin.write(`\u{1B}[${code};1:3u`) // And up, ringing on the pedal
   }
 
   t.true(await eventually(() => lastFrame()?.includes('Am7/E')))
