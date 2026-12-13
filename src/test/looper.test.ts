@@ -230,6 +230,31 @@ test('undoing a layer keeps a note held from an earlier one, so it still ends', 
   t.deepEqual(engine.notesFor(67), [])
 })
 
+test('8 cycles the grid through 1/32 and back to off', (t) => {
+  const { looper } = newLooper()
+  const grids = Array.from({ length: 5 }, () => looper.cycleQuantize())
+  t.deepEqual(grids, ['1/4', '1/8', '1/16', '1/32', 'off'])
+})
+
+test('snaps notes to a 1/32 grid', (t) => {
+  const { engine, looper } = newLooper({ quantize: '1/32' })
+  const loopStart = recordOneBar(engine, looper)
+  // 1/32 lines are 12 ticks apart: 17 ticks snaps to 12, 19 to 24.
+  engine.advanceTo(loopStart + BAR + 17 * TICK)
+  looper.noteEnd(looper.noteStart(70))
+  engine.advanceTo(loopStart + BAR + BEAT + 19 * TICK)
+  looper.noteEnd(looper.noteStart(72))
+  engine.advanceTo(loopStart + 3 * BAR)
+  t.deepEqual(
+    engine.notesFor(70).map((note) => note.on - loopStart),
+    [2 * BAR + 12 * TICK]
+  )
+  t.deepEqual(
+    engine.notesFor(72).map((note) => note.on - loopStart),
+    [2 * BAR + BEAT + 24 * TICK]
+  )
+})
+
 test('snaps notes to the grid when asked', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)

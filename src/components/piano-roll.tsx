@@ -86,6 +86,24 @@ from 4 down.
 */
 const CELLS_PER_BAR = [64, 48, 32, 24, 16, 12, 8, 4, 2, 1]
 
+/**
+Cells per bar for `bars` bars in `columns` columns: the finest that fits and,
+with a snap grid of `lines` lines a bar, lines up with it, so notes on the
+grid sit evenly apart. Undefined when not even one cell a bar fits.
+*/
+const cellsPerBar = (
+  bars: number,
+  columns: number,
+  lines: number
+): number | undefined => {
+  const fitting = CELLS_PER_BAR.filter((cells) => bars * cells <= columns)
+  return (
+    fitting.find(
+      (cells) => lines === 0 || cells % lines === 0 || lines % cells === 0
+    ) ?? fitting[0]
+  )
+}
+
 const NEWEST_START = '●'
 const NEWEST_HOLD = '━'
 const OLDER_START = '•'
@@ -412,7 +430,8 @@ export const layoutPianoRoll = ({
   // Before there is a loop, an empty bar.
   const loop = loopTicks > 0 ? loopTicks : BAR_TICKS
   const bars = Math.max(1, Math.round(loop / BAR_TICKS))
-  const perBar = CELLS_PER_BAR.find((cells) => bars * cells <= columns)
+  const snap = quantizeTicks(quantize)
+  const perBar = cellsPerBar(bars, columns, snap > 0 ? BAR_TICKS / snap : 0)
   const cells = perBar === undefined ? columns : bars * perBar
   const shape: Grid = {
     loopTicks: loop,
@@ -425,7 +444,6 @@ export const layoutPianoRoll = ({
         : Math.min(cells - 1, Math.max(0, Math.floor(position * cells))),
     playColor: recording ? 'red' : 'green',
   }
-  const snap = quantizeTicks(quantize)
   const grid = Array.from({ length: cells }, (_, cell) =>
     cell === shape.playhead
       ? { char: PLAYHEAD, color: shape.playColor, bold: true }

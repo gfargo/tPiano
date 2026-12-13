@@ -28,6 +28,7 @@ import {
   Looper,
   type HeldNote,
   type LoopSettings,
+  type Quantize,
 } from './looper.js'
 import { describeLoop, type KeptLoop } from './loop-file.js'
 import {
@@ -39,6 +40,7 @@ import {
   velocityFor,
 } from './notes.js'
 import { chordName } from './chords.js'
+import { splitInput } from './split-input.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -84,6 +86,10 @@ export type AppProps = {
   couldn't.
   */
   readonly onRollChange?: (roll: RollSetting) => string | undefined
+  /**
+  Keeps a snap grid chosen with 8. Returns why it couldn't, if it couldn't.
+  */
+  readonly onQuantizeChange?: (quantize: Quantize) => string | undefined
   /**
   The loop kept from last time. Tab opens and plays it until another key
   is pressed, unless `openLastLoop` opened it already.
@@ -144,8 +150,6 @@ const modeText: Record<InputMode, string> = {
     "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
 }
 
-const HELP = helpLines()
-
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
@@ -176,6 +180,7 @@ export default function App({
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
+  onQuantizeChange,
   lastLoop,
   openLastLoop,
   keepLoop,
@@ -586,6 +591,7 @@ export default function App({
       bigStep: normalizeKey(input, key).shift,
       confirmingClear: confirmClear,
       exportDirectory: exportDirectory ?? process.cwd(),
+      keepQuantize: onQuantizeChange,
     })
     if (result.cleared) {
       endAllRecorded()
@@ -596,7 +602,7 @@ export default function App({
     return true
   }
 
-  const playKey = (input: string, key: Key) => {
+  const handleKey = (input: string, key: Key) => {
     const type = key.eventType
     const character = input.toLowerCase()
 
@@ -717,8 +723,10 @@ export default function App({
   }
 
   useInput((input, key) => {
-    if (!offerKey(input, key)) {
-      playKey(input, key)
+    for (const [character, characterKey] of splitInput(input, key)) {
+      if (!offerKey(character, characterKey)) {
+        handleKey(character, characterKey)
+      }
     }
   })
 
@@ -814,7 +822,12 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help width={width - 2} mode={mode} synced={sync !== undefined} />
+          <Help
+            width={width - 2}
+            mode={mode}
+            synced={sync !== undefined}
+            looper={looper}
+          />
         </Box>
       ) : (
         <PlayArea
@@ -1100,14 +1113,19 @@ type HelpProps = {
   Playing in time with other apps, from --sync.
   */
   readonly synced: boolean
+  /**
+  The loop, whose snap grid the help names.
+  */
+  readonly looper: Looper | undefined
 }
 
 /**
 Every key, one to a line, with how this terminal reports key releases.
 */
-function Help({ width, mode, synced }: HelpProps) {
-  const keyWidth = Math.max(...HELP.map(([keys]) => keys.length)) + 2
-  const rows = HELP.map(([keys, text]): [string, string] =>
+function Help({ width, mode, synced, looper }: HelpProps) {
+  const help = helpLines(looper?.quantize)
+  const keyWidth = Math.max(...help.map(([keys]) => keys.length)) + 2
+  const rows = help.map(([keys, text]): [string, string] =>
     keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
   )
   return (
@@ -1308,6 +1326,10 @@ type LoopKeyOptions = {
   bigStep: boolean
   confirmingClear: boolean
   exportDirectory: string
+  /**
+  Keeps the grid 8 moved on to. Returns why it couldn't, if it couldn't.
+  */
+  keepQuantize?: (quantize: Quantize) => string | undefined
 }
 
 /**
@@ -1319,7 +1341,7 @@ the tempo, 0 taps it, 5 the click, 8 the grid, 9 saves the loop as MIDI,
 const actOnLoop = (
   looper: Looper,
   action: SharedAction,
-  { bigStep, confirmingClear, exportDirectory }: LoopKeyOptions
+  { bigStep, confirmingClear, exportDirectory, keepQuantize }: LoopKeyOptions
 ): LoopResult => {
   switch (action) {
     case 'record': {
@@ -1374,8 +1396,13 @@ const actOnLoop = (
     }
 
     case 'quantize': {
-      looper.cycleQuantize()
-      break
+      const quantize = looper.cycleQuantize()
+      const text = quantize === 'off' ? 'Snap off' : `Snap to ${quantize} notes`
+      const problem = keepQuantize?.(quantize)
+      return {
+        message: problem === undefined ? text : `${text}. ${problem}`,
+        confirmClear: false,
+      }
     }
 
     case 'clear': {

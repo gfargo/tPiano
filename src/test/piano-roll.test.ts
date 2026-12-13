@@ -59,6 +59,34 @@ test('marks the snap grid between the beats', (t) => {
   t.is(text(fine[1]!), 'C#4  │   ┊   ┊   ┊   ')
 })
 
+test('at 1/32, uses as many cells as line up with the grid', (t) => {
+  // 48 cells a bar would fit, but 1/32 notes would land unevenly on them:
+  // the roll uses 32, one to a 1/32 note.
+  const thirtySeconds = Array.from({ length: 4 }, (_, index) =>
+    note(C4, index * 12, 6)
+  )
+  const [, row] = roll({
+    notes: thirtySeconds,
+    quantize: '1/32',
+    width: 5 + 48,
+    height: 2,
+  })
+  t.is(text(row!), 'C4   ••••    ┊       ┊       ┊       ')
+  // With room for 64 cells, the 1/32 lines show between them.
+  const [, wide] = roll({
+    notes: [note(C4, 0, 6)],
+    quantize: '1/32',
+    width: 5 + 64,
+    height: 2,
+  })
+  t.is(text(wide!).slice(5, 5 + 17), '• · · · · · · · ┊')
+  // Without a grid, 48 cells.
+  t.is(
+    text(roll({ notes: thirtySeconds, width: 5 + 48, height: 2 })[1]!).length,
+    5 + 48
+  )
+})
+
 test('tells the newest layer from older ones by colour and by mark', (t) => {
   const [, row] = roll({
     notes: [note(C4, 0, PPQ), note(C4, 2 * PPQ, PPQ, true)],

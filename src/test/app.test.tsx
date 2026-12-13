@@ -288,6 +288,17 @@ const recordingOutput = (
   }
 }
 
+test('keys that arrive in one read all play', async (t) => {
+  const { events, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('adg') // A chord typed in a terminal without key events
+  t.true(await eventually(() => events.length >= 3))
+  t.deepEqual(events.slice(0, 3), ['on 60', 'on 64', 'on 67'])
+  t.true(await eventually(() => lastFrame()?.includes('C major')))
+  unmount()
+})
+
 test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
@@ -528,6 +539,41 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   stdin.write('\u{1B}[114u') // R
   t.true(await eventually(() => lastFrame()?.includes('Piano roll: auto')))
   t.deepEqual(kept, ['below', 'beside', 'off', 'auto'])
+  unmount()
+})
+
+test('8 moves the snap grid on through 1/32, shows it and keeps the choice', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    loop: { quantize: '1/16' },
+    onQuantizeChange(quantize) {
+      kept.push(quantize)
+      return quantize === 'off'
+        ? "Couldn't save it to settings.json"
+        : undefined
+    },
+  })
+  await reading(stdin)
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/16')))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('Snap to 1/32 notes')))
+  t.true(lastFrame()?.includes('snap 1/32'))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('snap (now 1/32)')))
+  stdin.write('?')
+  await delay(20)
+  stdin.write('8')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes("Snap off. Couldn't save it to settings.json")
+    )
+  )
+  t.false(lastFrame()?.includes('snap 1/'))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/4')))
+  t.deepEqual(kept, ['1/32', 'off', '1/4'])
   unmount()
 })
 
