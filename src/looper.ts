@@ -1,4 +1,10 @@
 import { beatsBetween } from '@gfargo/tsoundkit/click'
+import {
+  gridTicks,
+  nextQuantize,
+  snapTick,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import { PLAIN_VELOCITY } from './notes.js'
@@ -32,12 +38,13 @@ export const MAX_TEMPO = 240
 */
 export type LooperState = 'stopped' | 'armed' | 'first' | 'playing' | 'overdub'
 
-export type Quantize = 'off' | '1/4' | '1/8' | '1/16'
+export { QUANTIZE_STEPS, type Quantize } from '@gfargo/tsoundkit/quantize'
 
-export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
-
+/**
+How far apart the snap grid's lines are, in ticks. 0 when off.
+*/
 export const quantizeTicks = (quantize: Quantize): number =>
-  quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
+  gridTicks(quantize, PPQ)
 
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
@@ -412,10 +419,14 @@ export class Looper {
     this.changed()
   }
 
-  cycleQuantize(): void {
-    const index = QUANTIZE_STEPS.indexOf(this.quantize)
-    this.quantize = QUANTIZE_STEPS[(index + 1) % QUANTIZE_STEPS.length]!
+  /**
+  Move on to the next snap grid: off, 1/4, 1/8, 1/16, 1/32, then off again.
+  Returns the new grid.
+  */
+  cycleQuantize(): Quantize {
+    this.quantize = nextQuantize(this.quantize)
     this.changed()
+    return this.quantize
   }
 
   /**
@@ -782,8 +793,7 @@ export class Looper {
   }
 
   private snap(tick: number): number {
-    const grid = quantizeTicks(this.quantize)
-    return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+    return snapTick(tick, this.quantize, PPQ)
   }
 
   /**

@@ -93,3 +93,17 @@ test('the help writes the shared keys as before', (t) => {
     'Ctrl+C',
   ])
 })
+
+test('the help says which grid the snap key is on', (t) => {
+  const row = (lines: Array<[string, string]>) =>
+    lines.find(([keys]) => keys.includes('8'))![1]
+  t.is(row(helpLines()), 'loop click on / off, snap to a grid, save as MIDI')
+  t.is(
+    row(helpLines('1/32')),
+    'loop click on / off, snap (now 1/32), save as MIDI'
+  )
+  t.is(
+    row(helpLines('off')),
+    'loop click on / off, snap (now off), save as MIDI'
+  )
+})
