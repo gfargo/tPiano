@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { parseQuantize, quantizeProblem } from '@gfargo/tsoundkit/quantize'
 import {
@@ -6,6 +7,7 @@ import {
   settingsPath,
   SHARED_SETTINGS,
   type SettingValues,
+  updateSettings,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import type { SoundName } from './audio/sounds.js'
@@ -194,10 +196,12 @@ export const resolveOptions = ({
   for (const [name, value] of Object.entries(loaded.values) as Array<
     [keyof Settings, Settings[keyof Settings]]
   >) {
-    const problem = optionProblem(
-      name,
-      typeof value === 'string' ? nonEmpty(value) : value
-    )
+    // A blank string would be taken as not set and pass every check, so it
+    // is skipped here rather than stored.
+    const problem =
+      typeof value === 'string' && nonEmpty(value) === undefined
+        ? `--${name} was empty`
+        : optionProblem(name, value)
     if (problem === undefined) {
       Object.assign(fromFile, { [name]: value })
     } else {
@@ -238,4 +242,30 @@ export const resolveOptions = ({
     withGrid(typed)
   )
   return { options, flagProblems, fileProblems, file }
+}
+
+/**
+Save choices in the settings file and keep the rest of it. `text` is what
+the player should know: why it couldn't be saved, or where a file with a
+mistake in it was kept before it was replaced.
+*/
+export const keepSettings = (
+  file: string,
+  values: Settings
+): { saved: boolean; text?: string } => {
+  try {
+    const backup = updateSettings(file, values)
+    return backup === undefined
+      ? { saved: true }
+      : {
+          saved: true,
+          // The copy is beside the file, so its name is enough, and fits.
+          text: `Your settings file had a mistake, so it was kept as ${path.basename(backup)}`,
+        }
+  } catch (error) {
+    return {
+      saved: false,
+      text: `Couldn't save it to ${file}: ${(error as Error).message}`,
+    }
+  }
 }

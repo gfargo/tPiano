@@ -436,6 +436,18 @@ export class Looper {
   notes were played.
   */
   playStop(heard = this.heard): void {
+    if (this.running) {
+      this.stopKeepingTake(heard)
+    } else {
+      this.play()
+    }
+  }
+
+  /**
+  Stop the way the play/stop key does: a first take with notes in it is
+  kept, closed to whole bars, where `stop` would throw it away.
+  */
+  stopKeepingTake(heard = this.heard): void {
     if (
       this.state === 'first' &&
       this.recording !== undefined &&
@@ -444,11 +456,7 @@ export class Looper {
       this.closeFirstLoop(heard)
     }
 
-    if (this.running) {
-      this.stop(heard)
-    } else {
-      this.play()
-    }
+    this.stop(heard)
   }
 
   /**

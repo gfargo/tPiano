@@ -3,7 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { settingsPath } from '@gfargo/tsoundkit/settings'
-import { APP, DEFAULT_OPTIONS, resolveOptions } from '../options.js'
+import {
+  APP,
+  DEFAULT_OPTIONS,
+  keepSettings,
+  resolveOptions,
+} from '../options.js'
 
 /**
 Environment variables, named in camel case: tpianoStream is TPIANO_STREAM.
@@ -184,6 +189,28 @@ test('a setting the file gets wrong is skipped and named', (t) => {
   remove()
 })
 
+test('a blank setting in the file is skipped and named', (t) => {
+  const { file, remove } = withFile(
+    JSON.stringify({
+      roll: ' ',
+      output: '',
+      sound: '  ',
+      quantize: '',
+      player: ' ',
+      tempo: 110,
+    })
+  )
+  const { options, fileProblems } = resolveOptions({ flags: {}, file })
+  t.deepEqual(options, { ...DEFAULT_OPTIONS, tempo: 110 })
+  t.deepEqual(
+    fileProblems.toSorted(),
+    ['output', 'player', 'quantize', 'roll', 'sound'].map(
+      (name) => `"${name}" in ${file} was empty, so it was skipped`
+    )
+  )
+  remove()
+})
+
 test('a broken settings file is named, and tPiano starts anyway', (t) => {
   const { file, remove } = withFile('{"tempo": 110,')
   const { options, fileProblems } = resolveOptions({ flags: {}, file })
@@ -243,4 +270,39 @@ test('the settings file lives in tPiano’s config folder on each platform', (t)
     }),
     String.raw`C:\Users\pat\AppData\Roaming\tpiano\settings.json`
   )
+})
+
+test('a choice is kept in the settings file with the rest of it', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ tempo: 110 }))
+  t.deepEqual(keepSettings(file, { roll: 'below' }), { saved: true })
+  t.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+    tempo: 110,
+    roll: 'below',
+  })
+  remove()
+})
+
+test('a settings file with a mistake is kept aside before a choice replaces it', (t) => {
+  const broken = '{"tempo": 110, "output": "sox",'
+  const { file, remove } = withFile(broken)
+  const { saved, text } = keepSettings(file, { roll: 'below' })
+  t.true(saved)
+  t.is(
+    text,
+    'Your settings file had a mistake, so it was kept as settings.json.bak'
+  )
+  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), broken)
+  t.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { roll: 'below' })
+  remove()
+})
+
+test('a choice that cannot be saved says why', (t) => {
+  const { file, remove } = withFile(undefined)
+  // The settings file's folder is a file, so nothing can be saved in it.
+  fs.writeFileSync(path.join(path.dirname(file), 'blocked'), '')
+  const blocked = path.join(path.dirname(file), 'blocked', 'settings.json')
+  const { saved, text } = keepSettings(blocked, { roll: 'below' })
+  t.false(saved)
+  t.true(text?.startsWith(`Couldn't save it to ${blocked}: `))
+  remove()
 })

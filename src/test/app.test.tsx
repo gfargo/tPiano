@@ -1618,3 +1618,83 @@ test('the offer says as much as the window has room for', (t) => {
   )
   t.is(offerText(LAST_LOOP, 42), 'Tab: last loop. Other keys: start fresh')
 })
+
+/**
+Make the test terminal `columns` wide, as a resize does.
+*/
+const resize = (
+  stdout: ReturnType<typeof renderApp>['stdout'],
+  columns: number
+) => {
+  Object.defineProperty(stdout, 'columns', {
+    get: () => columns,
+    configurable: true,
+  })
+  stdout.emit('resize')
+}
+
+test('two arrow presses in one read move two octaves', async (t) => {
+  const { lastFrame, stdin, stdout, unmount } = renderApp({
+    initialOctaves: 4,
+  })
+  resize(stdout, 160)
+  t.true(await reading(stdin))
+  t.true(await eventually(() => lastFrame()?.includes('C8')))
+  stdin.write('\u{1B}[D\u{1B}[D') // ← twice
+  t.true(await eventually(() => !lastFrame()?.includes('C7')))
+  t.true(lastFrame()?.includes('C6'))
+  stdin.write('\u{1B}[C\u{1B}[C') // → twice
+  t.true(await eventually(() => lastFrame()?.includes('C8')))
+  unmount()
+})
+
+test('→ in a narrow window keeps the octaves asked for', async (t) => {
+  const { lastFrame, stdin, stdout, unmount } = renderApp({
+    initialOctaves: 4,
+  })
+  resize(stdout, 160)
+  t.true(await reading(stdin))
+  t.true(await eventually(() => lastFrame()?.includes('C8')))
+  // Two octaves fit.
+  resize(stdout, 100)
+  t.true(await eventually(() => !lastFrame()?.includes('C7')))
+  stdin.write('\u{1B}[C') // →
+  await delay(40)
+  resize(stdout, 160)
+  t.true(await eventually(() => lastFrame()?.includes('C8')))
+  unmount()
+})
+
+test('two R presses in one read move the roll on twice', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onRollChange(roll) {
+      kept.push(roll)
+      return undefined
+    },
+  })
+  t.true(await reading(stdin))
+  // R down and up, twice
+  stdin.write('\u{1B}[114u\u{1B}[114;1:3u\u{1B}[114u\u{1B}[114;1:3u')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: beside the keyboard')
+    )
+  )
+  t.deepEqual(kept, ['below', 'beside'])
+  unmount()
+})
+
+test('\\ twice in one read clears the loop', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('\r')
+  t.true(await eventually(() => lastFrame()?.includes('counting in')))
+  stdin.write('\\\\')
+  t.true(await eventually(() => lastFrame()?.includes('Enter records')))
+  t.false(lastFrame()?.includes('Press \\ again'))
+  unmount()
+})

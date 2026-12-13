@@ -4,6 +4,7 @@ import {
   layoutKeyboard,
   notesPastEdge,
   octavesThatFit,
+  stepOctaves,
 } from '../components/keyboard.js'
 import { midiFor } from '../notes.js'
 
@@ -136,4 +137,15 @@ test('marks the right edge when keys play past it, and lights it', (t) => {
     stateOf: () => 'idle',
   })
   t.is(wide[0]!.length, keyboardWidth(2))
+})
+
+test('← and → step from the octaves shown, and keep a choice the window cannot show', (t) => {
+  t.is(stepOctaves(1, 4, 1), 2)
+  t.is(stepOctaves(2, 4, -1), 1)
+  t.is(stepOctaves(1, 4, -1), 1)
+  t.is(stepOctaves(4, 4, 1), 4)
+  // Four asked for, two fit: → can't show more, so four stays asked for.
+  t.is(stepOctaves(4, 2, 1), 4)
+  // ← steps down from the two shown.
+  t.is(stepOctaves(4, 2, -1), 1)
 })

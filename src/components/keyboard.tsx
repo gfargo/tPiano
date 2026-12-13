@@ -78,6 +78,20 @@ export const octavesThatFit = (columns: number, most: number): number => {
   return octaves
 }
 
+/**
+The octaves to show after ← (-1) or → (+1), from the octaves asked for and
+the most the window fits. A key that can't change what's shown leaves the
+choice alone, so a narrow window doesn't lower it.
+*/
+export const stepOctaves = (
+  wanted: number,
+  most: number,
+  step: 1 | -1
+): number => {
+  const next = Math.max(1, Math.min(wanted, most)) + step
+  return next < 1 || next > most ? wanted : next
+}
+
 const whiteBackground = (state: KeyState, inRange: boolean): string => {
   if (!inRange) {
     return 'gray'
