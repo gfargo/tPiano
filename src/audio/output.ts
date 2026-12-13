@@ -534,6 +534,10 @@ export type OpenOutputOptions = {
   A custom file player command.
   */
   fileCommand?: string
+  /**
+  How late the stream player plays, in seconds, in place of its usual delay.
+  */
+  latency?: number
   platform?: NodeJS.Platform
   /**
   For tests: how players are found, how stream players are started, and the
@@ -595,6 +599,7 @@ export const openOutput = async (
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
+    playerLatency: options.latency,
     players: streamCandidates,
     available: isAvailable,
     launch: options.launch,

@@ -138,6 +138,46 @@ Run `tpiano --help` for every option and key:
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`    |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                       |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                          |
+| `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))     |
+
+### Settings
+
+tPiano reads options from a settings file too, so you don't have to type them each time. It's a JSON file in tPiano's config folder:
+
+| System  | Settings file                                                                |
+| ------- | ---------------------------------------------------------------------------- |
+| Linux   | `~/.config/tpiano/settings.json`, or `$XDG_CONFIG_HOME/tpiano/settings.json` |
+| macOS   | `~/Library/Application Support/tpiano/settings.json`                         |
+| Windows | `%APPDATA%\tpiano\settings.json`                                             |
+
+Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows the path on your machine.
+
+```json
+{
+  "output": "sox",
+  "latency": 0.062,
+  "tempo": 110,
+  "octaves": 3,
+  "quantize": "1/8"
+}
+```
+
+| Setting    | What it holds                                                   |
+| ---------- | --------------------------------------------------------------- |
+| `output`   | The sound output, as for `--output`                             |
+| `stream`   | A command that plays raw audio, as for `--stream`               |
+| `player`   | A command that plays a .wav file, as for `--player`             |
+| `latency`  | How late the sound player plays, in seconds, as for `--latency` |
+| `octave`   | The octave the A key starts on, 0 to 7                          |
+| `octaves`  | Octaves to show, 1 to 4                                         |
+| `tempo`    | The loop tempo, 40 to 240 bpm                                   |
+| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"` or `"1/16"`            |
+| `click`    | `false` for no click while the loop plays, as `--no-click`      |
+| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000    |
+
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone. tPiano didn't keep settings anywhere before, so there's nothing to move.
+
+`latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
 ## Key releases and your terminal
 

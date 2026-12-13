@@ -1,0 +1,204 @@
+import { commandProblem } from '@gfargo/tsoundkit/players'
+import {
+  loadSettings,
+  mergeOptions,
+  settingsPath,
+  SHARED_SETTINGS,
+  type SettingValues,
+} from '@gfargo/tsoundkit/settings'
+import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import { quantizeProblem, secondsProblem, wholeNumberProblem } from './flags.js'
+import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
+import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
+
+/**
+The name tPiano's settings folder goes by.
+*/
+export const APP = 'tpiano'
+
+/**
+Most output latency, in seconds, that --latency and the settings file take.
+*/
+export const MAX_LATENCY = 2
+
+/**
+What tPiano reads from its settings file: the sound settings every app
+shares, and the options that start the piano and the loop.
+*/
+export const SETTINGS = {
+  ...SHARED_SETTINGS,
+  octave: 'number',
+  octaves: 'number',
+  tempo: 'number',
+  quantize: 'string',
+  click: 'boolean',
+  undo: 'number',
+} as const
+
+export type Settings = SettingValues<typeof SETTINGS>
+
+export type Options = {
+  octave: number
+  octaves: number
+  tempo: number
+  quantize: Quantize
+  click: boolean
+  undo: number
+  output?: string
+  /**
+  Commands that play raw audio, or a .wav file.
+  */
+  stream?: string
+  player?: string
+  /**
+  The sound player's delay in seconds, in place of tPiano's guess for it.
+  */
+  latency?: number
+}
+
+export const DEFAULT_OPTIONS: Options = {
+  octave: 4,
+  octaves: 2,
+  tempo: 96,
+  quantize: 'off',
+  click: true,
+  undo: DEFAULT_UNDO_STEPS,
+}
+
+/**
+Why an option's value can't be used, named after the flag, or nothing when
+it is fine or not set.
+*/
+export const optionProblem = (
+  name: keyof Settings,
+  value: Settings[keyof Settings]
+): string | undefined => {
+  if (value === undefined) {
+    return undefined
+  }
+
+  switch (name) {
+    case 'octave': {
+      return wholeNumberProblem(name, value as number, MIN_OCTAVE, MAX_OCTAVE)
+    }
+
+    case 'octaves': {
+      return wholeNumberProblem(name, value as number, 1, 4)
+    }
+
+    case 'tempo': {
+      return wholeNumberProblem(name, value as number, MIN_TEMPO, MAX_TEMPO)
+    }
+
+    case 'undo': {
+      return undoBudgetProblem(value as number)
+    }
+
+    case 'quantize': {
+      return quantizeProblem(value as string)
+    }
+
+    case 'latency': {
+      return secondsProblem(name, value as number, MAX_LATENCY)
+    }
+
+    case 'stream':
+    case 'player': {
+      return commandProblem(`--${name}`, value as string)
+    }
+
+    case 'output':
+    case 'click': {
+      return undefined
+    }
+  }
+}
+
+const nonEmpty = (value: string | undefined): string | undefined =>
+  value === undefined || value.trim() === '' ? undefined : value
+
+export type OptionSources = {
+  /**
+  The flags that were typed. Leave out the ones that weren't.
+  */
+  flags: Settings
+  environment?: NodeJS.ProcessEnv
+  /**
+  The settings file. Default: tPiano's in its config folder.
+  */
+  file?: string
+}
+
+export type ResolvedOptions = {
+  options: Options
+  /**
+  Flags that can't be used: tPiano stops with these.
+  */
+  flagProblems: string[]
+  /**
+  What was wrong in the settings file, one line each. Those settings are
+  skipped and tPiano starts anyway.
+  */
+  fileProblems: string[]
+  file: string
+}
+
+/**
+The options tPiano starts with: its defaults, then the settings file, then
+TPIANO_STREAM and TPIANO_PLAYER, then the flags that were typed.
+*/
+export const resolveOptions = ({
+  flags,
+  environment = {},
+  file = settingsPath(APP),
+}: OptionSources): ResolvedOptions => {
+  const loaded = loadSettings(file, SETTINGS)
+  const fileProblems = [...loaded.problems]
+  const fromFile: Settings = {}
+  for (const [name, value] of Object.entries(loaded.values) as Array<
+    [keyof Settings, Settings[keyof Settings]]
+  >) {
+    const problem = optionProblem(
+      name,
+      typeof value === 'string' ? nonEmpty(value) : value
+    )
+    if (problem === undefined) {
+      Object.assign(fromFile, { [name]: value })
+    } else {
+      fileProblems.push(
+        `${problem.replace(`--${name}`, () => `"${name}" in ${file}`)}, so it was skipped`
+      )
+    }
+  }
+
+  const fromEnvironment: Settings = {
+    stream: nonEmpty(environment['TPIANO_STREAM']),
+    player: nonEmpty(environment['TPIANO_PLAYER']),
+  }
+  const typed: Settings = {
+    ...flags,
+    output: nonEmpty(flags.output),
+    stream: nonEmpty(flags.stream),
+    player: nonEmpty(flags.player),
+  }
+  const flagProblems = [
+    ...(
+      Object.entries(typed) as Array<[keyof Settings, Settings[keyof Settings]]>
+    ).map(([name, value]) => optionProblem(name, value)),
+    // The environment's commands are checked as their own.
+    ...(['stream', 'player'] as const).map((name) =>
+      typed[name] === undefined
+        ? commandProblem(`TPIANO_${name.toUpperCase()}`, fromEnvironment[name])
+        : undefined
+    ),
+  ].filter((problem) => problem !== undefined)
+  // Each layer holds only values that were checked, and tPiano stops on a
+  // flag that failed, so every value here can be used.
+  const options = mergeOptions<Options>(
+    DEFAULT_OPTIONS,
+    fromFile as Partial<Options>,
+    fromEnvironment as Partial<Options>,
+    typed as Partial<Options>
+  )
+  return { options, flagProblems, fileProblems, file }
+}

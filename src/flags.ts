@@ -27,3 +27,16 @@ export const quantizeProblem = (
 
 export const isQuantize = (value: string): value is Quantize =>
   (QUANTIZE_STEPS as readonly string[]).includes(value)
+
+/**
+Checks a flag in seconds, such as --latency. Returns why it can't be used,
+or nothing when it is fine.
+*/
+export const secondsProblem = (
+  name: string,
+  value: number,
+  max: number
+): string | undefined =>
+  Number.isFinite(value) && value >= 0 && value <= max
+    ? undefined
+    : `--${name} must be a number of seconds from 0 to ${max}`

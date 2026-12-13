@@ -422,6 +422,24 @@ test('a stream player that keeps running is used', async (t) => {
   output.close()
 })
 
+test('a latency setting replaces the player’s usual delay', async (t) => {
+  const opened = async (latency?: number) => {
+    const { output } = await openOutput(fakeSamples(), {
+      streamCommand: 'sleep 5',
+      latency,
+    })
+    const { stream } = output as StreamOutput
+    output.close()
+    return stream.latency
+  }
+
+  const short = await opened(0.1)
+  const long = await opened(0.25)
+  // Everything else in the delay stays the same.
+  t.true(Math.abs(long - short - 0.15) < 1e-9)
+  t.not(await opened(), long)
+})
+
 test('a missing stream player command is called missing', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     streamCommand: 'tpiano-no-such-player --rate {rate}',
