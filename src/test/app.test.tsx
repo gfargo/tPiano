@@ -5,7 +5,8 @@ import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import App, { offerText, type AppProps } from '../app.js'
+import App, { MIN_COLUMNS, MIN_ROWS, offerText, type AppProps } from '../app.js'
+import { helpSections } from '../keys.js'
 import {
   SilentOutput,
   type NoteOutput,
@@ -49,6 +50,24 @@ const reading = async (stdin: { listenerCount(event: string): number }) =>
 
 const renderApp = (props: AppProps = {}) => render(<App {...props} />)
 
+const PAGE_DOWN = '\u{1B}[6~'
+const PAGE_UP = '\u{1B}[5~'
+
+/**
+Make the test terminal `columns` by `rows`, as a resize does.
+*/
+const resizeTo = (
+  stdout: ReturnType<typeof renderApp>['stdout'],
+  columns: number,
+  rows: number
+) => {
+  Object.defineProperties(stdout, {
+    columns: { get: () => columns, configurable: true },
+    rows: { get: () => rows, configurable: true },
+  })
+  stdout.emit('resize')
+}
+
 test('renders the piano and controls', (t) => {
   const { lastFrame, unmount } = renderApp()
   const frame = lastFrame() ?? ''
@@ -75,18 +94,19 @@ test('opens and closes the help', async (t) => {
   stdin.write('?')
   await delay(20)
   t.true(
-    await eventually(() => lastFrame()?.includes('Key release: estimated'))
+    await eventually(() => lastFrame()?.includes('Key releases: estimated'))
   )
   t.true(
     await eventually(() =>
       lastFrame()?.includes('tap it on, tap again to let go')
     )
   )
-  t.true(lastFrame()?.includes('Ctrl+Z'))
   t.true(lastFrame()?.includes('play notes (Shift: louder)'))
+  stdin.write(PAGE_DOWN)
+  t.true(await eventually(() => lastFrame()?.includes('Ctrl+Z')))
   stdin.write('\u{1B}')
   await delay(60)
-  t.false(lastFrame()?.includes('Key release'))
+  t.false(lastFrame()?.includes('Key releases'))
   unmount()
 })
 
@@ -94,10 +114,10 @@ test('/ opens and closes the help as well as ?', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
   stdin.write('/')
-  t.true(await eventually(() => lastFrame()?.includes('Key release')))
+  t.true(await eventually(() => lastFrame()?.includes('Key releases')))
   stdin.write('/')
   await delay(60)
-  t.false(lastFrame()?.includes('Key release'))
+  t.false(lastFrame()?.includes('Key releases'))
   unmount()
 })
 
@@ -109,7 +129,9 @@ test('the help says to hold the pedal where releases are reported', async (t) =>
   await delay(20)
   stdin.write('\u{1B}[47;2u') // ? (Shift+/) down
   await delay(20)
-  t.true(await eventually(() => lastFrame()?.includes('Key release: reported')))
+  t.true(
+    await eventually(() => lastFrame()?.includes('Key releases: reported'))
+  )
   t.true(
     await eventually(() =>
       lastFrame()?.includes('sustain pedal (hold it down)')
@@ -1716,5 +1738,115 @@ test('\\ twice in one read clears the loop', async (t) => {
   stdin.write('\\\\')
   t.true(await eventually(() => lastFrame()?.includes('Enter records')))
   t.false(lastFrame()?.includes('Press \\ again'))
+  unmount()
+})
+
+test('the help fits on one page in a tall window', async (t) => {
+  const { lastFrame, stdin, stdout, unmount } = renderApp()
+  resizeTo(stdout, 100, 30)
+  t.true(await reading(stdin))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('Ctrl+C')))
+  t.true(lastFrame()?.includes("A S D F G H J K L ; '"))
+  t.false(lastFrame()?.includes('more below'))
+  t.true(lastFrame()?.includes('? or Esc closes help'))
+  t.false(lastFrame()?.includes('PgDn'))
+  unmount()
+})
+
+for (const [columns, rows] of [
+  [80, 24],
+  [60, 20],
+  [MIN_COLUMNS, MIN_ROWS],
+] as const) {
+  test(`every key in the help can be reached at ${columns}×${rows}`, async (t) => {
+    const { lastFrame, stdin, stdout, unmount } = renderApp()
+    resizeTo(stdout, columns, rows)
+    t.true(await reading(stdin))
+    stdin.write('?')
+    t.true(await eventually(() => lastFrame()?.includes('more below')))
+    t.true(lastFrame()?.includes('PgDn PgUp turn pages'))
+    let seen = lastFrame() ?? ''
+    for (
+      let page = 0;
+      page < 12 && !seen.includes('more above (page');
+      page++
+    ) {
+      const before = lastFrame()
+      stdin.write(PAGE_DOWN)
+      // eslint-disable-next-line no-await-in-loop
+      t.true(await eventually(() => lastFrame() !== before))
+      seen += lastFrame() ?? ''
+    }
+
+    t.regex(
+      lastFrame() ?? '',
+      /↑ more above \(page (?<page>\d+) of \k<page>\)/v
+    )
+    for (const [keys] of helpSections().flatMap(([, keyRows]) => keyRows)) {
+      t.true(seen.includes(keys), keys)
+    }
+
+    unmount()
+  })
+}
+
+test('Page Up and Down turn the help, and ↑ ↓ still move the octave', async (t) => {
+  const { lastFrame, stdin, stdout, unmount } = renderApp()
+  resizeTo(stdout, 60, 20)
+  t.true(await reading(stdin))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('page 1 of 3')))
+  stdin.write('\u{1B}[A') // ↑
+  t.true(await eventually(() => lastFrame()?.includes('octave 5')))
+  t.true(lastFrame()?.includes('page 1 of 3'))
+  stdin.write(PAGE_DOWN)
+  t.true(await eventually(() => lastFrame()?.includes('page 2 of 3')))
+  stdin.write('\u{1B}[B') // ↓
+  t.true(await eventually(() => lastFrame()?.includes('octave 4')))
+  t.true(lastFrame()?.includes('page 2 of 3'))
+  stdin.write(PAGE_DOWN + PAGE_DOWN) // Two in one read, one past the end
+  t.true(await eventually(() => lastFrame()?.includes('page 3 of 3')))
+  stdin.write(PAGE_UP)
+  t.true(await eventually(() => lastFrame()?.includes('page 2 of 3')))
+  // Closed and opened again, the help starts on its first page.
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes("A–' play")))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('page 1 of 3')))
+  unmount()
+})
+
+test('Page Down in the help leaves the last loop offered', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, stdout, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  resizeTo(stdout, 60, 20)
+  t.true(await reading(stdin))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('page 1 of 3')))
+  stdin.write(PAGE_DOWN)
+  t.true(await eventually(() => lastFrame()?.includes('page 2 of 3')))
+  t.false(lastFrame()?.includes('Starting fresh'))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('Tab')))
+  t.false(lastFrame()?.includes('Starting fresh'))
+  unmount()
+})
+
+test('the help says how --sync works under its keys', async (t) => {
+  const link = new FakeLink('follower', {}, ['tdrums', 'tpiano'])
+  const { lastFrame, stdin, stdout, unmount } = renderApp({ sync: link })
+  resizeTo(stdout, 100, 30)
+  t.true(await reading(stdin))
+  stdin.write('?')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('In time with other apps (--sync)')
+    )
+  )
+  t.true(lastFrame()?.includes('Key releases: estimated'))
   unmount()
 })

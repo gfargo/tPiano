@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
@@ -48,7 +48,8 @@ import {
   velocityFor,
 } from './notes.js'
 import { chordName } from './chords.js'
-import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
+import { helpFooter, helpFor, helpPageKey } from './help.js'
+import { KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { Take, takeToMidi } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -166,22 +167,6 @@ footer. Below it, a message asks for a bigger window.
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
 
-/**
-How the pedal works, which depends on whether key releases are reported.
-*/
-const pedalText: Record<InputMode, string> = {
-  unknown: 'sustain pedal',
-  native: 'sustain pedal (hold it down)',
-  estimated: 'sustain pedal (tap it on, tap again to let go)',
-}
-
-const modeText: Record<InputMode, string> = {
-  unknown: 'waiting for the first key',
-  native: 'reported by your terminal',
-  estimated:
-    "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
-}
-
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
@@ -234,6 +219,7 @@ export default function App({
   const [muted, setMuted] = useState(initiallyMuted || !hasSound)
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
+  const [helpPage, setHelpPage] = useState(0)
   const [error, setError] = useState<string | undefined>()
   // With --last-loop the loop from last time opens at once; otherwise
   // it's offered. Asked for a sound this player can't play: say so at the
@@ -610,6 +596,15 @@ export default function App({
     Math.min(octave, MAX_OCTAVE + 1 - drawnOctaves)
   )
 
+  const { help: helpProps, pages: helpPages } = helpFor({
+    quantize: looper?.quantize,
+    mode,
+    synced: sync !== undefined,
+    width: width - 2,
+    height,
+  })
+  const shownHelpPage = Math.min(helpPage, helpPages - 1)
+
   const changeRoll = (next: RollSetting) => {
     liveRef.current.roll = next
     setRoll(next)
@@ -886,12 +881,23 @@ export default function App({
       changeSounding(new Set())
     } else if (action === 'help') {
       setShowHelp((previous) => !previous)
+      setHelpPage(0)
     }
   }
 
   useInput((input, key) => {
     for (const [character, characterKey] of splitKeys(input, key)) {
-      if (!offerKey(character, characterKey)) {
+      const step = showHelp ? helpPageKey(characterKey) : 0
+      if (step !== 0) {
+        // Two presses in one read turn two pages. The window may have left
+        // the help fewer pages since the last one.
+        setHelpPage((previous) =>
+          Math.max(
+            0,
+            Math.min(helpPages - 1, Math.min(previous, helpPages - 1) + step)
+          )
+        )
+      } else if (!offerKey(character, characterKey)) {
         handleKey(character, characterKey)
       }
     }
@@ -994,12 +1000,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <Help
-            width={width - 2}
-            mode={mode}
-            synced={sync !== undefined}
-            looper={looper}
-          />
+          <HelpScreen {...helpProps} keyRelease={mode} page={shownHelpPage} />
         </Box>
       ) : (
         <PlayArea
@@ -1021,11 +1022,7 @@ export default function App({
           notice={sync ? restingWith(syncStatus(sync), notice) : notice}
         />
         <Text dimColor wrap="truncate-end">
-          {showHelp
-            ? '? or Esc closes help'
-            : width - 2 >= FOOTER.length
-              ? FOOTER
-              : NARROW_FOOTER}
+          {showHelp ? helpFooter(helpPages) : footer(width - 2)}
         </Text>
       </Box>
     </Box>
@@ -1297,55 +1294,8 @@ The sync status, and a notice after it if there is one.
 const restingWith = (status: string, notice: string): string =>
   notice.trim() === '' ? status : `${status}  ${notice}`
 
-type HelpProps = {
-  readonly width: number
-  readonly mode: InputMode
-  /**
-  Playing in time with other apps, from --sync.
-  */
-  readonly synced: boolean
-  /**
-  The loop, whose snap grid the help names.
-  */
-  readonly looper: Looper | undefined
-}
-
-/**
-Every key, one to a line, with how this terminal reports key releases.
-*/
-function Help({ width, mode, synced, looper }: HelpProps) {
-  const help = helpLines(looper?.quantize)
-  const keyWidth = Math.max(...help.map(([keys]) => keys.length)) + 2
-  const rows = help.map(([keys, text]): [string, string] =>
-    keys === 'Space' ? [keys, pedalText[mode]] : [keys, text]
-  )
-  return (
-    // Rows keep their height in a short window; the end is cut off instead.
-    <Box flexDirection="column" flexShrink={0}>
-      {rows.map(([keys, text]) => (
-        <Box key={keys} flexShrink={0}>
-          <Box width={keyWidth} flexShrink={0}>
-            <Text bold>{keys}</Text>
-          </Box>
-          <Text wrap="truncate-end">{text}</Text>
-        </Box>
-      ))}
-      <Box marginTop={1} width={width} flexShrink={0}>
-        <Text dimColor wrap="wrap">
-          Key release: {modeText[mode]}
-        </Text>
-      </Box>
-      {synced ? (
-        <Box width={width} flexShrink={0}>
-          <Text dimColor wrap="wrap">
-            In time with other apps (--sync): the loop starts on their bar, and
-            a tempo change goes to all of them.
-          </Text>
-        </Box>
-      ) : null}
-    </Box>
-  )
-}
+const footer = (width: number): string =>
+  width >= FOOTER.length ? FOOTER : NARROW_FOOTER
 
 function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   if (!set.has(value)) {

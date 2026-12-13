@@ -67,10 +67,11 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `M`                    | Mute                                   |
 | `Esc`                  | All notes off, or close help           |
 | `?`                    | Show or hide the help                  |
+| `PgDn` / `PgUp`        | Turn the help's pages                  |
 | `Ctrl+Z`               | Suspend (`fg` brings it back)          |
 | `Ctrl+C`               | Quit                                   |
 
-The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Looping
 
@@ -306,6 +307,7 @@ src/
 ├── flags.ts                   Checks option values
 ├── app.tsx                    The app: input handling, state and layout
 ├── keys.ts                    The keys shared with tDrums and tBand, and the help
+├── help.ts                    Lays the help out for the window, and turns its pages
 ├── tap-filter.ts              Tells taps from auto-repeat without key releases
 ├── midi.ts                    Saves the loop as a MIDI file
 ├── components/keyboard.tsx    Draws the piano

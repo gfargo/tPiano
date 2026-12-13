@@ -137,6 +137,7 @@ const cli = readFlags(() =>
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
+    PgDn / PgUp                 turn the help's pages in a small window
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
 
