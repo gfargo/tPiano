@@ -37,9 +37,8 @@ const xoConfig = [
     rules: { 'no-bitwise': 'off' },
   },
   {
-    // WAV decoding reads 24-bit samples byte by byte, and MIDI files are
-    // written byte by byte.
-    files: ['src/audio/wav.ts', 'src/midi.ts'],
+    // WAV decoding reads 24-bit samples byte by byte.
+    files: ['src/audio/wav.ts'],
     rules: { 'no-bitwise': 'off' },
   },
   {
