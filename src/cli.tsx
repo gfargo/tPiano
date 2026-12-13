@@ -11,10 +11,13 @@ import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
+import { keepLoop } from './keep-loop.js'
+import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { APP, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
 const settingsFile = settingsPath(APP)
+const loopFile = loopPath(APP)
 
 const cli = meow(
   String.raw`
@@ -54,6 +57,16 @@ const cli = meow(
                    recorded where they were heard, allowing for it.
     --calibrate    Before the piano starts, measure the latency by tapping
                    Space along to a click, and save it in the settings file
+    --last-loop    Open the loop kept from last time straight away
+    --fresh        Start without offering the loop kept from last time
+
+  Your loop
+    Once you record a loop it is saved as you go, and when you quit, in
+    ${loopFile}
+    with its tempo, grid and click. At the next start Tab opens and plays
+    it; any other key starts fresh, and the new loop replaces it once you
+    record one. --tempo, --quantize and --no-click typed with it win over
+    the loop's own.
 
   Settings
     Options can also be kept in ${settingsFile}
@@ -124,6 +137,8 @@ const cli = meow(
       latency: { type: 'number' },
       calibrate: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
+      lastLoop: { type: 'boolean', default: false },
+      fresh: { type: 'boolean', default: false },
     },
   }
 )
@@ -145,10 +160,27 @@ const { options, flagProblems, fileProblems } = resolveOptions({
   environment: process.env,
   file: settingsFile,
 })
+if (cli.flags.lastLoop && cli.flags.fresh) {
+  flagProblems.push('Use --last-loop or --fresh, not both')
+}
+
 if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
 }
+
+// The loop kept from last time, with the tempo, grid and click typed now
+// in place of its own.
+const kept = cli.flags.fresh ? {} : readLoop(loopFile)
+const lastLoop: KeptLoop | undefined = kept.loop && {
+  ...kept.loop,
+  ...(cli.flags.tempo !== undefined && { tempo: options.tempo }),
+  ...(cli.flags.quantize !== undefined && { quantize: options.quantize }),
+  ...(cli.flags.click !== undefined && { click: options.click }),
+}
+const openLastLoop = cli.flags.lastLoop && lastLoop !== undefined
+// Opened straight away, the loop's tempo is the one other apps are offered.
+const startTempo = openLastLoop ? lastLoop.tempo : options.tempo
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const samples = new SampleLibrary(
@@ -256,17 +288,30 @@ if (settingsProblems.length > 0) {
   notice = notice === undefined ? problem : `${problem}. ${notice}`
 }
 
+const loopProblem =
+  kept.problem ??
+  (lastLoop === undefined && cli.flags.lastLoop
+    ? 'No loop kept from last time yet, so tPiano starts fresh'
+    : undefined)
+if (loopProblem !== undefined) {
+  notice = notice === undefined ? loopProblem : `${loopProblem}. ${notice}`
+}
+
 // With --sync, lead the other apps or follow the one already leading. If
 // that fails, tPiano plays on its own.
 let sync: BeatLink | undefined
 if (cli.flags.sync) {
   try {
-    sync = await joinSync({ app: SYNC_APP, tempo: options.tempo })
+    sync = await joinSync({ app: SYNC_APP, tempo: startTempo })
   } catch {
     const problem = "Couldn't join the other apps, so tPiano plays on its own"
     notice = notice === undefined ? problem : `${problem}. ${notice}`
   }
 }
+
+// Saves the loop as it changes; closed when the piano closes, and on the
+// signals that close the terminal.
+let closeKeeper: (() => void) | undefined
 
 /**
 Save a choice made with a key in the settings file. Returns why it couldn't,
@@ -289,7 +334,7 @@ const app = render(
     output={output}
     muted={cli.flags.mute}
     loop={{
-      tempo: options.tempo,
+      tempo: startTempo,
       quantize: options.quantize,
       metronome: options.click,
       undoNotes: options.undo,
@@ -297,12 +342,44 @@ const app = render(
     notice={notice}
     sync={sync}
     roll={options.roll}
+    lastLoop={lastLoop}
+    openLastLoop={openLastLoop}
+    keepLoop={(looper, report) => {
+      const keeper = keepLoop({
+        looper,
+        file: loopFile,
+        saved: kept.text,
+        onSave(_file, saves) {
+          if (saves === 1) {
+            report.note('Your loop is kept for next time (it saves as you go)')
+          }
+        },
+        onError(error) {
+          report.problem(`Couldn't keep the loop: ${error.message}`)
+        },
+      })
+      closeKeeper = () => {
+        keeper.close()
+      }
+
+      return closeKeeper
+    }}
     onRollChange={(roll) => keep({ roll })}
     onQuantizeChange={(quantize) => keep({ quantize })}
   />,
   renderOptions
 )
 
+// A closed terminal or a kill still keeps the loop.
+const closeOnSignal = () => {
+  closeKeeper?.()
+  app.unmount()
+}
+
+process.once('SIGHUP', closeOnSignal)
+process.once('SIGTERM', closeOnSignal)
+
 await app.waitUntilExit()
+closeKeeper?.()
 sync?.close()
 output.close()

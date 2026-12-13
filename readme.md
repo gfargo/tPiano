@@ -96,6 +96,14 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
+#### Your loop is kept
+
+Once you've recorded a loop, tPiano saves it a second after each change and again when you quit, with its tempo, grid and click, as `loop.json` in its config folder (beside [the settings file](#settings)). Quitting or closing the terminal doesn't lose it. Nothing is written until a loop has notes, so starting tPiano and quitting without recording leaves the last loop as it was.
+
+At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Tab plays it, any other key starts fresh`. `Tab` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
+
+Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own.
+
 #### Playing with tDrums and tBand
 
 Start tPiano with `--sync`, and tDrums or tBand with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the status line above the footer says which, for example `Sync: following tdrums` or `Sync: leading (tdrums, tband)`.
@@ -159,6 +167,8 @@ Run `tpiano --help` for every option and key:
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                                           |
 | `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))                      |
 | `--calibrate`    | Measure the latency by tapping along to a click, and save it, before the piano starts                |
+| `--last-loop`    | Open the loop kept from last time straight away                                                      |
+| `--fresh`        | Start without offering the loop kept from last time                                                  |
 
 ### Settings
 
@@ -196,7 +206,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000          |
 | `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"` |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, and `quantize`, when you press `8`. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, and `quantize`, when you press `8`. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -283,6 +293,8 @@ src/
 ├── roll-layout.ts             Puts the roll beside or below the keyboard
 ├── components/calibrate.tsx   The latency check (--calibrate)
 ├── looper.ts                  Records and plays back the loop
+├── loop-file.ts               Reads and writes the loop kept between sessions
+├── keep-loop.ts               Saves the loop as it changes and on quit
 ├── sync.ts                    Keeps the loop in time with other apps (--sync)
 ├── audio/
 │   ├── output.ts              Finds a player; streams the mix, or plays files
