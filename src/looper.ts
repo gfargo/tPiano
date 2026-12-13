@@ -1,3 +1,4 @@
+import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 
 /**
@@ -35,15 +36,6 @@ export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
 
 export const quantizeTicks = (quantize: Quantize): number =>
   quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
-
-/**
-Taps further apart than this, in seconds, start a new count.
-*/
-const TAP_WINDOW = 2.5
-/**
-How many taps the tempo is averaged over.
-*/
-const TAPS_KEPT = 5
 
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
@@ -234,9 +226,9 @@ export class Looper {
   */
   private alignedTick: number | undefined
   /**
-  Recent taps of the tempo key, in seconds.
+  Taps of the tempo key, timed the same way as in tDrums and tBand.
   */
-  private taps: number[] = []
+  private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   /**
   Recorded notes that can be taken back one at a time, newest first.
   */
@@ -381,24 +373,16 @@ export class Looper {
   }
 
   /**
-  Tap the beat to set the tempo: the average gap of the last few taps, like
-  tBand's. Returns the new tempo, or nothing after a first tap.
+  Tap the beat to set the tempo: the average gap of the last few taps, as in
+  tDrums and tBand. Returns the new tempo, or nothing after a first tap.
   */
   tap(heard = this.engine.frame): number | undefined {
-    const now = heard / this.engine.sampleRate
-    this.taps = [
-      ...this.taps.filter((time) => now - time < TAP_WINDOW),
-      now,
-    ].slice(-TAPS_KEPT)
-    if (this.taps.length < 2) {
+    const tempo = this.tapTempo.tap(heard / this.engine.sampleRate)
+    if (tempo === undefined) {
       return undefined
     }
 
-    const gaps = this.taps
-      .slice(1)
-      .map((time, index) => time - this.taps[index]!)
-    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
-    this.setTempo(60 / average)
+    this.setTempo(tempo)
     return this.tempo
   }
 

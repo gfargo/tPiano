@@ -446,6 +446,25 @@ test('tapping sets the tempo from the average of the last taps', (t) => {
   t.is(looper.tap(), 60)
 })
 
+test('tapping follows the last five taps and stops at 40 bpm', (t) => {
+  const { engine, looper } = newLooper()
+  looper.tap()
+  // Two seconds apart is 30 bpm, below tPiano's slowest tempo.
+  engine.advance(RATE * 2)
+  t.is(looper.tap(), 40)
+  // Two quick taps: two seconds and two half seconds over three gaps is a
+  // beat a second.
+  engine.advance(RATE / 2)
+  looper.tap()
+  engine.advance(RATE / 2)
+  t.is(looper.tap(), 60)
+  // Two more and the slow gap is no longer among the last five taps.
+  engine.advance(RATE / 2)
+  looper.tap()
+  engine.advance(RATE / 2)
+  t.is(looper.tap(), 120)
+})
+
 test('tapped tempos stay in range and keep the loop in place', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)
