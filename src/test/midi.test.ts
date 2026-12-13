@@ -5,45 +5,7 @@ import path from 'node:path'
 import test from 'ava'
 import { BAR_TICKS, PPQ } from '../looper.js'
 import { loopToMidi, writeNewFile } from '../midi.js'
-
-/**
-Read back the events of a type-0 file written by loopToMidi.
-*/
-const readMidi = (data: Uint8Array) => {
-  const buffer = Buffer.from(data)
-  const header = {
-    tag: buffer.toString('latin1', 0, 4),
-    format: buffer.readUInt16BE(8),
-    tracks: buffer.readUInt16BE(10),
-    division: buffer.readUInt16BE(12),
-  }
-  const length = buffer.readUInt32BE(18)
-  const events: Array<{ tick: number; bytes: number[] }> = []
-  let at = 22
-  let tick = 0
-  while (at < 22 + length) {
-    let delta = 0
-    let byte: number
-    do {
-      byte = buffer[at++]!
-      delta = delta * 128 + (byte % 128)
-    } while (byte >= 128)
-
-    tick += delta
-    const status = buffer[at]!
-    let size = 3
-    if (status === 0xff) {
-      size = 3 + buffer[at + 2]!
-    } else if (status >= 0xc0 && status < 0xe0) {
-      size = 2
-    }
-
-    events.push({ tick, bytes: [...buffer.subarray(at, at + size)] })
-    at += size
-  }
-
-  return { header, track: buffer.toString('latin1', 14, 18), events }
-}
+import { readMidi } from './helpers.js'
 
 test('writes one pass of the loop as a type-0 file', (t) => {
   const midi = loopToMidi(
