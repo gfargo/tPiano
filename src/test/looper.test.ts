@@ -712,3 +712,65 @@ test('the loop keeps how hard each note was struck, and plays it back so', (t) =
   )
   t.deepEqual(engine.velocities, [120, 80])
 })
+
+test('keeps nothing until the first loop is closed', (t) => {
+  const { engine, looper } = newLooper()
+  t.is(looper.kept(), undefined)
+  looper.record()
+  engine.advanceTo(96 + BEAT + 200)
+  looper.noteStart(60)
+  t.is(looper.kept(), undefined)
+})
+
+test('keeps the loop with its layers, tempo, grid and click', (t) => {
+  const { engine, looper } = newLooper({ quantize: '1/8', metronome: false })
+  const loopStart = recordOneBar(engine, looper, 60, 1000)
+  // An overdub still being played: the held note keeps its length so far.
+  engine.advanceTo(loopStart + BAR + BEAT)
+  const handle = looper.noteStart(64, 120)
+  engine.advance(2400)
+  const kept = looper.kept()!
+  t.is(kept.tempo, 60)
+  t.is(kept.quantize, '1/8')
+  t.false(kept.click)
+  t.is(kept.loopTicks, BAR_TICKS)
+  t.is(kept.layers.length, 2)
+  t.like(kept.layers[0]![0], { midi: 60, velocity: 80 })
+  t.like(kept.layers[1]![0], { midi: 64, tick: PPQ, velocity: 120 })
+  t.true(kept.layers[1]![0]!.length >= 24)
+  looper.noteEnd(handle)
+})
+
+test('opens a kept loop stopped, ready to play and take back', (t) => {
+  const { engine, looper } = newLooper()
+  const tempos: number[] = []
+  looper.onTempo = (tempo) => {
+    tempos.push(tempo)
+  }
+
+  looper.open({
+    tempo: 120,
+    quantize: '1/16',
+    click: false,
+    loopTicks: BAR_TICKS * 2,
+    layers: [
+      [{ midi: 60, tick: 0, length: 96, velocity: 80 }],
+      [{ midi: 67, tick: 384, length: 96, velocity: 100 }],
+    ],
+  })
+  t.is(looper.state, 'stopped')
+  t.is(looper.bars, 2)
+  t.is(looper.layerCount, 2)
+  t.is(looper.tempo, 120)
+  t.is(looper.quantize, '1/16')
+  t.false(looper.metronome)
+  // Other apps in time hear of the new tempo.
+  t.deepEqual(tempos, [120])
+  looper.play()
+  engine.advance(RATE * 3)
+  t.true(engine.notesFor(60).length > 0)
+  t.true(engine.notesFor(67).length > 0)
+  const undone = looper.undoNote()
+  t.like(undone, { result: 'undone', note: { midi: 67 } })
+  t.is(looper.layerCount, 1)
+})

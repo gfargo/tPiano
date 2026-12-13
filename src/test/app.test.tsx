@@ -4,13 +4,14 @@ import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import App, { type AppProps } from '../app.js'
+import App, { offerText, type AppProps } from '../app.js'
 import {
   SilentOutput,
   type NoteOutput,
   type OutputEvents,
 } from '../audio/output.js'
-import type { LoopEngine } from '../looper.js'
+import type { KeptLoop } from '../loop-file.js'
+import { BAR_TICKS, type Looper, type LoopEngine } from '../looper.js'
 import { FakeLink, LINK_START } from './helpers.js'
 
 const delay = async (ms: number) =>
@@ -339,10 +340,9 @@ test('clears a ringing note from the screen when the output says it ended', asyn
   await delay(20)
   const playingLine = () =>
     (lastFrame() ?? '').split('\n').some((line) => line.trim() === 'C4')
-  t.true(playingLine())
+  t.true(await eventually(playingLine))
   end(60)
-  await delay(20)
-  t.false(playingLine())
+  t.true(await eventually(() => !playingLine()))
   unmount()
 })
 
@@ -859,3 +859,135 @@ test.serial(
     unmount()
   }
 )
+
+const LAST_LOOP: KeptLoop = {
+  tempo: 110,
+  quantize: 'off',
+  click: false,
+  loopTicks: BAR_TICKS * 2,
+  layers: [
+    [
+      { midi: 60, tick: 0, length: 96, velocity: 80 },
+      { midi: 64, tick: 192, length: 96, velocity: 80 },
+    ],
+    [{ midi: 67, tick: 384, length: 96, velocity: 80 }],
+  ],
+}
+
+test('offers the last loop, and Tab opens and plays it', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  t.true(
+    await shows(
+      lastFrame,
+      'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+    )
+  )
+  t.true(lastFrame()?.includes('Enter records'))
+  await reading(stdin)
+  stdin.write('\u{1B}[9u') // Tab
+  t.true(
+    await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
+  )
+  t.true(lastFrame()?.includes('2 bars  2 layers'))
+  t.true(lastFrame()?.includes('110 bpm'))
+  t.true(lastFrame()?.includes('Enter overdubs'))
+  t.false(lastFrame()?.includes('any other key starts fresh'))
+  unmount()
+})
+
+test('any other key starts fresh, and still plays', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output, events } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  t.true(await shows(lastFrame, 'Tab plays it'))
+  await reading(stdin)
+  // The help leaves the offer open.
+  stdin.write('?')
+  t.true(await shows(lastFrame, '? or Esc closes help'))
+  t.true(lastFrame()?.includes('any other key starts fresh'))
+  stdin.write('?')
+  t.true(await shows(lastFrame, "A–' play"))
+  t.true(lastFrame()?.includes('any other key starts fresh'))
+  stdin.write('\u{1B}[97u') // A down
+  t.true(await shows(lastFrame, 'Starting fresh'))
+  t.true(events.includes('on 60'))
+  stdin.write('\u{1B}[97;1:3u') // A up
+  // Tab is the loop's play key again: with no loop, it counts in.
+  stdin.write('\u{1B}[9u')
+  t.true(await shows(lastFrame, 'counting in'))
+  unmount()
+})
+
+test('with --last-loop the last loop is open from the start', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+    openLastLoop: true,
+  })
+  t.true(
+    await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
+  )
+  t.true(lastFrame()?.includes('loop stopped  2 bars  2 layers'))
+  t.false(lastFrame()?.includes('any other key starts fresh'))
+  unmount()
+})
+
+test('without a stream player there is no loop to offer', async (t) => {
+  const { output } = recordingOutput('file')
+  const { lastFrame, unmount } = renderApp({ output, lastLoop: LAST_LOOP })
+  await delay(20)
+  t.false(lastFrame()?.includes('Tab plays it'))
+  unmount()
+})
+
+test('keeps the loop through keepLoop, and says how it went', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const given: Looper[] = []
+  let closed = 0
+  let report: Parameters<NonNullable<AppProps['keepLoop']>>[1] | undefined
+  const { lastFrame, unmount } = renderApp({
+    output,
+    keepLoop(looper, told) {
+      given.push(looper)
+      report = told
+      return () => {
+        closed++
+      }
+    },
+  })
+  t.true(await eventually(() => report !== undefined))
+  t.is(given.length, 1)
+  report!.note('Your loop is kept for next time (it saves as you go)')
+  t.true(await shows(lastFrame, 'Your loop is kept for next time'))
+  report!.problem("Couldn't keep the loop: disk full")
+  t.true(await shows(lastFrame, "Couldn't keep the loop: disk full"))
+  unmount()
+  t.is(closed, 1)
+})
+
+test('the offer says as much as the window has room for', (t) => {
+  t.is(
+    offerText(LAST_LOOP, 98),
+    'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+  )
+  t.is(
+    offerText(LAST_LOOP, 78),
+    'Last loop (2 bars, 110 bpm): Tab plays it, any other key starts fresh'
+  )
+  t.is(
+    offerText(LAST_LOOP, 58),
+    'Tab plays your last loop, any other key starts fresh'
+  )
+  t.is(offerText(LAST_LOOP, 42), 'Tab: last loop. Other keys: start fresh')
+})
