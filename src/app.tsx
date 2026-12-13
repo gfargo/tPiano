@@ -33,6 +33,7 @@ import {
   velocityFor,
 } from './notes.js'
 import { chordName } from './chords.js'
+import { splitInput } from './split-input.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -533,7 +534,7 @@ export default function App({
     return true
   }
 
-  useInput((input, key) => {
+  const handleKey = (input: string, key: Key) => {
     const type = key.eventType
     const character = input.toLowerCase()
 
@@ -650,6 +651,12 @@ export default function App({
       changeSounding(new Set())
     } else if (action === 'help') {
       setShowHelp((previous) => !previous)
+    }
+  }
+
+  useInput((input, key) => {
+    for (const [character, characterKey] of splitInput(input, key)) {
+      handleKey(character, characterKey)
     }
   })
 
