@@ -287,6 +287,17 @@ const recordingOutput = (
   }
 }
 
+test('keys that arrive in one read all play', async (t) => {
+  const { events, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('adg') // A chord typed in a terminal without key events
+  t.true(await eventually(() => events.length >= 3))
+  t.deepEqual(events.slice(0, 3), ['on 60', 'on 64', 'on 67'])
+  t.true(await eventually(() => lastFrame()?.includes('C major')))
+  unmount()
+})
+
 test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
