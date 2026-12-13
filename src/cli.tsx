@@ -2,10 +2,9 @@
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { render, type RenderOptions } from 'ink'
+import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
-import { KITTY_KEYBOARD } from '@gfargo/tsoundkit/keys'
 import { settingsPath } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
@@ -18,6 +17,7 @@ import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, MAX_LATENCY, resolveOptions } from './options.js'
+import { RENDER_OPTIONS } from './render-options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
 const settingsFile = settingsPath(APP)
@@ -224,11 +224,6 @@ const openSound = async (latency: number | undefined) =>
 
 let { output, problems } = await openSound(options.latency)
 
-const renderOptions: RenderOptions = {
-  alternateScreen: true,
-  kittyKeyboard: KITTY_KEYBOARD,
-}
-
 // Ink asks the terminal about key-release support as soon as it starts, before
 // its input hook switches the terminal to raw mode. Switching early keeps the
 // terminal's answer from being echoed onto the screen.
@@ -261,7 +256,7 @@ const calibrate = async (): Promise<CalibrationResult> => {
       }}
     />,
     // Ctrl+C quits from the check's own keys, so tPiano doesn't start.
-    { ...renderOptions, exitOnCtrlC: false }
+    { ...RENDER_OPTIONS, exitOnCtrlC: false }
   )
   await screen.waitUntilExit()
   return result
@@ -401,7 +396,7 @@ const app = render(
       closingWords.push(text)
     }}
   />,
-  renderOptions
+  RENDER_OPTIONS
 )
 
 // A closed terminal or a kill still keeps the loop.
