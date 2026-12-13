@@ -44,6 +44,11 @@ test('a kept loop reads back as it was written', (t) => {
   t.is(data['ticksPerQuarter'], 96)
 })
 
+test('a loop kept on the 1/32 grid reads back on it', (t) => {
+  const loop: KeptLoop = { ...LOOP, quantize: '1/32' }
+  t.deepEqual(parseLoop(serializeLoop(loop)), loop)
+})
+
 test('the loop is kept in the config folder, beside the settings', (t) => {
   t.is(
     // eslint-disable-next-line @typescript-eslint/naming-convention
