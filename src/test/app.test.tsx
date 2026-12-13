@@ -48,6 +48,27 @@ written before then would be lost.
 const reading = async (stdin: { listenerCount(event: string): number }) =>
   eventually(() => stdin.listenerCount('readable') > 0)
 
+/**
+Show the app that the terminal reports key releases, as one with key events
+does from its first key up, once it reads keys. Until the app has seen a
+release or a repeat it takes presses as plain characters and lets each key go
+about half a second after it was struck, so a test that holds a key for
+longer than that, as a busy machine can, would see it let go on its own.
+Space is the pedal, which plays nothing by itself.
+*/
+const reportReleases = async (stdin: {
+  listenerCount(event: string): number
+  write(data: string): void
+}) => {
+  if (!(await reading(stdin))) {
+    return false
+  }
+
+  stdin.write('\u{1B}[32u') // Space down
+  stdin.write('\u{1B}[32;1:3u') // Space up
+  return true
+}
+
 const renderApp = (props: AppProps = {}) => render(<App {...props} />)
 
 const PAGE_DOWN = '\u{1B}[6~'
@@ -142,22 +163,35 @@ test('the help says to hold the pedal where releases are reported', async (t) =>
 
 test('holds and releases notes with real key events', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
-  await delay(20)
+  t.true(await reportReleases(stdin))
   stdin.write('\u{1B}[97u') // A down
   stdin.write('\u{1B}[100u') // D down
-  await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('C4 E4')))
   t.false(lastFrame()?.includes('releases estimated'))
   stdin.write('\u{1B}[97;1:3u') // A up
-  await delay(20)
-  t.false(lastFrame()?.includes('C4 E4'))
+  t.true(await eventually(() => !lastFrame()?.includes('C4 E4')))
   t.true(lastFrame()?.includes('E4'))
+  unmount()
+})
+
+test('a key stays held past the estimate once releases are reported', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  t.true(await reportReleases(stdin))
+  stdin.write('\u{1B}[97u') // A down
+  stdin.write('\u{1B}[100u') // D down
+  t.true(await eventually(() => lastFrame()?.includes('C4 E4')))
+  // Longer than an estimated key is held for.
+  await delay(800)
+  t.true(lastFrame()?.includes('C4 E4'))
+  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write('\u{1B}[100;1:3u') // D up
+  t.true(await eventually(() => !lastFrame()?.includes('E4')))
   unmount()
 })
 
 test('names the chord being held on the header, and nothing for one note', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
-  await delay(20)
+  t.true(await reportReleases(stdin))
   const header = () => (lastFrame() ?? '').split('\n', 2)[1] ?? ''
   stdin.write('\u{1B}[97u') // A down
   t.true(await eventually(() => lastFrame()?.includes('C4')))
@@ -192,17 +226,16 @@ test('names the chord the pedal keeps sounding', async (t) => {
 
 test('names a note played past the right edge of one octave', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
-  await delay(20)
+  t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('›')))
   stdin.write('\u{1B}[108u') // L down: D5, past C5 on screen
-  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('D5›')))
   const frame = lastFrame() ?? ''
   t.true(frame.includes('D5›'))
   t.true(frame.includes('off screen to the right'))
   t.true(frame.includes('▸'))
   stdin.write('\u{1B}[108;1:3u') // L up
-  await delay(20)
-  t.false(lastFrame()?.includes('off screen'))
+  t.true(await eventually(() => !lastFrame()?.includes('off screen')))
   unmount()
 })
 
@@ -355,13 +388,13 @@ test('a key and Space in one read both act', async (t) => {
 test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
-  await delay(20)
+  t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('sound: sox')))
   stdin.write('\u{1B}[97u') // A down
-  await delay(20)
+  t.true(await eventually(() => events.length > 0))
   t.deepEqual(events, ['on 60'])
   stdin.write('\u{1B}[97;1:3u') // A up
-  await delay(20)
+  t.true(await eventually(() => events.length > 1))
   t.deepEqual(events, ['on 60', 'off 60'])
   unmount()
 })
@@ -856,7 +889,7 @@ test('C records a take from the first note and C again saves it as MIDI', async 
     takeClock: () => time.now,
   })
   try {
-    t.true(await reading(stdin))
+    t.true(await reportReleases(stdin))
     t.false(lastFrame()?.includes('take') ?? true)
     stdin.write('\u{1B}[99u') // C down
     t.true(await eventually(() => lastFrame()?.includes('○ take')))
