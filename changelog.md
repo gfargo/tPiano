@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.1](https://github.com/gfargo/tPiano/compare/v0.10.0...v0.10.1) (2026-12-13)
+
+
+### ✅ Tests
+
+* show the app key releases before holding keys ([05b8438](https://github.com/gfargo/tPiano/commit/05b8438e832c613c560e4a0b392d97aac61a37b5))
+
+
+### 🚀 Performance Improvements
+
+* rewrite only the lines that change on screen ([90db4cf](https://github.com/gfargo/tPiano/commit/90db4cf210fcc8771e6ee2782f6430635ed3890a))
+
 ## [0.10.0](https://github.com/gfargo/tPiano/compare/v0.9.2...v0.10.0) (2026-12-13)
 
 
