@@ -18,19 +18,31 @@ const delay = async (ms: number) =>
     setTimeout(resolve, ms)
   })
 
+const POLL_MS = 10
+
 /**
-Whether `check` comes true within `ms`. A fixed wait is enough on an idle
-machine, but on a busy CI runner a render can land a little later.
+Whether `check` comes true within `ms`, counted as the time the test's own
+timers asked for rather than by the clock. On a busy machine every timer
+comes late, the app's own timers and renders with them: polls a few hundred
+milliseconds apart can use up seconds of the clock before the app has had
+its turn, so a deadline on the clock runs out first.
 */
 const eventually = async (check: () => boolean | undefined, ms = 2000) => {
-  const end = Date.now() + ms
-  while (!check() && Date.now() < end) {
+  for (let waited = 0; !check() && waited < ms; waited += POLL_MS) {
     // eslint-disable-next-line no-await-in-loop
-    await delay(10)
+    await delay(POLL_MS)
   }
 
   return check() === true
 }
+
+/**
+Whether the app is reading its keys yet. Ink listens on stdin once `useInput`
+has started, in the same pass that starts the app's other effects, so a key
+written before then would be lost.
+*/
+const reading = async (stdin: { listenerCount(event: string): number }) =>
+  eventually(() => stdin.listenerCount('readable') > 0)
 
 const renderApp = (props: AppProps = {}) => render(<App {...props} />)
 
@@ -68,6 +80,7 @@ test('opens and closes the help', async (t) => {
     )
   )
   t.true(lastFrame()?.includes('Ctrl+Z'))
+  t.true(lastFrame()?.includes('play notes (Shift: louder)'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('Key release'))
@@ -180,9 +193,8 @@ test('changes octave once per key press', async (t) => {
 
 test('estimates releases in terminals without them', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
-  await delay(20)
+  t.true(await reading(stdin))
   stdin.write('g')
-  await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('G4')))
   t.true(await eventually(() => lastFrame()?.includes('releases estimated')))
   // The estimate lets go about half a second after the last character.
@@ -227,7 +239,10 @@ const recordingOutput = (
   loopEngine?: LoopEngine
 ) => {
   const events: string[] = []
+  // How hard each note was struck, in the order of its "on" event.
+  const velocities: Array<number | undefined> = []
   let listener: OutputEvents = {}
+  let listening = false
   const output: NoteOutput = {
     loopEngine,
     kind,
@@ -235,10 +250,12 @@ const recordingOutput = (
     canDamp: kind !== 'file',
     listen(next) {
       listener = next
+      listening = true
       return () => undefined
     },
-    noteOn(midi) {
+    noteOn(midi, velocity) {
       events.push(`on ${midi}`)
+      velocities.push(velocity)
     },
     noteOff(midi) {
       events.push(`off ${midi}`)
@@ -252,7 +269,12 @@ const recordingOutput = (
   }
   return {
     events,
+    velocities,
     output,
+    /**
+    Whether the app has started listening to the output's events.
+    */
+    listening: () => listening,
     end(midi: number) {
       listener.noteEnd?.(midi)
     },
@@ -276,6 +298,34 @@ test('plays a note on key down and releases it on key up', async (t) => {
   stdin.write('\u{1B}[97;1:3u') // A up
   await delay(20)
   t.deepEqual(events, ['on 60', 'off 60'])
+  unmount()
+})
+
+test('Shift plays a note louder, and a plain key a little softer', async (t) => {
+  const { events, velocities, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('sound: sox')))
+  stdin.write('\u{1B}[97u') // A down
+  stdin.write('\u{1B}[100;2u') // Shift+D down
+  stdin.write('\u{1B}[102;65u') // F down with Caps Lock on: no Shift
+  t.true(await eventually(() => events.length === 3))
+  t.deepEqual(events, ['on 60', 'on 64', 'on 65'])
+  t.deepEqual(velocities, [80, 120, 80])
+  unmount()
+})
+
+test("without key releases, capitals and shifted ; and ' play louder", async (t) => {
+  const { events, velocities, output } = recordingOutput()
+  const { stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('g')
+  stdin.write('H')
+  stdin.write(':')
+  stdin.write('"')
+  t.true(await eventually(() => events.length === 4))
+  t.deepEqual(events, ['on 67', 'on 69', 'on 76', 'on 77'])
+  t.deepEqual(velocities, [80, 120, 120, 120])
   unmount()
 })
 
@@ -612,21 +662,19 @@ test('with no sound, estimated releases do not leave notes ringing', async (t) =
 test.serial(
   'a move to another player is a message, and a later failure shows over it',
   async (t) => {
-    const { output, notice, problem } = recordingOutput(
+    const { output, notice, problem, listening } = recordingOutput(
       'stream',
       fakeLoopEngine()
     )
     const { lastFrame, unmount } = renderApp({ output })
-    await delay(20)
+    t.true(await eventually(listening))
     notice('sox stopped, so sound moved to ffplay')
-    await delay(20)
     t.true(
       await eventually(() => lastFrame()?.includes('sound moved to ffplay'))
     )
     problem(
       'Sound players keep stopping, so sound is off. Restart tPiano to try again.'
     )
-    await delay(20)
     t.true(
       await eventually(() =>
         lastFrame()?.includes('Sound players keep stopping')

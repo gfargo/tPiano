@@ -4,14 +4,10 @@ import { PPQ, type LoopNote } from './looper.js'
 export { writeNewFile } from '@gfargo/tsoundkit/midi'
 
 /**
-Velocity for every note: the keyboard can't tell how hard a key was hit.
-*/
-const VELOCITY = 96
-
-/**
 One pass of the loop as a type-0 Standard MIDI File: a piano on channel 1,
 the tempo, 4/4 time, and an end exactly one loop long so a DAW can loop it.
-Notes that ring past the end are cut there. tSoundKit writes it, the same
+Notes that ring past the end are cut there, and each keeps how hard it was
+struck as its velocity. tSoundKit writes it, the same
 way tDrums and tBand write theirs.
 */
 export const loopToMidi = (
@@ -29,7 +25,7 @@ export const loopToMidi = (
           // A note recorded in the loop's last moment stays in this pass.
           tick: Math.min(Math.round(note.tick), loopTicks - 1),
           note: note.midi,
-          velocity: VELOCITY,
+          velocity: note.velocity,
           duration: note.length,
         })),
       },

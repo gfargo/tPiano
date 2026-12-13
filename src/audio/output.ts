@@ -19,6 +19,7 @@ import {
   type Timers,
 } from '@gfargo/tsoundkit/stream'
 import type { LoopEngine } from '../looper.js'
+import { PLAIN_VELOCITY } from '../notes.js'
 import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
@@ -41,7 +42,12 @@ How quickly a ringing note makes way when its key is struck again.
 */
 export const RESTRIKE_FADE = 0.03
 
-const NOTE_GAIN = 0.8
+/**
+A note's level from how hard it was struck (MIDI velocity): an accent plays
+at full level, a plain key at two thirds of it.
+*/
+export const noteGain = (velocity: number): number =>
+  Math.min(1, Math.max(0, velocity / 120))
 
 const CLICK_GAIN = 0.5
 
@@ -112,7 +118,11 @@ export type NoteOutput = {
   reporting.
   */
   listen(events: OutputEvents): () => void
-  noteOn(midi: number): void
+  /**
+  Strike `midi` as hard as `velocity` (MIDI, 1-127). Outputs that play
+  sample files as they are play every note at one level.
+  */
+  noteOn(midi: number, velocity?: number): void
   noteOff(midi: number): void
   stopAll(): void
   close(): void
@@ -293,7 +303,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     return this.stream.heardFrame()
   }
 
-  scheduleNote(midi: number, on: number, off: number): void {
+  scheduleNote(midi: number, on: number, off: number, velocity: number): void {
     const sound = this.samples.sound(midi, this.sampleRate)
     if (!sound) {
       return
@@ -301,7 +311,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
 
     const voice = this.mixer.play(sound, on, {
       group: LOOP_GROUP + String(midi),
-      gain: NOTE_GAIN,
+      gain: noteGain(velocity),
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
     })
@@ -337,7 +347,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   A key played now sounds one lead after the clock, wherever it falls
   between renders, so a steady rhythm comes out steady.
   */
-  noteOn(midi: number): void {
+  noteOn(midi: number, velocity = PLAIN_VELOCITY): void {
     const sound = this.samples.sound(midi, this.sampleRate)
     if (!sound) {
       return
@@ -345,7 +355,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
 
     this.mixer.play(sound, this.stream.playFrame(), {
       group: String(midi),
-      gain: NOTE_GAIN,
+      gain: noteGain(velocity),
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
     })

@@ -48,8 +48,8 @@ const readMidi = (data: Uint8Array) => {
 test('writes one pass of the loop as a type-0 file', (t) => {
   const midi = loopToMidi(
     [
-      { midi: 60, tick: 0, length: PPQ, cycle: 0 },
-      { midi: 64, tick: PPQ * 2, length: PPQ / 2, cycle: 1 },
+      { midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 },
+      { midi: 64, tick: PPQ * 2, length: PPQ / 2, velocity: 96, cycle: 1 },
     ],
     BAR_TICKS,
     120
@@ -74,7 +74,11 @@ test('writes one pass of the loop as a type-0 file', (t) => {
 
 test('names the file and sets a piano on channel 1 before any note', (t) => {
   const { events } = readMidi(
-    loopToMidi([{ midi: 60, tick: 0, length: PPQ, cycle: 0 }], BAR_TICKS, 96)
+    loopToMidi(
+      [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }],
+      BAR_TICKS,
+      96
+    )
   )
   const atStart = events.filter((event) => event.tick === 0)
   t.deepEqual(atStart.slice(0, 4), [
@@ -103,11 +107,17 @@ test('writes the same bytes as tPiano did before it used tSoundKit', (t) => {
   // that starts where the one before it ends.
   const midi = loopToMidi(
     [
-      { midi: 60, tick: 0, length: PPQ, cycle: 0 },
-      { midi: 64, tick: PPQ * 2, length: PPQ / 2, cycle: 1 },
-      { midi: 67, tick: BAR_TICKS - 0.2, length: PPQ * 4, cycle: 0 },
-      { midi: 72, tick: PPQ, length: PPQ, cycle: 0 },
-      { midi: 72, tick: PPQ * 2, length: 10.4, cycle: 0 },
+      { midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 },
+      { midi: 64, tick: PPQ * 2, length: PPQ / 2, velocity: 96, cycle: 1 },
+      {
+        midi: 67,
+        tick: BAR_TICKS - 0.2,
+        length: PPQ * 4,
+        velocity: 96,
+        cycle: 0,
+      },
+      { midi: 72, tick: PPQ, length: PPQ, velocity: 96, cycle: 0 },
+      { midi: 72, tick: PPQ * 2, length: 10.4, velocity: 96, cycle: 0 },
     ],
     BAR_TICKS,
     117
@@ -137,7 +147,7 @@ test('writes the same bytes as tPiano did before it used tSoundKit', (t) => {
 test('a silent last bar keeps the loop its full length', (t) => {
   const { events } = readMidi(
     loopToMidi(
-      [{ midi: 60, tick: 0, length: PPQ, cycle: 0 }],
+      [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }],
       BAR_TICKS * 2,
       96
     )
@@ -148,7 +158,15 @@ test('a silent last bar keeps the loop its full length', (t) => {
 test('a note ringing past the end of the loop stops there', (t) => {
   const { events } = readMidi(
     loopToMidi(
-      [{ midi: 67, tick: BAR_TICKS - PPQ, length: PPQ * 4, cycle: 0 }],
+      [
+        {
+          midi: 67,
+          tick: BAR_TICKS - PPQ,
+          length: PPQ * 4,
+          velocity: 96,
+          cycle: 0,
+        },
+      ],
       BAR_TICKS,
       96
     )
@@ -184,4 +202,26 @@ test('never writes over a file that is there', (t) => {
   } finally {
     fs.rmSync(directory, { recursive: true, force: true })
   }
+})
+
+test('writes how hard each note was struck as its velocity', (t) => {
+  const { events } = readMidi(
+    loopToMidi(
+      [
+        { midi: 60, tick: 0, length: PPQ, velocity: 120, cycle: 0 },
+        { midi: 62, tick: PPQ, length: PPQ, velocity: 80, cycle: 0 },
+      ],
+      BAR_TICKS,
+      96
+    )
+  )
+  t.deepEqual(
+    events
+      .filter((event) => event.bytes[0] === 0x90)
+      .map((event) => event.bytes.slice(1)),
+    [
+      [60, 120],
+      [62, 80],
+    ]
+  )
 })

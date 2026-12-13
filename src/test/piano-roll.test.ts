@@ -179,3 +179,22 @@ test('fits whole bars into the width, and never draws past it', (t) => {
   t.is(text(two[0]!), '     1               2               ')
   t.deepEqual(roll({ width: 8 }), [])
 })
+
+test('a louder note starts with a diamond, in either layer', (t) => {
+  const rows = roll({
+    notes: [
+      { ...note(C4, 0, PPQ), velocity: 120 },
+      { ...note(D4, 2 * PPQ, PPQ / 2, true), velocity: 120 },
+      { ...note(E4, PPQ, PPQ / 2, true), velocity: 80 },
+    ],
+  })
+  t.deepEqual(texts(rows).slice(1), [
+    'F4   │   ┊   ┊   ┊   ',
+    'E4   │   ●━  ┊   ┊   ',
+    'D#4  │   ┊   ┊   ┊   ',
+    'D4   │   ┊   ◆━  ┊   ',
+    'C#4  │   ┊   ┊   ┊   ',
+    'C4   ♦───┊   ┊   ┊   ',
+    'B3   │   ┊   ┊   ┊   ',
+  ])
+})

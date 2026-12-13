@@ -44,8 +44,12 @@ The keys only tPiano has, which must stay clear of the shared ones.
 */
 export const APP_KEYS: Record<string, ActionKeys> = {
   notes: {
-    keys: Object.keys(KEY_OFFSETS).map((char) => ({ char })),
+    keys: Object.keys(KEY_OFFSETS).map((char) => ({ char, shift: false })),
     label: 'Play notes',
+  },
+  accent: {
+    keys: Object.keys(KEY_OFFSETS).map((char) => ({ char, shift: true })),
+    label: 'Play a note louder',
   },
   pedal: { keys: [{ name: 'space' }], label: 'Sustain pedal' },
   octave: {
@@ -74,7 +78,7 @@ export type HelpRow = {
 }
 
 export const HELP_ROWS: readonly HelpRow[] = [
-  { keys: "A S D F G H J K L ; '", text: 'play notes' },
+  { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
   { keys: 'W E T Y U O P', text: 'play the sharps' },
   { keys: 'Space', text: 'sustain pedal' },
   { keys: 'Z X  or  ↓ ↑', text: 'octave down / up' },
