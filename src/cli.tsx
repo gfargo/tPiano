@@ -71,6 +71,7 @@ const cli = meow(
 
   Keys
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
+    Shift + a note key          play it louder (an accent)
     Space                       sustain pedal
     Z / X, ↓ / ↑                octave down / up
     ← / →                       show fewer / more octaves

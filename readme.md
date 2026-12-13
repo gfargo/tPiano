@@ -42,7 +42,7 @@ A   S   D   F   G   H   J   K   L   ;   '
 C   D   E   F   G   A   B   C   D   E   F
 ```
 
-Hold several keys for a chord, and hold `Space` for the sustain pedal.
+Hold several keys for a chord, and hold `Space` for the sustain pedal. Hold `Shift` with a note key to play it louder, an accent, as `Shift` does in tDrums and tBand; a plain key plays a little softer, so there's room above it. The loop keeps how loud each note was. Loudness needs a player that streams audio (see [Sound](#sound)): the file fallback plays every note at one level.
 
 A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` still play the notes past its right edge. A `›` strip on that edge shows they're there and lights up as `▸` while one sounds, and the line under the keyboard names the note with a `›`, as in `D5›`.
 
@@ -52,6 +52,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | ---------------------- | -------------------------------------- |
 | `A`–`K` `L` `;` `'`    | Play notes (white keys)                |
 | `W E T Y U O P`        | Play the sharps (black keys)           |
+| `Shift` + a note key   | Play the note louder                   |
 | `Space`                | Sustain pedal                          |
 | `Z` / `X` or `↓` / `↑` | Octave down / up                       |
 | `←` / `→`              | Show fewer / more octaves              |
@@ -91,7 +92,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                          |
 | `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                        |
 
-`9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
+`9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
 #### Playing with tDrums and tBand
 
@@ -109,7 +110,7 @@ Notes keep the length you played them, the sustain pedal included, and each one 
 
 #### The piano roll
 
-The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
+The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
 
 `R` moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
 

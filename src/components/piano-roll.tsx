@@ -7,15 +7,23 @@ import {
   type LoopNote,
   type Quantize,
 } from '../looper.js'
-import { HIGHEST_MIDI, isBlackKey, LOWEST_MIDI, noteLabel } from '../notes.js'
+import {
+  HIGHEST_MIDI,
+  isAccent,
+  isBlackKey,
+  LOWEST_MIDI,
+  noteLabel,
+} from '../notes.js'
 
 /**
-A note as the roll draws it: its pitch, where it starts, how long it is, and
-whether it is in the newest layer.
+A note as the roll draws it: its pitch, where it starts, how long it is,
+whether it is in the newest layer, and how hard it was struck (louder notes
+start with a diamond).
 */
-export type RollNote = Pick<LoopNote, 'midi' | 'tick' | 'length'> & {
-  newest: boolean
-}
+export type RollNote = Pick<LoopNote, 'midi' | 'tick' | 'length'> &
+  Partial<Pick<LoopNote, 'velocity'>> & {
+    newest: boolean
+  }
 
 export type PianoRollProps = {
   readonly notes: readonly RollNote[]
@@ -81,6 +89,8 @@ const CELLS_PER_BAR = [64, 48, 32, 24, 16, 12, 8, 4, 2, 1]
 const NEWEST_START = '●'
 const NEWEST_HOLD = '━'
 const OLDER_START = '•'
+const NEWEST_ACCENT = '◆'
+const OLDER_ACCENT = '♦'
 const OLDER_HOLD = '─'
 const BAR = '│'
 const BEAT = '┊'
@@ -180,21 +190,29 @@ const gridCell = (cell: number, ticksPerCell: number, snap: number): Cell => {
 
 /**
 How strongly a cell is drawn: 1 an older note held, 2 a newest-layer note
-held, 3 an older note starting, 4 a newest-layer note starting. A start shows
-over a held note, and the newest layer over older ones.
+held, 3 an older note starting, 4 an older accent starting, 5 a newest-layer
+note starting, 6 a newest-layer accent starting. A start shows over a held
+note, an accent over a plain start, and the newest layer over older ones.
 */
-const strength = (start: boolean, newest: boolean): number =>
-  (start ? 3 : 1) + (newest ? 1 : 0)
+const strength = (start: boolean, newest: boolean, accent: boolean): number =>
+  start ? 3 + (newest ? 2 : 0) + (accent ? 1 : 0) : newest ? 2 : 1
+
+const startChar = (newest: boolean, accent: boolean): string => {
+  if (newest) {
+    return accent ? NEWEST_ACCENT : NEWEST_START
+  }
+
+  return accent ? OLDER_ACCENT : OLDER_START
+}
 
 const noteCell = (mark: number, lit: boolean): Cell => {
-  const newest = mark === 2 || mark === 4
+  const newest = mark === 2 || mark >= 5
   const start = mark >= 3
-  const char = newest
-    ? start
-      ? NEWEST_START
-      : NEWEST_HOLD
-    : start
-      ? OLDER_START
+  const accent = mark === 4 || mark === 6
+  const char = start
+    ? startChar(newest, accent)
+    : newest
+      ? NEWEST_HOLD
       : OLDER_HOLD
   return {
     char,
@@ -343,7 +361,11 @@ const markNotes = (
     ).entries()) {
       marks[row]![cell] = Math.max(
         marks[row]![cell]!,
-        strength(index === 0, note.newest)
+        strength(
+          index === 0,
+          note.newest,
+          note.velocity !== undefined && isAccent(note.velocity)
+        )
       )
       lit[row]![cell] ||= playing
     }
@@ -437,7 +459,8 @@ const sameStyle = (a: Cell, b: Cell) =>
 The loop on a time grid, a row per note: bar numbers along the top, `│` at
 each bar, `┊` at each beat and `·` on the snap grid. A note of the newest
 layer, the one Delete takes back, starts with ● and holds with ━; an older
-note with • and ─. Notes the loop is playing show in inverse video, and the
+note with • and ─. A louder note starts with ◆, or ♦ in an older layer.
+Notes the loop is playing show in inverse video, and the
 names of notes being held light up. The playhead is ▼ and ┃, red while
 recording.
 */

@@ -684,3 +684,31 @@ test('says which notes are in the newest layer, for drawing', (t) => {
     [60, 64]
   )
 })
+
+test('the loop keeps how hard each note was struck, and plays it back so', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  looper.noteEnd(looper.noteStart(60, 120))
+  engine.advance(BEAT)
+  looper.noteEnd(looper.noteStart(64))
+  const loopStart = firstBeat + BEAT
+  engine.advanceTo(loopStart + BAR - 500)
+  looper.record()
+  t.deepEqual(
+    looper.notes().map(({ midi, velocity }) => ({ midi, velocity })),
+    [
+      { midi: 60, velocity: 120 },
+      { midi: 64, velocity: 80 },
+    ]
+  )
+  engine.notes = []
+  engine.velocities = []
+  engine.advanceTo(loopStart + 2 * BAR)
+  t.deepEqual(
+    engine.notes.map(({ midi }) => midi),
+    [60, 64]
+  )
+  t.deepEqual(engine.velocities, [120, 80])
+})
