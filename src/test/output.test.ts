@@ -414,6 +414,19 @@ test('an unknown player name lists the known ones', async (t) => {
   ])
 })
 
+test('with no player, the silence says why, for the keys that need one', async (t) => {
+  const { output } = await openOutput(fakeSamples(), {
+    prefer: 'banjo',
+    platform: 'darwin',
+  })
+  t.is(output.kind, 'silent')
+  t.is(
+    (output as SilentOutput).reason,
+    "banjo isn't a player tPiano knows. Try sox, ffplay, afplay, none."
+  )
+  t.is(new SilentOutput().reason, undefined)
+})
+
 test('a stream player that keeps running is used', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     streamCommand: 'sleep 5',

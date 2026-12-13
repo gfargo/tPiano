@@ -273,13 +273,13 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 
 ### Other sounds
 
-`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound when it isn't the piano. The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
+`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound after the octave and the pedal when it isn't the piano: `e-piano` for the electric piano in a narrow window, where the `tPiano` title also makes way for them. The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
 
 - **Electric piano:** a bell-like strike that mellows as it dies away on its own, like the piano, but a little longer in the bass.
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
 - **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
 
-Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano.
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
 
 ## Development
 

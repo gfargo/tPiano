@@ -1,11 +1,13 @@
 import { Buffer } from 'node:buffer'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { render as renderInk } from 'ink'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import App, { offerText, type AppProps } from '../app.js'
+import App, { headerLayout, offerText, type AppProps } from '../app.js'
 import {
   SilentOutput,
   type NoteOutput,
@@ -641,14 +643,16 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
   t.false(header().includes('organ'))
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  electric piano')))
+  t.true(
+    await eventually(() => header().includes('sustain off  electric piano'))
+  )
   t.true(lastFrame()?.includes('Sound: electric piano'))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  organ')))
+  t.true(await eventually(() => header().includes('sustain off  organ')))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  pad')))
+  t.true(await eventually(() => header().includes('sustain off  pad')))
   t.true(lastFrame()?.includes("Sound: pad. Couldn't save it"))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down: round to the piano
@@ -663,7 +667,7 @@ test('starts with the sound it was given', async (t) => {
   const { sounds, output } = recordingOutput()
   const { lastFrame, unmount } = renderApp({ output, sound: 'organ' })
   t.true(await eventually(() => sounds.includes('organ')))
-  t.true(lastFrame()?.includes('tPiano  organ'))
+  t.true(lastFrame()?.includes('sustain off  organ'))
   unmount()
 })
 
@@ -683,7 +687,7 @@ test('a file player has only the piano, and says what to install', async (t) => 
       lastFrame()?.includes('afplay plays only the piano. For the other sounds')
     )
   )
-  t.false(lastFrame()?.includes('tPiano  pad'))
+  t.false(lastFrame()?.includes('sustain off  pad'))
   t.true(await reading(stdin))
   stdin.write('\u{1B}[13u') // Enter: a loop key, to clear the message
   await delay(20)
@@ -694,6 +698,190 @@ test('a file player has only the piano, and says what to install', async (t) => 
     )
   )
   t.deepEqual(kept, [])
+  unmount()
+})
+
+test('without a player, the start says why and V says there is no sound to change', async (t) => {
+  const reason =
+    "nosuch isn't a player tPiano knows. Try pacat, aplay, sox, ffplay, none."
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ reason }),
+    sound: 'pad',
+    notice: `Sound: ${reason}`,
+  })
+  t.true(await eventually(() => lastFrame()?.includes(`Sound: ${reason}`)))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  t.true(await reading(stdin))
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "No sound player, so there's no sound to change. nosuch isn't a player"
+      )
+    )
+  )
+  unmount()
+})
+
+test('with no player found, V says what to install', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({ sound: 'organ' })
+  t.true(await reading(stdin))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "No sound player, so there's no sound to change. For sound:"
+      )
+    )
+  )
+  unmount()
+})
+
+test('with sound turned off, V says so', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+    sound: 'pad',
+  })
+  t.true(await reading(stdin))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "Sound is off (--output none), so there's no sound to change"
+      )
+    )
+  )
+  unmount()
+})
+
+test('a narrow header keeps the octave, pedal, take and sound', (t) => {
+  const state = { octave: 4, sustain: false, taking: 'off' as const }
+  // Wide: everything, with the title.
+  t.deepEqual(headerLayout({ ...state, width: 98, sound: 'electric-piano' }), {
+    title: true,
+    label: 'electric piano',
+  })
+  // The whole header, with a take and the electric piano, is 53 columns.
+  t.deepEqual(
+    headerLayout({
+      ...state,
+      taking: 'recording',
+      width: 53,
+      sound: 'electric-piano',
+    }),
+    { title: true, label: 'electric piano' }
+  )
+  t.deepEqual(
+    headerLayout({
+      ...state,
+      taking: 'recording',
+      width: 52,
+      sound: 'electric-piano',
+    }),
+    { title: true, label: 'e-piano' }
+  )
+  // At the smallest window the title goes before the sound.
+  t.deepEqual(
+    headerLayout({
+      ...state,
+      taking: 'recording',
+      width: 42,
+      sound: 'electric-piano',
+    }),
+    { title: false, label: 'e-piano' }
+  )
+  t.deepEqual(headerLayout({ ...state, width: 42, sound: 'organ' }), {
+    title: true,
+    label: 'organ',
+  })
+  // The piano needs no label.
+  t.deepEqual(headerLayout({ ...state, width: 42, sound: 'piano' }), {
+    title: true,
+  })
+})
+
+/**
+The app drawn in a window of a given size.
+*/
+const renderSized = (props: AppProps, columns: number, rows: number) => {
+  const frames: string[] = []
+  const stdout = Object.assign(new EventEmitter(), {
+    columns,
+    rows,
+    write(frame: string) {
+      frames.push(frame)
+    },
+  })
+  const stdin = Object.assign(new EventEmitter(), {
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    isTTY: true,
+    // Ink reads until it gets null.
+    // eslint-disable-next-line @typescript-eslint/no-restricted-types
+    data: null as string | null,
+    setEncoding() {
+      // Nothing to set.
+    },
+    setRawMode() {
+      // Nothing to set.
+    },
+    resume() {
+      // Nothing to resume.
+    },
+    pause() {
+      // Nothing to pause.
+    },
+    ref() {
+      // Nothing to hold.
+    },
+    unref() {
+      // Nothing to let go.
+    },
+    read() {
+      const { data } = stdin
+      stdin.data = null
+      return data
+    },
+    write(data: string) {
+      stdin.data = data
+      stdin.emit('readable')
+      stdin.emit('data', data)
+    },
+  })
+  const instance = renderInk(<App {...props} />, {
+    stdout: stdout as unknown as NodeJS.WriteStream,
+    stderr: stdout as unknown as NodeJS.WriteStream,
+    stdin: stdin as unknown as NodeJS.ReadStream,
+    debug: true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  })
+  return {
+    lastFrame: () => frames.at(-1),
+    stdin,
+    unmount() {
+      instance.unmount()
+    },
+  }
+}
+
+test('at the smallest window the header shows the octave, pedal, take and sound', async (t) => {
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderSized(
+    { output, sound: 'electric-piano' },
+    44,
+    12
+  )
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[99u') // C down: a take
+  t.true(
+    await eventually(() =>
+      lastFrame()
+        ?.split('\n', 1)[0]
+        ?.includes('octave 4  sustain off  ○ take  e-piano')
+    )
+  )
   unmount()
 })
 

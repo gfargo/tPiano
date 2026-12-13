@@ -913,15 +913,18 @@ export default function App({
       {/* The header, error line and footer never shrink; the middle does. */}
       <Box flexShrink={0} justifyContent="space-between">
         <Text wrap="truncate-end">
-          <Text bold color="cyan">
-            tPiano
-          </Text>
-          <SoundLabel sound={sound} />
-          <TakeMark taking={taking} />
-          <Text>{`  octave ${octave}  `}</Text>
-          <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
-            sustain {sustain ? 'on' : 'off'}
-          </Text>
+          <HeaderState
+            {...headerLayout({
+              width: width - 2,
+              octave,
+              sustain,
+              taking,
+              sound,
+            })}
+            octave={octave}
+            sustain={sustain}
+            taking={taking}
+          />
           <Text dimColor={muted || !hasSound}>{`  ${soundText}`}</Text>
           {mode === 'estimated' ? (
             <Text dimColor>{'  releases estimated'}</Text>
@@ -1294,27 +1297,118 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
 
 /**
 Why V can't change the sound: a player that plays the piano's sample files
-has only the piano.
+has only the piano, and without a player there's no sound to change.
 */
-const otherSoundsText = (output: NoteOutput): string =>
-  `${output.name} plays only the piano. For the other sounds: ${installHint()}`
+const otherSoundsText = (output: NoteOutput): string => {
+  if (output.kind === 'silent') {
+    if (output.name === 'off') {
+      return "Sound is off (--output none), so there's no sound to change"
+    }
+
+    const reason = output instanceof SilentOutput ? output.reason : undefined
+    return `No sound player, so there's no sound to change. ${
+      reason ?? `For sound: ${installHint()}`
+    }`
+  }
+
+  return `${output.name} plays only the piano. For the other sounds: ${installHint()}`
+}
 
 /**
 Why the sound tPiano was asked to start with can't play, if it can't.
+Without a player the start's notice already says why there's no sound.
 */
 const soundMissing = (
   wanted: SoundName | undefined,
   output: NoteOutput
 ): string | undefined =>
-  wanted === undefined || wanted === 'piano' || output.setSound
+  wanted === undefined ||
+  wanted === 'piano' ||
+  output.setSound !== undefined ||
+  output.kind === 'silent'
     ? undefined
     : otherSoundsText(output)
 
 /**
-The sound being played, on the header, unless it's the piano.
+Shorter names for the sounds, for a narrow header.
 */
-function SoundLabel({ sound }: { readonly sound: SoundName }) {
-  return sound === 'piano' ? null : <Text>{`  ${SOUND_LABELS[sound]}`}</Text>
+const SHORT_LABELS: Record<SoundName, string> = {
+  ...SOUND_LABELS,
+  'electric-piano': 'e-piano',
+}
+
+type HeaderOptions = {
+  /**
+  Columns the header has, not counting a chord name at its right.
+  */
+  readonly width: number
+  readonly octave: number
+  readonly sustain: boolean
+  readonly taking: Taking
+  readonly sound: SoundName
+}
+
+/**
+What the header shows of itself: the octave, the pedal, a take and the sound
+always come first, then the player. Where they don't all fit, the sound gets
+its short name, then the title goes. The piano needs no label.
+*/
+export const headerLayout = ({
+  width,
+  octave,
+  sustain,
+  taking,
+  sound,
+}: HeaderOptions): { title: boolean; label?: string } => {
+  const state = `octave ${octave}  sustain ${sustain ? 'on' : 'off'}${
+    taking === 'off' ? '' : '  ● take'
+  }`
+  const fits = (label: string | undefined) =>
+    `tPiano  ${state}${label === undefined ? '' : `  ${label}`}`.length <= width
+  if (sound === 'piano') {
+    return { title: fits(undefined) }
+  }
+
+  const full = SOUND_LABELS[sound]
+  return fits(full)
+    ? { title: true, label: full }
+    : { title: fits(SHORT_LABELS[sound]), label: SHORT_LABELS[sound] }
+}
+
+type HeaderStateProps = {
+  readonly title: boolean
+  readonly label?: string
+  readonly octave: number
+  readonly sustain: boolean
+  readonly taking: Taking
+}
+
+/**
+The start of the header: the title if it fits, the octave, the pedal, a take
+being recorded and the sound.
+*/
+function HeaderState({
+  title,
+  label,
+  octave,
+  sustain,
+  taking,
+}: HeaderStateProps) {
+  return (
+    <>
+      {title ? (
+        <Text bold color="cyan">
+          tPiano{'  '}
+        </Text>
+      ) : null}
+      <Text>{`octave ${octave}  `}</Text>
+      <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
+        sustain {sustain ? 'on' : 'off'}
+      </Text>
+      <TakeMark taking={taking} />
+      {label === undefined ? null : <Text>{`  ${label}`}</Text>}
+    </>
+  )
 }
 
 /**
