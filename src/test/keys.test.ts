@@ -6,7 +6,7 @@ import {
   SHARED_KEYS,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
-import { APP_KEYS, HELP_ROWS, helpLines, KEYS } from '../keys.js'
+import { APP_KEYS, HELP_GROUPS, helpSections, KEYS } from '../keys.js'
 
 const noKey: Key = {
   upArrow: false,
@@ -68,13 +68,27 @@ test('keys players already use keep doing what they did', (t) => {
   t.is(press('z'), undefined)
 })
 
+const helpLines = (options?: Parameters<typeof helpSections>[0]) =>
+  helpSections(options).flatMap(([, rows]) => rows)
+
 test('the help names every shared action', (t) => {
   const named = new Set<SharedAction>(
-    HELP_ROWS.flatMap(({ keys, also = [] }) =>
+    HELP_GROUPS.flatMap(({ rows }) => rows).flatMap(({ keys, also = [] }) =>
       typeof keys === 'string' ? also : [...keys.flat(), ...also]
     )
   )
   t.deepEqual([...named].toSorted(), Object.keys(KEYS).toSorted())
+})
+
+test('the help groups its keys to play, loop and more', (t) => {
+  t.deepEqual(
+    helpSections().map(([title, rows]) => [title, rows.length]),
+    [
+      ['Play', 5],
+      ['Loop', 6],
+      ['More', 5],
+    ]
+  )
 })
 
 test('the help writes the shared keys as before', (t) => {
@@ -97,13 +111,23 @@ test('the help writes the shared keys as before', (t) => {
 test('the help says which grid the snap key is on', (t) => {
   const row = (lines: Array<[string, string]>) =>
     lines.find(([keys]) => keys.includes('8'))![1]
-  t.is(row(helpLines()), 'loop click on / off, snap to a grid, save as MIDI')
+  t.is(row(helpLines()), 'click on / off, snap to a grid, save as MIDI')
   t.is(
-    row(helpLines('1/32')),
-    'loop click on / off, snap (now 1/32), save as MIDI'
+    row(helpLines({ quantize: '1/32' })),
+    'click on / off, snap (now 1/32), save as MIDI'
   )
   t.is(
-    row(helpLines('off')),
-    'loop click on / off, snap (now off), save as MIDI'
+    row(helpLines({ quantize: 'off' })),
+    'click on / off, snap (now off), save as MIDI'
+  )
+})
+
+test('the help says how the pedal works', (t) => {
+  const row = (lines: Array<[string, string]>) =>
+    lines.find(([keys]) => keys === 'Space')![1]
+  t.is(row(helpLines()), 'sustain pedal')
+  t.is(
+    row(helpLines({ pedal: 'sustain pedal (hold it down)' })),
+    'sustain pedal (hold it down)'
   )
 })

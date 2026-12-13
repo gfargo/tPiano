@@ -81,44 +81,73 @@ export type HelpRow = {
 }
 
 /**
+A titled group of rows on the help screen.
+*/
+export type HelpGroup = {
+  title: string
+  rows: readonly HelpRow[]
+}
+
+/**
 The help's words for the snap key. With the loop's grid they become
 "snap (now 1/16)".
 */
 const SNAP_TEXT = 'snap to a grid'
 
-export const HELP_ROWS: readonly HelpRow[] = [
-  { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
-  { keys: 'W E T Y U O P', text: 'play the sharps' },
-  { keys: 'Space', text: 'sustain pedal' },
-  { keys: 'Z X  or  ↓ ↑', text: 'octave down / up' },
-  { keys: '← →', text: 'show fewer / more octaves' },
-  { keys: [['record']], text: 'loop: record, close the loop, overdub' },
+/**
+The help's words for the pedal, which the app swaps for words that say how
+the pedal works in this terminal.
+*/
+export const PEDAL_TEXT = 'sustain pedal'
+
+export const HELP_GROUPS: readonly HelpGroup[] = [
   {
-    keys: [['playStop']],
-    text: 'loop: play / stop (stopping the first take keeps it)',
+    title: 'Play',
+    rows: [
+      { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
+      { keys: 'W E T Y U O P', text: 'play the sharps' },
+      { keys: 'Space', text: PEDAL_TEXT },
+      { keys: 'Z X  or  ↓ ↑', text: 'octave down / up' },
+      { keys: '← →', text: 'show fewer / more octaves' },
+    ],
   },
   {
-    keys: [['takeBackNote']],
-    also: ['takeBackLayer'],
-    text: 'loop: take back the last note (Delete: the last layer)',
+    title: 'Loop',
+    rows: [
+      { keys: [['record']], text: 'record, close the loop, overdub' },
+      {
+        keys: [['playStop']],
+        text: 'play / stop (stopping the first take keeps it)',
+      },
+      {
+        keys: [['takeBackNote']],
+        also: ['takeBackLayer'],
+        text: 'take back the last note (Delete: the last layer)',
+      },
+      { keys: [['clear']], text: 'clear (press twice)' },
+      {
+        keys: [['tempoDown', 'tempoUp'], ['tapTempo']],
+        text: 'tempo (Shift: ±5), or tap it on 0',
+      },
+      {
+        keys: [['click'], ['quantize'], ['exportMidi']],
+        text: `click on / off, ${SNAP_TEXT}, save as MIDI`,
+      },
+    ],
   },
-  { keys: [['clear']], text: 'loop: clear (press twice)' },
   {
-    keys: [['tempoDown', 'tempoUp'], ['tapTempo']],
-    text: 'loop tempo (Shift: ±5), or tap it on 0',
+    title: 'More',
+    rows: [
+      {
+        keys: 'M  R  C  V',
+        text: 'mute, roll layout, record or save a take, next sound',
+      },
+      { keys: [['silence']], text: 'all notes off, or close this help' },
+      { keys: [['help']], text: 'show or hide this help' },
+      { keys: [['suspend']], text: 'suspend (type fg to come back)' },
+      { keys: [['quit']], text: 'quit' },
+    ],
   },
-  {
-    keys: [['click'], ['quantize'], ['exportMidi']],
-    text: `loop click on / off, ${SNAP_TEXT}, save as MIDI`,
-  },
-  {
-    keys: 'M  R  C  V',
-    text: 'mute, roll layout, record or save a take, next sound',
-  },
-  { keys: [['silence']], text: 'all notes off, or close this help' },
-  { keys: [['help']], text: 'show or hide this help' },
-  { keys: [['suspend']], text: 'suspend (type fg to come back)' },
-  { keys: [['quit']], text: 'quit' },
 ]
 
 /**
@@ -130,17 +159,28 @@ const firstKey = (action: SharedAction): string => {
 }
 
 /**
-The help screen's rows as text: the keys, and what they do. With the loop's
-grid, the snap key's row says which grid it is on.
+The help screen's groups as text: each title, with its keys and what they do.
+With the loop's grid, the snap key's row says which grid it is on, and with
+`pedal`, the pedal's row says how the pedal works.
 */
-export const helpLines = (quantize?: Quantize): Array<[string, string]> =>
-  HELP_ROWS.map(({ keys, text }) => [
-    typeof keys === 'string'
-      ? keys
-      : keys
-          .map((group) => group.map((action) => firstKey(action)).join(' '))
-          .join('  '),
-    quantize === undefined
-      ? text
-      : text.replace(SNAP_TEXT, () => `snap (now ${quantize})`),
+export const helpSections = ({
+  quantize,
+  pedal = PEDAL_TEXT,
+}: { quantize?: Quantize; pedal?: string } = {}): Array<
+  [string, Array<[string, string]>]
+> =>
+  HELP_GROUPS.map(({ title, rows }) => [
+    title,
+    rows.map(({ keys, text }): [string, string] => [
+      typeof keys === 'string'
+        ? keys
+        : keys
+            .map((group) => group.map((action) => firstKey(action)).join(' '))
+            .join('  '),
+      text === PEDAL_TEXT
+        ? pedal
+        : quantize === undefined
+          ? text
+          : text.replace(SNAP_TEXT, () => `snap (now ${quantize})`),
+    ]),
   ])
