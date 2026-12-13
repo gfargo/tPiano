@@ -288,7 +288,6 @@ src/
 │   ├── output.ts              Finds a player; streams the mix, or plays files
 │   ├── mixer.ts               Mixes notes and fades them out on release
 │   ├── piano.ts               Synthesizes notes that ring out past the samples
-│   ├── click.ts               The metronome click
 │   └── samples.ts             Loads the note samples on first use
 ├── notes.ts                   Note names, MIDI numbers and the key map
 ├── chords.ts                  Names the chord the held notes make
@@ -297,6 +296,8 @@ scripts/generate-notes.mjs     Note sample generator
 assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
+
+The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the sound players and the beat grid of `--sync`.
 
 ## Releasing
 

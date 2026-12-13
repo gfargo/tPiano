@@ -1,3 +1,4 @@
+import { beatsBetween } from '@gfargo/tsoundkit/click'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import { PLAIN_VELOCITY } from './notes.js'
@@ -900,11 +901,11 @@ export class Looper {
     }
 
     if (this.metronome || this.state === 'armed') {
-      for (let beat = Math.ceil(fromTick / PPQ); beat * PPQ < toTick; beat++) {
-        this.engine.scheduleClick(
-          Math.round(this.frameAt(beat * PPQ)),
-          wrap(beat, BEATS_PER_BAR) === 0
-        )
+      for (const { beat, accent } of beatsBetween(fromTick, toTick, {
+        beatsPerBar: BEATS_PER_BAR,
+        ticksPerBeat: PPQ,
+      })) {
+        this.engine.scheduleClick(Math.round(this.frameAt(beat * PPQ)), accent)
       }
     }
 
