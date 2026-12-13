@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.1](https://github.com/gfargo/tPiano/compare/v0.9.0...v0.9.1) (2026-12-13)
+
+
+### 🐞 Bug Fixes
+
+* kept loop: show start-up notices, keep the sync tempo, clear it, one tPiano at a time ([5171cb2](https://github.com/gfargo/tPiano/commit/5171cb2100cc2f583908cf48682318a65a86ef93))
+* kept loop: start-up notices, sync tempo on Tab, clearing, one tPiano at a time, old files ([b5d2118](https://github.com/gfargo/tPiano/commit/b5d2118fefcecd3400c2e76a86d885ef07776192))
+* right sound messages without a player, and a header that fits narrow windows ([62893ac](https://github.com/gfargo/tPiano/commit/62893ac5ab818d30b920425efec3da28d1c7432e))
+* save a take on quit, and with the sound each note was played on ([2bc46ea](https://github.com/gfargo/tPiano/commit/2bc46eaa1c710b276f976e9163f2bf09a5c1d9fd))
+* save a take on quit, and with the sound each note was played on ([e7cc13a](https://github.com/gfargo/tPiano/commit/e7cc13a4381928f4b0ec0dc3c1a087490357c017))
+* sound messages without a player, and a header that fits narrow windows ([b8da3d9](https://github.com/gfargo/tPiano/commit/b8da3d9d14b06c103f694a3ef9eb2142b51775a9))
+
+
+### ✅ Tests
+
+* move the header tests to their own file ([3a12e15](https://github.com/gfargo/tPiano/commit/3a12e15c7c299ec193223ec8b38c0b5baea5647d))
+
 ## [0.9.0](https://github.com/gfargo/tPiano/compare/v0.8.0...v0.9.0) (2026-12-13)
 
 
