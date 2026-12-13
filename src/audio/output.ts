@@ -251,6 +251,13 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     return (time - this.clockStart - this.heardDelay) * this.sampleRate
   }
 
+  /**
+  The frame being heard now, for placing what the player played along to.
+  */
+  heardFrame(): number {
+    return this.stream.heardFrame()
+  }
+
   scheduleNote(midi: number, on: number, off: number): void {
     const sound = this.samples.sound(midi, this.sampleRate)
     if (!sound) {

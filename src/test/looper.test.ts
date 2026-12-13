@@ -86,6 +86,31 @@ test('the first note starts the loop on the click it was played near', (t) => {
   ])
 })
 
+test('notes played along to the loop land where they were heard', (t) => {
+  // The output plays 100 ms (960 frames) after a frame is due.
+  const late = 960
+  const engine = Object.assign(new FakeEngine(), {
+    heardFrame(this: FakeEngine) {
+      return this.frame - late
+    },
+  })
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  const loopStart = recordOneBar(engine, looper)
+  // The first note was played 200 frames after the click was due: heard
+  // 760 frames before it, which is closer to the click than to anything
+  // else, so the loop still starts on the click.
+  t.is(looper.loopTicks, BAR_TICKS)
+  // On the second pass, a note played on beat 2 as it is heard.
+  engine.advanceTo(loopStart + BAR + BEAT + late)
+  const handle = looper.noteStart(64)
+  engine.advance(BEAT)
+  looper.noteEnd(handle)
+  const note = looper.notes().find((loopNote) => loopNote.midi === 64)
+  t.is(note?.tick, PPQ)
+  t.is(note?.length, PPQ)
+})
+
 test('a note played well away from a click starts the loop on the note', (t) => {
   const { engine, looper } = newLooper()
   looper.record()
