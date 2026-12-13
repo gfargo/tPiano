@@ -248,28 +248,31 @@ Project layout:
 
 ```text
 src/
-├── cli.tsx                   Entry point and command-line options
-├── app.tsx                   The app: input handling, state and layout
-├── keys.ts                   The keys shared with tDrums and tBand, and the help
-├── midi.ts                   Saves the loop as a MIDI file
-├── components/keyboard.tsx   Draws the piano
-├── components/loop-line.tsx  Shows where the loop is
-├── components/loop-lanes.tsx Draws the loop's notes under the loop line
-├── key-tracker.ts            Turns key events into note on and off
-├── looper.ts                 Records and plays back the loop
-├── sync.ts                   Keeps the loop in time with other apps (--sync)
+├── bin.ts                     Starts the CLI, or says it needs a terminal
+├── cli.tsx                    Command-line options, the sound and the screens
+├── options.ts                 Options from the flags and the settings file
+├── flags.ts                   Checks option values
+├── app.tsx                    The app: input handling, state and layout
+├── keys.ts                    The keys shared with tDrums and tBand, and the help
+├── tap-filter.ts              Tells taps from auto-repeat without key releases
+├── midi.ts                    Saves the loop as a MIDI file
+├── components/keyboard.tsx    Draws the piano
+├── components/loop-line.tsx   Shows where the loop is
+├── components/loop-lanes.tsx  Draws the loop's notes under the loop line
+├── components/calibrate.tsx   The latency check (--calibrate)
+├── looper.ts                  Records and plays back the loop
+├── sync.ts                    Keeps the loop in time with other apps (--sync)
 ├── audio/
-│   ├── output.ts             Finds a player; streams the mix, or plays files
-│   ├── mixer.ts              Mixes notes and fades them out on release
-│   ├── click.ts              The metronome click
-│   ├── players.ts            The players tPiano knows how to run
-│   ├── samples.ts            Loads the note samples on first use
-│   └── wav.ts                Reads WAV files
-├── notes.ts                  Note names, MIDI numbers and the key map
-└── test/                     Tests (AVA and ink-testing-library)
-scripts/generate-notes.mjs    Note sample generator
-assets/piano-sounds/          The 88 note samples
-docs/screenshots/             Screenshots used in this readme
+│   ├── output.ts              Finds a player; streams the mix, or plays files
+│   ├── mixer.ts               Mixes notes and fades them out on release
+│   ├── piano.ts               Synthesizes notes that ring out past the samples
+│   ├── click.ts               The metronome click
+│   └── samples.ts             Loads the note samples on first use
+├── notes.ts                   Note names, MIDI numbers and the key map
+└── test/                      Tests (AVA and ink-testing-library)
+scripts/generate-notes.mjs     Note sample generator
+assets/piano-sounds/           The 88 note samples
+docs/screenshots/              Screenshots used in this readme
 ```
 
 ## Releasing
