@@ -41,11 +41,13 @@ import {
 import { describeLoop, type KeptLoop } from './loop-file.js'
 import {
   clampOctave,
+  DEFAULT_VELOCITIES,
   isInRange,
   MAX_OCTAVE,
   midiForKey,
   noteLabel,
   velocityFor,
+  type Velocities,
 } from './notes.js'
 import { chordName } from './chords.js'
 import { helpFooter, helpFor, helpPageKey } from './help.js'
@@ -78,6 +80,10 @@ export type AppProps = {
   current directory.
   */
   readonly exportDirectory?: string
+  /**
+  How hard a plain key and a key held with Shift strike.
+  */
+  readonly velocities?: Velocities
   /**
   A line to show under the keyboard until something else needs the space,
   e.g. how to get faster sound.
@@ -192,6 +198,7 @@ export default function App({
   muted: initiallyMuted = false,
   loop: loopSettings,
   exportDirectory,
+  velocities = DEFAULT_VELOCITIES,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
   sync,
@@ -521,7 +528,7 @@ export default function App({
 
           liveRef.current.down.set(key, midi)
           setDown(new Map(liveRef.current.down))
-          startNote(midi, velocityFor(liveRef.current.accent))
+          startNote(midi, velocityFor(liveRef.current.accent, velocities))
         },
         onUp(key) {
           if (key === PEDAL) {
@@ -563,6 +570,7 @@ export default function App({
       changeSustain,
       changeSounding,
       endRecorded,
+      velocities,
     ]
   )
 
@@ -1011,6 +1019,7 @@ export default function App({
           held={new Set(playing)}
           width={width - 2}
           roomy={roomy}
+          plainVelocity={velocities.velocity}
         />
       )}
       <Box flexShrink={0} flexDirection="column">
@@ -1127,6 +1136,7 @@ type PlayAreaProps = {
   readonly held: ReadonlySet<number>
   readonly width: number
   readonly roomy: boolean
+  readonly plainVelocity: number
 }
 
 /**
@@ -1141,6 +1151,7 @@ function PlayArea({
   held,
   width,
   roomy,
+  plainVelocity,
 }: PlayAreaProps) {
   if (!looper) {
     return (
@@ -1160,6 +1171,7 @@ function PlayArea({
             </Box>
             <Box marginLeft={ROLL_GAP} marginTop={roomy ? 1 : 0}>
               <Roll
+                plainVelocity={plainVelocity}
                 looper={looper}
                 held={held}
                 width={placement.width}
@@ -1177,6 +1189,7 @@ function PlayArea({
         <Box flexDirection="column" flexGrow={1}>
           {keyboard}
           <Roll
+            plainVelocity={plainVelocity}
             looper={looper}
             held={held}
             width={placement.width}
@@ -1210,6 +1223,7 @@ type RollProps = {
   Rows it takes while there's nothing to draw.
   */
   readonly emptyHeight: number
+  readonly plainVelocity: number
 }
 
 /**
@@ -1228,7 +1242,14 @@ const rollHint = (looper: Looper): string => {
 /**
 The loop on a piano roll, beside or below the keyboard.
 */
-function Roll({ looper, held, width, height, emptyHeight }: RollProps) {
+function Roll({
+  looper,
+  held,
+  width,
+  height,
+  emptyHeight,
+  plainVelocity,
+}: RollProps) {
   const notes = looper.hasLoop ? looper.drawnNotes() : []
   return (
     <PianoRoll
@@ -1241,6 +1262,7 @@ function Roll({ looper, held, width, height, emptyHeight }: RollProps) {
       width={width}
       height={rollHeight(notes, height, emptyHeight)}
       hint={rollHint(looper)}
+      plainVelocity={plainVelocity}
     />
   )
 }

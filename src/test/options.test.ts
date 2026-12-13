@@ -121,6 +121,72 @@ test('the roll layout comes from the file, and --roll wins', (t) => {
   remove()
 })
 
+test('starting muted comes from the file, and --mute or --no-mute wins', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ mute: true }))
+  t.true(resolveOptions({ flags: {}, file }).options.mute)
+  t.false(resolveOptions({ flags: { mute: false }, file }).options.mute)
+  remove()
+  const none = withFile(undefined)
+  t.false(resolveOptions({ flags: {}, file: none.file }).options.mute)
+  t.true(
+    resolveOptions({ flags: { mute: true }, file: none.file }).options.mute
+  )
+  none.remove()
+})
+
+test('how hard the keys strike comes from the file, 1 to 127', (t) => {
+  const { file, remove } = withFile(
+    JSON.stringify({ velocity: 64, accentVelocity: 127 })
+  )
+  const resolved = resolveOptions({ flags: {}, file })
+  t.is(resolved.options.velocity, 64)
+  t.is(resolved.options.accentVelocity, 127)
+  t.deepEqual(resolved.fileProblems, [])
+  remove()
+  const wrong = withFile(JSON.stringify({ velocity: 0, accentVelocity: 200 }))
+  const skipped = resolveOptions({ flags: {}, file: wrong.file })
+  t.is(skipped.options.velocity, DEFAULT_OPTIONS.velocity)
+  t.is(skipped.options.accentVelocity, DEFAULT_OPTIONS.accentVelocity)
+  t.is(skipped.fileProblems.length, 2)
+  t.regex(skipped.fileProblems[0]!, /"velocity" in .* from 1 to 127/v)
+  wrong.remove()
+})
+
+test('a Shift strike no harder than a plain one is skipped with it', (t) => {
+  const { file, remove } = withFile(
+    JSON.stringify({ velocity: 100, accentVelocity: 90 })
+  )
+  const resolved = resolveOptions({ flags: {}, file })
+  t.is(resolved.options.velocity, DEFAULT_OPTIONS.velocity)
+  t.is(resolved.options.accentVelocity, DEFAULT_OPTIONS.accentVelocity)
+  t.deepEqual(resolved.fileProblems, [
+    `"accentVelocity" in ${file} must be more than "velocity", so both were skipped`,
+  ])
+  remove()
+  // Raising only the plain one past the default Shift one counts too.
+  const plain = withFile(JSON.stringify({ velocity: 120 }))
+  t.is(
+    resolveOptions({ flags: {}, file: plain.file }).options.velocity,
+    DEFAULT_OPTIONS.velocity
+  )
+  plain.remove()
+})
+
+test('the export folder comes from the file, and must be a full path', (t) => {
+  const folder = path.join(os.tmpdir(), 'tpiano-exports')
+  const { file, remove } = withFile(JSON.stringify({ exportFolder: folder }))
+  t.is(resolveOptions({ flags: {}, file }).options.exportFolder, folder)
+  remove()
+  const relative = withFile(JSON.stringify({ exportFolder: 'exports' }))
+  const resolved = resolveOptions({ flags: {}, file: relative.file })
+  t.is(resolved.options.exportFolder, undefined)
+  t.regex(
+    resolved.fileProblems[0]!,
+    /"exportFolder" in .* must be a full path/v
+  )
+  relative.remove()
+})
+
 test('the sound is the piano unless the file or --sound says otherwise', (t) => {
   const { file, remove } = withFile(JSON.stringify({ sound: 'organ' }))
   t.is(DEFAULT_OPTIONS.sound, 'piano')

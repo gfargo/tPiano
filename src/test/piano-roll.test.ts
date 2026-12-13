@@ -226,3 +226,22 @@ test('a louder note starts with a diamond, in either layer', (t) => {
     'B3   │   ┊   ┊   ┊   ',
   ])
 })
+
+test('accents count from the plain strike the player set', (t) => {
+  const rows = roll({
+    notes: [
+      { ...note(C4, 0, PPQ), velocity: 100 },
+      { ...note(E4, PPQ, PPQ / 2, true), velocity: 64 },
+    ],
+    plainVelocity: 64,
+  })
+  t.deepEqual(texts(rows).slice(1), [
+    'F4   │   ┊   ┊   ┊   ',
+    'E4   │   ●━  ┊   ┊   ',
+    'D#4  │   ┊   ┊   ┊   ',
+    'D4   │   ┊   ┊   ┊   ',
+    'C#4  │   ┊   ┊   ┊   ',
+    'C4   ♦───┊   ┊   ┊   ',
+    'B3   │   ┊   ┊   ┊   ',
+  ])
+})
