@@ -121,7 +121,16 @@ export const parseLoop = (text: string): KeptLoop => {
     throw new Error("it isn't a loop")
   }
 
-  if (data['version'] !== VERSION) {
+  const { version } = data
+  if (version === undefined) {
+    throw new Error('it has no version')
+  }
+
+  if (!isWhole(version, 1, Number.MAX_SAFE_INTEGER)) {
+    throw new Error("its version isn't a whole number from 1 up")
+  }
+
+  if (version > VERSION) {
     throw new Error('it was saved by a newer tPiano')
   }
 
@@ -204,7 +213,23 @@ export type ReadLoop = {
   */
   text?: string
   problem?: string
+  /**
+  The file is there but isn't a loop tPiano can open: copy it to
+  `backupPath(file)` before writing over it.
+  */
+  broken?: boolean
 }
+
+/**
+Where a file that isn't a loop is copied before a new loop replaces it.
+*/
+export const backupPath = (file: string): string => `${file}.bak`
+
+/**
+What happens to a file that isn't a loop.
+*/
+const keptAside = (file: string): string =>
+  `. It's copied to ${path.basename(backupPath(file))} before a new loop is kept`
 
 /**
 Read the kept loop. A missing file, or one without notes, is no loop and no
@@ -221,6 +246,7 @@ export const readLoop = (file: string): ReadLoop => {
 
     return {
       problem: `Couldn't read the last loop (${file}): ${(error as Error).message}`,
+      broken: true,
     }
   }
 
@@ -229,7 +255,8 @@ export const readLoop = (file: string): ReadLoop => {
     return noteCount(loop) === 0 ? { text } : { loop, text }
   } catch (error) {
     return {
-      problem: `Couldn't open the last loop (${file}): ${(error as Error).message}`,
+      problem: `Couldn't open the last loop (${file}): ${(error as Error).message}${keptAside(file)}`,
+      broken: true,
     }
   }
 }

@@ -104,7 +104,9 @@ Once you've recorded a loop, tPiano saves it a second after each change and agai
 
 At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Tab plays it, any other key starts fresh`. `Tab` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
 
-Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own.
+Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. Following another app with `--sync`, the loop opens at the leader's tempo, with `Tab` as with `--last-loop`.
+
+Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and copied to `loop.json.bak` before a new loop replaces it.
 
 #### Playing with tDrums and tBand
 

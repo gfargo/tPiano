@@ -766,6 +766,31 @@ test('keeps the loop with its layers, tempo, grid and click', (t) => {
   looper.noteEnd(handle)
 })
 
+test('opens a kept loop at the tempo there is now, when asked to keep it', (t) => {
+  const { looper } = newLooper()
+  looper.followTempo(124.6)
+  const tempos: number[] = []
+  looper.onTempo = (tempo) => {
+    tempos.push(tempo)
+  }
+
+  looper.open(
+    {
+      tempo: 90,
+      quantize: '1/8',
+      click: false,
+      loopTicks: BAR_TICKS,
+      layers: [[{ midi: 60, tick: 0, length: 96, velocity: 80 }]],
+    },
+    { keepTempo: true }
+  )
+  t.is(looper.tempo, 124.6)
+  t.is(looper.quantize, '1/8')
+  t.is(looper.layerCount, 1)
+  // Nothing goes to the other apps.
+  t.deepEqual(tempos, [])
+})
+
 test('opens a kept loop stopped, ready to play and take back', (t) => {
   const { engine, looper } = newLooper()
   const tempos: number[] = []

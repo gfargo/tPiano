@@ -698,8 +698,10 @@ export class Looper {
   /**
   Open a kept loop in place of this one, stopped, with its tempo, grid and
   click. Its notes can be taken back newest first, as if just recorded.
+  With `keepTempo`, as when following another app's tempo, the loop plays
+  at the tempo there is now.
   */
-  open(loop: KeptLoop): void {
+  open(loop: KeptLoop, { keepTempo = false } = {}): void {
     this.held.clear()
     this.history.clear()
     this.recording = undefined
@@ -716,7 +718,7 @@ export class Looper {
 
     this.quantize = loop.quantize
     this.metronome = loop.click
-    if (loop.tempo === this.tempo) {
+    if (keepTempo || loop.tempo === this.tempo) {
       this.changed()
     } else {
       this.setTempo(loop.tempo)

@@ -230,13 +230,16 @@ export default function App({
   const [error, setError] = useState<string | undefined>()
   // With --last-loop the loop from last time opens at once; otherwise
   // it's offered. Asked for a sound this player can't play: say so at the
-  // start.
+  // start. What the start has to say comes after the notice, which would
+  // otherwise be hidden from the first moment.
   const [opened, offer] = splitLastLoop(lastLoop, openLastLoop)
-  const [message, setMessage] = useState<string | undefined>(() =>
-    opened && output.loopEngine
-      ? `Opened your last loop: ${describeLoop(opened)}`
-      : soundMissing(wantedSound, output)
-  )
+  const [message, setMessage] = useState<string | undefined>(() => {
+    const text =
+      opened && output.loopEngine
+        ? `Opened your last loop: ${describeLoop(opened)}`
+        : soundMissing(wantedSound, output)
+    return text === undefined ? undefined : afterNotice(notice, text)
+  })
   const [confirmClear, setConfirmClear] = useState(false)
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
@@ -257,7 +260,11 @@ export default function App({
   const { offered, offerKey } = useLoopOffer({
     looper,
     loop: offer,
-    say: setMessage,
+    // Following another app, the loop takes its tempo, as --last-loop does.
+    following: () => sync?.role === 'follower',
+    say(text) {
+      setMessage(afterNotice(notice, text))
+    },
   })
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
@@ -1227,6 +1234,13 @@ function StatusLine({ offer, width, error, message, notice }: StatusLineProps) {
 }
 
 /**
+A message that would hide the start's notice: the notice first, so a
+problem it names is seen.
+*/
+const afterNotice = (notice: string, text: string): string =>
+  notice.trim() === '' ? text : `${notice}. ${text}`
+
+/**
 The sync status, and a notice after it if there is one.
 */
 const restingWith = (status: string, notice: string): string =>
@@ -1353,6 +1367,10 @@ type LoopOfferOptions = {
   The loop from last time, to offer.
   */
   readonly loop: KeptLoop | undefined
+  /**
+  Whether another app sets the tempo now.
+  */
+  readonly following: () => boolean
   readonly say: (text: string) => void
 }
 
@@ -1361,7 +1379,7 @@ The loop from last time, offered at the start: Tab opens and plays it, and
 any other key starts fresh and then does what it always does, so the offer
 never gets in the way of playing. The help and suspend keys leave it open.
 */
-const useLoopOffer = ({ looper, loop, say }: LoopOfferOptions) => {
+const useLoopOffer = ({ looper, loop, following, say }: LoopOfferOptions) => {
   const [offer, setOffer] = useState(loop)
   const offered = looper === undefined ? undefined : offer
   /**
@@ -1375,9 +1393,14 @@ const useLoopOffer = ({ looper, loop, say }: LoopOfferOptions) => {
     const action = actionFor(KEYS, input, key)
     if (action === 'playStop') {
       setOffer(undefined)
-      looper.open(offered)
+      const keepTempo = following()
+      looper.open(offered, { keepTempo })
       looper.play()
-      say(`Opened your last loop: ${describeLoop(offered)}`)
+      say(
+        `Opened your last loop: ${describeLoop(
+          keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
+        )}`
+      )
       return true
     }
 

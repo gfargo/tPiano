@@ -1302,6 +1302,107 @@ test('with --last-loop the last loop is open from the start', async (t) => {
   unmount()
 })
 
+test('the notice from the start shows once the offer is answered', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const notice = 'settings.json: tempo 999 is out of range, so it was left out'
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+    notice,
+  })
+  t.true(await shows(lastFrame, 'Tab plays it'))
+  await reading(stdin)
+  stdin.write('\u{1B}[97u') // A down
+  t.true(await shows(lastFrame, `${notice}. Starting fresh`))
+  unmount()
+})
+
+test('the notice from the start shows with a loop opened by --last-loop', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+    openLastLoop: true,
+    notice: "Couldn't join the other apps, so tPiano plays on its own",
+  })
+  t.true(
+    await shows(
+      lastFrame,
+      "Couldn't join the other apps, so tPiano plays on its own. Opened your last loop"
+    )
+  )
+  unmount()
+})
+
+test.serial(
+  'following with --sync, Tab opens the last loop at the leader tempo',
+  async (t) => {
+    const engine = fakeLoopEngine()
+    const { output } = recordingOutput('stream', engine)
+    const link = new FakeLink('follower', { tempo: 124 }, ['tdrums', 'tpiano'])
+    const { lastFrame, stdin, unmount } = renderApp({
+      output: {
+        ...output,
+        loopEngine: engine,
+        frameClock: {
+          heardAt: (frame) => LINK_START + frame / engine.sampleRate,
+          frameHeardAt: (time) => (time - LINK_START) * engine.sampleRate,
+        },
+      },
+      sync: link,
+      lastLoop: LAST_LOOP,
+    })
+    t.true(await shows(lastFrame, 'Tab plays it'))
+    await reading(stdin)
+    stdin.write('\u{1B}[9u') // Tab
+    t.true(
+      await shows(
+        lastFrame,
+        'Opened your last loop: 2 bars, 3 notes at 124 bpm'
+      )
+    )
+    t.true(lastFrame()?.includes('124 bpm'))
+    // The band's tempo is the leader's to set.
+    t.deepEqual(link.tempos, [])
+    unmount()
+  }
+)
+
+test.serial(
+  'leading with --sync, Tab opens the last loop at its own tempo',
+  async (t) => {
+    const engine = fakeLoopEngine()
+    const { output } = recordingOutput('stream', engine)
+    const link = new FakeLink('leader', { tempo: 96 }, ['tpiano', 'tdrums'])
+    const { lastFrame, stdin, unmount } = renderApp({
+      output: {
+        ...output,
+        loopEngine: engine,
+        frameClock: {
+          heardAt: (frame) => LINK_START + frame / engine.sampleRate,
+          frameHeardAt: (time) => (time - LINK_START) * engine.sampleRate,
+        },
+      },
+      loop: { tempo: 96 },
+      sync: link,
+      lastLoop: LAST_LOOP,
+    })
+    t.true(await shows(lastFrame, 'Tab plays it'))
+    await reading(stdin)
+    stdin.write('\u{1B}[9u') // Tab
+    t.true(
+      await shows(
+        lastFrame,
+        'Opened your last loop: 2 bars, 3 notes at 110 bpm'
+      )
+    )
+    t.deepEqual(link.tempos, [110])
+    unmount()
+  }
+)
+
 test('without a stream player there is no loop to offer', async (t) => {
   const { output } = recordingOutput('file')
   const { lastFrame, unmount } = renderApp({ output, lastLoop: LAST_LOOP })
