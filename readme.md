@@ -14,6 +14,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 - **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
 - **A sustain pedal** on `Space` that keeps notes ringing after you let go
 - **A looper**: record a few bars over a click, then keep playing on top while they repeat, layer by layer
+- **A piano roll** of the loop, beside or below the keyboard, that fits itself to the window
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
 - **Any terminal**: exact releases where the terminal reports them, an estimate from auto-repeat everywhere else
 - **No audio libraries**: tPiano mixes its own sound and streams it to `pacat`, `aplay`, SoX or `ffplay`, so notes start at once and fade out cleanly when you let go
@@ -47,21 +48,22 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
 
-| Keys                   | What they do                  |
-| ---------------------- | ----------------------------- |
-| `A`–`K` `L` `;` `'`    | Play notes (white keys)       |
-| `W E T Y U O P`        | Play the sharps (black keys)  |
-| `Space`                | Sustain pedal                 |
-| `Z` / `X` or `↓` / `↑` | Octave down / up              |
-| `←` / `→`              | Show fewer / more octaves     |
-| `Enter`                | Loop: record, close, overdub  |
-| `Tab`                  | Loop: play / stop             |
-| `Backspace`            | Loop: take back the last note |
-| `M`                    | Mute                          |
-| `Esc`                  | All notes off, or close help  |
-| `?`                    | Show or hide the help         |
-| `Ctrl+Z`               | Suspend (`fg` brings it back) |
-| `Ctrl+C`               | Quit                          |
+| Keys                   | What they do                           |
+| ---------------------- | -------------------------------------- |
+| `A`–`K` `L` `;` `'`    | Play notes (white keys)                |
+| `W E T Y U O P`        | Play the sharps (black keys)           |
+| `Space`                | Sustain pedal                          |
+| `Z` / `X` or `↓` / `↑` | Octave down / up                       |
+| `←` / `→`              | Show fewer / more octaves              |
+| `Enter`                | Loop: record, close, overdub           |
+| `Tab`                  | Loop: play / stop                      |
+| `Backspace`            | Loop: take back the last note          |
+| `R`                    | Piano roll: auto, below, beside or off |
+| `M`                    | Mute                                   |
+| `Esc`                  | All notes off, or close help           |
+| `?`                    | Show or hide the help                  |
+| `Ctrl+Z`               | Suspend (`fg` brings it back)          |
+| `Ctrl+C`               | Quit                                   |
 
 The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
@@ -103,7 +105,20 @@ Start tPiano with `--sync`, and tDrums or tBand with `--sync` in another termina
 
 If tPiano can't link up, it says so and plays on its own. Without `--sync` nothing changes.
 
-Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. When the window has room, the loop's notes are drawn under that line in lanes, one for each octave the loop uses (or a few octaves together), highest on top. `●` marks where a note of the newest layer starts, the layer `Delete` takes back, and `•` a note of an older layer; `│` separates the bars, `·` marks the beats, and the playhead shows in inverse video, red while recording. The lanes leave the screen in a window too short for them. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
+Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
+
+#### The piano roll
+
+The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
+
+`R` moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
+
+- **auto** (the default): beside the keyboard when the window is wide enough for both (113 columns with two octaves, 78 with one), below it when the window is tall enough (21 rows), and otherwise the loop's lanes, a tiny roll of one row per octave
+- **below**: under the loop line, as tall as the loop needs and the window allows
+- **beside**: right of the keyboard, which shows fewer octaves to make room if it has to
+- **off**: the lanes only
+
+A window too small for the roll you picked shows the next one down, beside to below to the lanes, until it has room again. A roll too short for every note the loop uses shows only the notes it uses, then lets neighbouring notes share a row, marked with `+` as in `E4+`. The lanes show where notes start: `●` for the newest layer and `•` for older ones, `│` between bars, `·` on the beats and the playhead in inverse video. In a window too short for them, they leave the screen. Without colors (`NO_COLOR=1`), the marks, the playhead and inverse video still tell everything apart.
 
 ### Screens
 
@@ -133,6 +148,7 @@ Run `tpiano --help` for every option and key:
 | `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                                |
 | `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)              |
 | `--no-click`     | No click while the loop plays (it still counts in)                                    |
+| `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)        |
 | `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)             |
 | `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal   |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`      |
@@ -163,20 +179,21 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 }
 ```
 
-| Setting    | What it holds                                                   |
-| ---------- | --------------------------------------------------------------- |
-| `output`   | The sound output, as for `--output`                             |
-| `stream`   | A command that plays raw audio, as for `--stream`               |
-| `player`   | A command that plays a .wav file, as for `--player`             |
-| `latency`  | How late the sound player plays, in seconds, as for `--latency` |
-| `octave`   | The octave the A key starts on, 0 to 7                          |
-| `octaves`  | Octaves to show, 1 to 4                                         |
-| `tempo`    | The loop tempo, 40 to 240 bpm                                   |
-| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"` or `"1/16"`            |
-| `click`    | `false` for no click while the loop plays, as `--no-click`      |
-| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000    |
+| Setting    | What it holds                                                         |
+| ---------- | --------------------------------------------------------------------- |
+| `output`   | The sound output, as for `--output`                                   |
+| `stream`   | A command that plays raw audio, as for `--stream`                     |
+| `player`   | A command that plays a .wav file, as for `--player`                   |
+| `latency`  | How late the sound player plays, in seconds, as for `--latency`       |
+| `octave`   | The octave the A key starts on, 0 to 7                                |
+| `octaves`  | Octaves to show, 1 to 4                                               |
+| `tempo`    | The loop tempo, 40 to 240 bpm                                         |
+| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"` or `"1/16"`                  |
+| `click`    | `false` for no click while the loop plays, as `--no-click`            |
+| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000          |
+| `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"` |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; the only one it ever writes is `latency`, from `--calibrate`. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, and `roll`, when you press `R`. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -259,6 +276,8 @@ src/
 ├── components/keyboard.tsx    Draws the piano
 ├── components/loop-line.tsx   Shows where the loop is
 ├── components/loop-lanes.tsx  Draws the loop's notes under the loop line
+├── components/piano-roll.tsx  Draws the loop on a piano roll
+├── roll-layout.ts             Puts the roll beside or below the keyboard
 ├── components/calibrate.tsx   The latency check (--calibrate)
 ├── looper.ts                  Records and plays back the loop
 ├── sync.ts                    Keeps the loop in time with other apps (--sync)
