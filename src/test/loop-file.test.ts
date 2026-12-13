@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import {
+  backupPath,
   describeLoop,
   loopPath,
   noteCount,
@@ -65,6 +66,17 @@ test('says what is wrong with a broken loop', (t) => {
   t.throws(() => parseLoop(broken({ version: 2 })), {
     message: 'it was saved by a newer tPiano',
   })
+  // A file with no version, or a version that's no number, is not from a
+  // newer tPiano.
+  t.throws(() => parseLoop(broken({ version: undefined })), {
+    message: 'it has no version',
+  })
+  t.throws(() => parseLoop(broken({ version: '1' })), {
+    message: "its version isn't a whole number from 1 up",
+  })
+  t.throws(() => parseLoop(broken({ version: 0 })), {
+    message: "its version isn't a whole number from 1 up",
+  })
   t.throws(() => parseLoop(broken({ tempo: 500 })), { message: /tempo/v })
   t.throws(() => parseLoop(broken({ quantize: '1/3' })), { message: /grid/v })
   t.throws(() => parseLoop(broken({ click: 'yes' })), { message: /click/v })
@@ -104,7 +116,19 @@ test('reading: a broken file names itself and what is wrong', (t) => {
   fs.writeFileSync(file, 'not json')
   const read = readLoop(file)
   t.is(read.loop, undefined)
-  t.is(read.problem, `Couldn't open the last loop (${file}): it isn't JSON`)
+  t.is(
+    read.problem,
+    `Couldn't open the last loop (${file}): it isn't JSON. It's copied to loop.json.bak before a new loop is kept`
+  )
+  t.true(read.broken)
+  t.is(backupPath(file), `${file}.bak`)
+})
+
+test('reading: a kept loop, or none, is not broken', (t) => {
+  const file = temporaryFile(t)
+  t.is(readLoop(file).broken, undefined)
+  fs.writeFileSync(file, serializeLoop(LOOP))
+  t.is(readLoop(file).broken, undefined)
 })
 
 test('reading: a loop with no notes is no loop', (t) => {

@@ -12,7 +12,7 @@ import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
-import { keepLoop } from './keep-loop.js'
+import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { APP, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
@@ -70,7 +70,9 @@ const cli = meow(
     with its tempo, grid and click. At the next start Tab opens and plays
     it; any other key starts fresh, and the new loop replaces it once you
     record one. --tempo, --quantize and --no-click typed with it win over
-    the loop's own.
+    the loop's own. Clearing the loop clears the kept one too. Only one
+    tPiano keeps the loop at a time; a file it can't read is copied to
+    loop.json.bak before it is replaced.
 
   Settings
     Options can also be kept in ${settingsFile}
@@ -310,6 +312,16 @@ if (loopProblem !== undefined) {
   notice = notice === undefined ? loopProblem : `${loopProblem}. ${notice}`
 }
 
+// Only one tPiano keeps the loop at a time, so two don't write over each
+// other's.
+const loopLock = lockLoop(loopFile)
+if (loopLock.held) {
+  process.once('exit', loopLock.release)
+} else {
+  const problem = "Another tPiano is open, so this one's loop isn't kept"
+  notice = notice === undefined ? problem : `${problem}. ${notice}`
+}
+
 // With --sync, lead the other apps or follow the one already leading. If
 // that fails, tPiano plays on its own.
 let sync: BeatLink | undefined
@@ -358,26 +370,33 @@ const app = render(
     sound={options.sound}
     lastLoop={lastLoop}
     openLastLoop={openLastLoop}
-    keepLoop={(looper, report) => {
-      const keeper = keepLoop({
-        looper,
-        file: loopFile,
-        saved: kept.text,
-        onSave(_file, saves) {
-          if (saves === 1) {
-            report.note('Your loop is kept for next time (it saves as you go)')
-          }
-        },
-        onError(error) {
-          report.problem(`Couldn't keep the loop: ${error.message}`)
-        },
-      })
-      closeKeeper = () => {
-        keeper.close()
-      }
+    keepLoop={
+      loopLock.held
+        ? (looper, report) => {
+            const keeper = keepLoop({
+              looper,
+              file: loopFile,
+              saved: kept.text,
+              broken: kept.broken,
+              onSave(_file, saves) {
+                if (saves === 1) {
+                  report.note(
+                    'Your loop is kept for next time (it saves as you go)'
+                  )
+                }
+              },
+              onError(error) {
+                report.problem(`Couldn't keep the loop: ${error.message}`)
+              },
+            })
+            closeKeeper = () => {
+              keeper.close()
+            }
 
-      return closeKeeper
-    }}
+            return closeKeeper
+          }
+        : undefined
+    }
     onRollChange={(roll) => keep({ roll })}
     onQuantizeChange={(quantize) => keep({ quantize })}
     onSoundChange={(sound) => keep({ sound })}

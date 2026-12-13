@@ -1,10 +1,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import process from 'node:process'
 import test from 'ava'
 import type { SaveTimers } from '@gfargo/tsoundkit/autosave'
-import { keepLoop } from '../keep-loop.js'
-import { parseLoop, serializeLoop } from '../loop-file.js'
+import { keepLoop, lockLoop } from '../keep-loop.js'
+import { parseLoop, readLoop, serializeLoop } from '../loop-file.js'
 import { BAR_TICKS, Looper, PPQ } from '../looper.js'
 import { FakeEngine } from './helpers.js'
 
@@ -151,4 +152,170 @@ test('a failed save is reported and tried again on close', (t) => {
   t.is(errors.length, 1)
   t.is(keeper.close(), undefined)
   t.is(errors.length, 2)
+})
+
+const KEPT = {
+  tempo: 60,
+  quantize: 'off' as const,
+  click: true,
+  loopTicks: BAR_TICKS,
+  layers: [[{ midi: 62, tick: 96, length: 48, velocity: 80 }]],
+}
+
+const writeKept = (file: string, text = serializeLoop(KEPT)) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text)
+  return text
+}
+
+test('clearing an opened loop keeps an empty one, so it is not offered again', (t) => {
+  const { file, looper } = setUp(t)
+  const text = writeKept(file)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
+  looper.open(KEPT)
+  looper.clear()
+  t.true(time.pending)
+  t.is(keeper.close(), file)
+  const read = readLoop(file)
+  t.is(read.loop, undefined)
+  t.is(read.problem, undefined)
+  // The tempo, grid and click stay.
+  t.like(parseLoop(fs.readFileSync(file, 'utf8')), {
+    tempo: 60,
+    quantize: 'off',
+    click: true,
+    layers: [],
+  })
+})
+
+test('clearing a loop opened with --last-loop keeps an empty one too', (t) => {
+  const { file, looper } = setUp(t)
+  const text = writeKept(file)
+  looper.open(KEPT)
+  const keeper = keepLoop({
+    looper,
+    file,
+    saved: text,
+    timers: manualTimers().timers,
+  })
+  looper.undoLayer()
+  keeper.close()
+  t.is(readLoop(file).loop, undefined)
+})
+
+test('clearing a new loop recorded over the kept one keeps neither', (t) => {
+  const { file, engine, looper } = setUp(t)
+  const text = writeKept(file)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
+  recordOneBar(engine, looper)
+  time.fire()
+  t.is(readLoop(file).loop?.layers.flat()[0]?.midi, 60)
+  looper.clear()
+  keeper.close()
+  t.is(readLoop(file).loop, undefined)
+})
+
+test('starting fresh and clearing a loop not yet closed leaves the kept one', (t) => {
+  const { file, engine, looper } = setUp(t)
+  const text = writeKept(file)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
+  looper.record()
+  engine.advance(BEAT * 2)
+  looper.clear()
+  time.fire()
+  t.is(keeper.close(), undefined)
+  t.is(fs.readFileSync(file, 'utf8'), text)
+})
+
+test('a file that is not a loop is copied aside before the first save', (t) => {
+  const { file, engine, looper } = setUp(t)
+  writeKept(file, '{"tempo": 60}')
+  const time = manualTimers()
+  const keeper = keepLoop({
+    looper,
+    file,
+    broken: true,
+    timers: time.timers,
+  })
+  t.false(fs.existsSync(`${file}.bak`))
+  recordOneBar(engine, looper)
+  time.fire()
+  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), '{"tempo": 60}')
+  t.truthy(readLoop(file).loop)
+  // Only once: the second save leaves the copy as it was.
+  fs.writeFileSync(`${file}.bak`, 'kept')
+  looper.setTempo(70)
+  keeper.close()
+  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), 'kept')
+})
+
+test('a file that is not a loop is not written over if it cannot be copied', (t) => {
+  const { file, engine, looper } = setUp(t)
+  writeKept(file, 'not a loop')
+  // A folder where the copy should go.
+  fs.mkdirSync(`${file}.bak`)
+  const errors: string[] = []
+  const keeper = keepLoop({
+    looper,
+    file,
+    broken: true,
+    timers: manualTimers().timers,
+    onError(error) {
+      errors.push(error.message)
+    },
+  })
+  recordOneBar(engine, looper)
+  keeper.close()
+  t.is(errors.length, 1)
+  t.is(fs.readFileSync(file, 'utf8'), 'not a loop')
+})
+
+test('only one tPiano holds the kept loop at a time', (t) => {
+  const { file } = setUp(t)
+  const running = new Set([101, 202])
+  const isRunning = (pid: number) => running.has(pid)
+  const first = lockLoop(file, { pid: 101, running: isRunning })
+  t.true(first.held)
+  t.deepEqual(lockLoop(file, { pid: 202, running: isRunning }), {
+    held: false,
+    by: 101,
+  })
+  // Once the first lets go, the next one can take it.
+  if (first.held) {
+    first.release()
+  }
+
+  const second = lockLoop(file, { pid: 202, running: isRunning })
+  t.true(second.held)
+  t.is(fs.readFileSync(`${file}.lock`, 'utf8').trim(), '202')
+})
+
+test('a lock left by a tPiano that is gone is taken over', (t) => {
+  const { file } = setUp(t)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(`${file}.lock`, '303\n')
+  const lock = lockLoop(file, { pid: 404, running: (pid) => pid === 404 })
+  t.true(lock.held)
+  t.is(fs.readFileSync(`${file}.lock`, 'utf8').trim(), '404')
+  // Letting go of a lock that another tPiano has taken since leaves it.
+  fs.writeFileSync(`${file}.lock`, '505\n')
+  if (lock.held) {
+    lock.release()
+  }
+
+  t.is(fs.readFileSync(`${file}.lock`, 'utf8').trim(), '505')
+})
+
+test('the real check sees this process running', (t) => {
+  const { file } = setUp(t)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  // This test's own process holds it.
+  fs.writeFileSync(`${file}.lock`, `${process.pid}\n`)
+  t.deepEqual(lockLoop(file, { pid: process.pid + 1 }), {
+    held: false,
+    by: process.pid,
+  })
 })
