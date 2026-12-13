@@ -1,5 +1,6 @@
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
+import { PLAIN_VELOCITY } from './notes.js'
 
 /**
 The loop recorder: record a few bars, then keep playing over them while they
@@ -81,6 +82,10 @@ export type LoopNote = {
   */
   length: number
   /**
+  How hard it was struck, as MIDI velocity: louder with Shift.
+  */
+  velocity: number
+  /**
   The pass it was recorded in. It plays back from the next pass on, so it
   isn't heard twice while it is being recorded.
   */
@@ -110,9 +115,10 @@ export type LoopEngine = {
   */
   onBlock: ((from: number, to: number) => void) | undefined
   /**
-  Play `midi` from frame `on`, fading out from frame `off`.
+  Play `midi` from frame `on`, fading out from frame `off`, as loud as
+  `velocity` (MIDI, 1-127).
   */
-  scheduleNote(midi: number, on: number, off: number): void
+  scheduleNote(midi: number, on: number, off: number, velocity: number): void
   scheduleClick(frame: number, accent: boolean): void
   /**
   The frame the player is hearing now: behind `frame` by the output's
@@ -557,10 +563,14 @@ export class Looper {
   }
 
   /**
-  A note starts. While recording, returns a handle to pass to `noteEnd`
-  when it stops sounding.
+  A note starts, as hard as `velocity`. While recording, returns a handle to
+  pass to `noteEnd` when it stops sounding.
   */
-  noteStart(midi: number, heard = this.heard): HeldNote | undefined {
+  noteStart(
+    midi: number,
+    velocity = PLAIN_VELOCITY,
+    heard = this.heard
+  ): HeldNote | undefined {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
       // starts on that click so the count-in and the loop agree; played
@@ -600,7 +610,7 @@ export class Looper {
       cycle = Math.max(cycle, this.cycleAt(heard))
     }
 
-    const note: LoopNote = { midi, tick, length: 0, cycle }
+    const note: LoopNote = { midi, tick, length: 0, velocity, cycle }
     this.recording ??= { notes: [] }
     this.recording.notes.push(note)
     this.history.add(note)
@@ -753,7 +763,12 @@ export class Looper {
 
       const length = note.length > 0 ? note.length : loop
       const off = this.frameAt(due + Math.max(length, MIN_LENGTH))
-      this.engine.scheduleNote(note.midi, this.engine.frame, Math.round(off))
+      this.engine.scheduleNote(
+        note.midi,
+        this.engine.frame,
+        Math.round(off),
+        note.velocity
+      )
     }
   }
 
@@ -897,7 +912,7 @@ export class Looper {
       return
     }
 
-    const due: Array<{ midi: number; on: number; off: number }> = []
+    const due: Due[] = []
     const layers = this.recording
       ? [...this.layers, this.recording]
       : this.layers
@@ -909,8 +924,8 @@ export class Looper {
 
     // In time order, so a note struck again replaces the earlier one.
     due.sort((a, b) => a.on - b.on)
-    for (const { midi, on, off } of due) {
-      this.engine.scheduleNote(midi, on, off)
+    for (const { midi, on, off, velocity } of due) {
+      this.engine.scheduleNote(midi, on, off, velocity)
     }
   }
 
@@ -918,7 +933,7 @@ export class Looper {
     note: LoopNote,
     fromTick: number,
     toTick: number,
-    due: Array<{ midi: number; on: number; off: number }>
+    due: Due[]
   ): void {
     const loop = this.loopTicks
     for (
@@ -937,10 +952,16 @@ export class Looper {
         midi: note.midi,
         on: Math.round(this.frameAt(tick)),
         off: Math.round(this.frameAt(tick + length)),
+        velocity: note.velocity,
       })
     }
   }
 }
+
+/**
+A note due to play in the block being scheduled.
+*/
+type Due = { midi: number; on: number; off: number; velocity: number }
 
 const wrap = (value: number, size: number): number =>
   ((value % size) + size) % size

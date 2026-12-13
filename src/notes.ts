@@ -101,3 +101,22 @@ export const keyForMidi = (
 
 export const clampOctave = (octave: number): number =>
   Math.min(MAX_OCTAVE, Math.max(MIN_OCTAVE, octave))
+
+/**
+How hard a plain key strikes its note, as MIDI velocity: a little softer
+than one level for every note was, so Shift has room above it.
+*/
+export const PLAIN_VELOCITY = 80
+
+/**
+How hard a key held with Shift strikes its note: an accent.
+*/
+export const ACCENT_VELOCITY = 120
+
+export const velocityFor = (accent: boolean): number =>
+  accent ? ACCENT_VELOCITY : PLAIN_VELOCITY
+
+/**
+Whether a note was struck harder than a plain key strikes.
+*/
+export const isAccent = (velocity: number): boolean => velocity > PLAIN_VELOCITY

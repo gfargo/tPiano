@@ -68,6 +68,7 @@ test('opens and closes the help', async (t) => {
     )
   )
   t.true(lastFrame()?.includes('Ctrl+Z'))
+  t.true(lastFrame()?.includes('play notes (Shift: louder)'))
   stdin.write('\u{1B}')
   await delay(60)
   t.false(lastFrame()?.includes('Key release'))
@@ -192,6 +193,8 @@ const recordingOutput = (
   loopEngine?: LoopEngine
 ) => {
   const events: string[] = []
+  // How hard each note was struck, in the order of its "on" event.
+  const velocities: Array<number | undefined> = []
   let listener: OutputEvents = {}
   const output: NoteOutput = {
     loopEngine,
@@ -202,8 +205,9 @@ const recordingOutput = (
       listener = next
       return () => undefined
     },
-    noteOn(midi) {
+    noteOn(midi, velocity) {
       events.push(`on ${midi}`)
+      velocities.push(velocity)
     },
     noteOff(midi) {
       events.push(`off ${midi}`)
@@ -217,6 +221,7 @@ const recordingOutput = (
   }
   return {
     events,
+    velocities,
     output,
     end(midi: number) {
       listener.noteEnd?.(midi)
@@ -241,6 +246,34 @@ test('plays a note on key down and releases it on key up', async (t) => {
   stdin.write('\u{1B}[97;1:3u') // A up
   await delay(20)
   t.deepEqual(events, ['on 60', 'off 60'])
+  unmount()
+})
+
+test('Shift plays a note louder, and a plain key a little softer', async (t) => {
+  const { events, velocities, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('sound: sox')))
+  stdin.write('\u{1B}[97u') // A down
+  stdin.write('\u{1B}[100;2u') // Shift+D down
+  stdin.write('\u{1B}[102;65u') // F down with Caps Lock on: no Shift
+  t.true(await eventually(() => events.length === 3))
+  t.deepEqual(events, ['on 60', 'on 64', 'on 65'])
+  t.deepEqual(velocities, [80, 120, 80])
+  unmount()
+})
+
+test("without key releases, capitals and shifted ; and ' play louder", async (t) => {
+  const { events, velocities, output } = recordingOutput()
+  const { stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('g')
+  stdin.write('H')
+  stdin.write(':')
+  stdin.write('"')
+  t.true(await eventually(() => events.length === 4))
+  t.deepEqual(events, ['on 67', 'on 69', 'on 76', 'on 77'])
+  t.deepEqual(velocities, [80, 120, 120, 120])
   unmount()
 })
 

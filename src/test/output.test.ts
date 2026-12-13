@@ -27,6 +27,7 @@ import {
   type NoteSamples,
 } from '../audio/output.js'
 import { SampleLibrary } from '../audio/samples.js'
+import { ACCENT_VELOCITY, PLAIN_VELOCITY } from '../notes.js'
 import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
 
 const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
@@ -489,7 +490,7 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   const off = 6000
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off)
+      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
     }
   }
 
@@ -518,7 +519,7 @@ test('loop notes never count as the keys being played', (t) => {
   })
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(60, from, from + 400)
+    output.scheduleNote(60, from, from + 400, PLAIN_VELOCITY)
     output.scheduleClick(from + 100, true)
   }
 
@@ -531,7 +532,7 @@ test('silencing the loop leaves the keys being played alone', (t) => {
   const { sink, output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000)
+    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
   }
 
   run(0.1)
@@ -551,8 +552,8 @@ test('silencing one loop note leaves the rest of the loop playing', (t) => {
   const { output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000)
-    output.scheduleNote(55, from, from + 100_000)
+    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
+    output.scheduleNote(55, from, from + 100_000, PLAIN_VELOCITY)
   }
 
   run(0.1)
@@ -681,4 +682,30 @@ test('when no player will play, sound stops with a problem', async (t) => {
   ])
   t.is(output.name, 'stopped')
   output.close()
+})
+
+test('a key struck with Shift sounds louder, at the level it was struck', (t) => {
+  const peak = (velocity?: number, loop = false) => {
+    const { sink, output, run } = streamOutput()
+    run(0.2)
+    if (loop) {
+      output.onBlock = (from) => {
+        output.onBlock = undefined
+        output.scheduleNote(60, from, from + 4000, velocity ?? PLAIN_VELOCITY)
+      }
+    } else {
+      output.noteOn(60, velocity)
+    }
+
+    run(0.3)
+    return Math.max(...sink.mono.map((value) => Math.abs(value)))
+  }
+
+  const plain = peak()
+  t.is(peak(PLAIN_VELOCITY), plain)
+  const ratio = peak(ACCENT_VELOCITY) / plain
+  t.true(Math.abs(ratio - ACCENT_VELOCITY / PLAIN_VELOCITY) < 0.05, `${ratio}`)
+  // The loop plays its notes as loud as they were played.
+  t.is(peak(PLAIN_VELOCITY, true), plain)
+  t.is(peak(ACCENT_VELOCITY, true), peak(ACCENT_VELOCITY))
 })

@@ -30,6 +30,7 @@ import {
   MAX_OCTAVE,
   midiForKey,
   noteLabel,
+  velocityFor,
 } from './notes.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
@@ -184,6 +185,8 @@ export default function App({
     sounding: noNotes,
     // Notes being recorded into the loop, by key, until they stop sounding.
     recorded: new Map<number, HeldNote>(),
+    // Whether the key being passed to the tracker was struck with Shift.
+    accent: false,
   })
   useEffect(() => {
     liveRef.current.octave = octave
@@ -304,7 +307,7 @@ export default function App({
   }, [looperRunning])
 
   const startNote = useCallback(
-    (midi: number) => {
+    (midi: number, velocity: number) => {
       changeSounding(new Set(liveRef.current.sounding).add(midi))
       if (liveRef.current.muted) {
         return
@@ -312,8 +315,8 @@ export default function App({
 
       // Striking a ringing key again ends the note it replaces.
       endRecorded(midi)
-      output.noteOn(midi)
-      const handle = looper?.noteStart(midi)
+      output.noteOn(midi, velocity)
+      const handle = looper?.noteStart(midi, velocity)
       if (handle) {
         liveRef.current.recorded.set(midi, handle)
       }
@@ -381,7 +384,7 @@ export default function App({
 
           liveRef.current.down.set(key, midi)
           setDown(new Map(liveRef.current.down))
-          startNote(midi)
+          startNote(midi, velocityFor(liveRef.current.accent))
         },
         onUp(key) {
           if (key === PEDAL) {
@@ -547,8 +550,16 @@ export default function App({
       return
     }
 
-    if (midiForKey(character, octave) !== undefined && !key.ctrl && !key.meta) {
-      tracker.handle(character, type)
+    // Shift plays a note louder. Shifted ; and ' arrive as : and ".
+    const press = normalizeKey(input, key)
+    if (
+      midiForKey(press.char, octave) !== undefined &&
+      !key.ctrl &&
+      !key.meta
+    ) {
+      // Caps Lock makes capitals without Shift: those play plain.
+      liveRef.current.accent = key.capsLock ? key.shift : press.shift
+      tracker.handle(press.char, type)
       setMode(tracker.mode)
       return
     }

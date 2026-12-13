@@ -110,12 +110,17 @@ export class FakeEngine implements LoopEngine {
   frame = 0
   onBlock: ((from: number, to: number) => void) | undefined
   notes: Scheduled[] = []
+  /**
+  How hard each scheduled note plays, in the order of `notes`.
+  */
+  velocities: number[] = []
   clicks: Array<{ frame: number; accent: boolean }> = []
   silenced = 0
   silencedNotes: number[] = []
 
-  scheduleNote(midi: number, on: number, off: number): void {
+  scheduleNote(midi: number, on: number, off: number, velocity: number): void {
     this.notes.push({ midi, on, off })
+    this.velocities.push(velocity)
   }
 
   scheduleClick(frame: number, accent: boolean): void {

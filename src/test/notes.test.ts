@@ -3,15 +3,19 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import {
+  ACCENT_VELOCITY,
   frequency,
   HIGHEST_MIDI,
+  isAccent,
   isBlackKey,
   keyForMidi,
   LOWEST_MIDI,
   midiFor,
   midiForKey,
   noteLabel,
+  PLAIN_VELOCITY,
   sampleFileName,
+  velocityFor,
 } from '../notes.js'
 
 const soundsDirectory = path.resolve(
@@ -53,4 +57,14 @@ test('ships a sound file for every key of the piano', (t) => {
     const file = sampleFileName(midi)
     t.true(fs.existsSync(path.join(soundsDirectory, file)), file)
   }
+})
+
+test('Shift strikes harder than a plain key, which leaves room above it', (t) => {
+  t.is(velocityFor(false), PLAIN_VELOCITY)
+  t.is(velocityFor(true), ACCENT_VELOCITY)
+  // Below the one level every note used to play at, and above it.
+  t.true(PLAIN_VELOCITY < 96)
+  t.true(ACCENT_VELOCITY > 96 && ACCENT_VELOCITY <= 127)
+  t.false(isAccent(PLAIN_VELOCITY))
+  t.true(isAccent(ACCENT_VELOCITY))
 })
