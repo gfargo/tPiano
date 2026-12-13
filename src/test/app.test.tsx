@@ -130,6 +130,41 @@ test('holds and releases notes with real key events', async (t) => {
   unmount()
 })
 
+test('names the chord being held on the header, and nothing for one note', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  const header = () => (lastFrame() ?? '').split('\n', 2)[1] ?? ''
+  stdin.write('\u{1B}[97u') // A down
+  t.true(await eventually(() => lastFrame()?.includes('C4')))
+  t.false(header().includes('major'))
+  stdin.write('\u{1B}[100u') // D down
+  t.true(await eventually(() => header().includes('major 3rd')))
+  stdin.write('\u{1B}[103u') // G down
+  t.true(await eventually(() => header().includes('C major')))
+  // The chord sits at the right, after everything else on the line.
+  t.regex(header(), /octave 4 {2}sustain off.+C major\s*$/v)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write('\u{1B}[100;1:3u') // D up
+  stdin.write('\u{1B}[103;1:3u') // G up
+  t.true(await eventually(() => !header().includes('major')))
+  unmount()
+})
+
+test('names the chord the pedal keeps sounding', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('\u{1B}[32u') // Space down: pedal
+  for (const code of [104, 107, 100, 103]) {
+    stdin.write(`\u{1B}[${code}u`) // H K D G down: A C E G
+    stdin.write(`\u{1B}[${code};1:3u`) // And up, ringing on the pedal
+  }
+
+  t.true(await eventually(() => lastFrame()?.includes('Am7/E')))
+  stdin.write('\u{1B}[32;1:3u') // Pedal up
+  t.true(await eventually(() => !lastFrame()?.includes('Am7')))
+  unmount()
+})
+
 test('names a note played past the right edge of one octave', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
   await delay(20)

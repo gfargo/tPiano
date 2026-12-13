@@ -44,6 +44,8 @@ C   D   E   F   G   A   B   C   D   E   F
 
 Hold several keys for a chord, and hold `Space` for the sustain pedal. Hold `Shift` with a note key to play it louder, an accent, as `Shift` does in tDrums and tBand; a plain key plays a little softer, so there's room above it. The loop keeps how loud each note was. Loudness needs a player that streams audio (see [Sound](#sound)): the file fallback plays every note at one level.
 
+The right end of the header names what the held and pedalled notes make: a chord such as `C major`, `Am7` or `G7/B` (a chord over a bass note that isn't its root), or for two notes the interval between them, such as `perfect 5th`. One note, or notes that make no chord tPiano knows, show nothing there.
+
 A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` still play the notes past its right edge. A `›` strip on that edge shows they're there and lights up as `▸` while one sounds, and the line under the keyboard names the note with a `›`, as in `D5›`.
 
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
@@ -289,6 +291,7 @@ src/
 │   ├── click.ts               The metronome click
 │   └── samples.ts             Loads the note samples on first use
 ├── notes.ts                   Note names, MIDI numbers and the key map
+├── chords.ts                  Names the chord the held notes make
 └── test/                      Tests (AVA and ink-testing-library)
 scripts/generate-notes.mjs     Note sample generator
 assets/piano-sounds/           The 88 note samples

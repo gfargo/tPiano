@@ -32,6 +32,7 @@ import {
   noteLabel,
   velocityFor,
 } from './notes.js'
+import { chordName } from './chords.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -721,7 +722,7 @@ export default function App({
       height={height}
     >
       {/* The header, error line and footer never shrink; the middle does. */}
-      <Box flexShrink={0}>
+      <Box flexShrink={0} justifyContent="space-between">
         <Text wrap="truncate-end">
           <Text bold color="cyan">
             tPiano
@@ -735,6 +736,7 @@ export default function App({
             <Text dimColor>{'  releases estimated'}</Text>
           ) : null}
         </Text>
+        <ChordName notes={playing} />
       </Box>
       {showHelp ? (
         <Box
@@ -786,6 +788,19 @@ type PlayingLineProps = {
 The notes sounding now. Notes past the right edge are marked, so a narrow
 window doesn't leave the player guessing what L, ; and ' just played.
 */
+/**
+What the held notes make, at the right of the header, where it never moves
+the rest of the line. Nothing for one note.
+*/
+function ChordName({ notes }: { readonly notes: readonly number[] }) {
+  const chord = chordName(notes)
+  return chord === undefined ? null : (
+    <Box flexShrink={0} marginLeft={2}>
+      <Text bold>{chord}</Text>
+    </Box>
+  )
+}
+
 function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
   const offScreen = notes.filter((midi) => pastEdge.includes(midi))
   const labels = notes.map(
