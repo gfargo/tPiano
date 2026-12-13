@@ -65,7 +65,8 @@ const cli = meow(
                                 keeps it)
     Backspace                   loop: take back the last note (hold to keep
                                 going)
-    Delete, Alt+Backspace       loop: take back the last layer
+    Delete, Shift+Backspace     loop: take back the last layer (Alt+Backspace
+                                too)
     \\ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo

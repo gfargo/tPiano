@@ -10,6 +10,8 @@ import React, {
 } from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import LoopLanes from './components/loop-lanes.js'
@@ -27,6 +29,7 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
+import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
@@ -90,24 +93,7 @@ const modeText: Record<InputMode, string> = {
     "estimated (this terminal doesn't report key releases, so a held note may sound twice)",
 }
 
-const HELP: Array<[string, string]> = [
-  ["A S D F G H J K L ; '", 'play notes'],
-  ['W E T Y U O P', 'play the sharps'],
-  ['Space', 'sustain pedal'],
-  ['Z X  or  ↓ ↑', 'octave down / up'],
-  ['← →', 'show fewer / more octaves'],
-  ['Enter', 'loop: record, close the loop, overdub'],
-  ['Tab', 'loop: play / stop (stopping the first take keeps it)'],
-  ['Backspace', 'loop: take back the last note (Delete: the last layer)'],
-  ['\\', 'loop: clear (press twice)'],
-  ['- =  0', 'loop tempo (Shift: ±5), or tap it on 0'],
-  ['5  8  9', 'loop click on / off, snap to a grid, save as MIDI'],
-  ['M', 'mute'],
-  ['Esc', 'all notes off, or close this help'],
-  ['?', 'show or hide this help'],
-  ['Ctrl+Z', 'suspend (type fg to come back)'],
-  ['Ctrl+C', 'quit'],
-]
+const HELP = helpLines()
 
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
@@ -433,10 +419,14 @@ export default function App({
   }
 
   /**
-  The loop's keys. Returns whether `key` was one of them.
+  The loop's keys. Returns whether `action` was one of them.
   */
-  const loopKey = (input: string, key: Key): boolean => {
-    if (!isLoopKey(input, key)) {
+  const loopKey = (
+    action: SharedAction | undefined,
+    input: string,
+    key: Key
+  ): boolean => {
+    if (action === undefined || !LOOP_ACTIONS.has(action)) {
       if (confirmClear) {
         setConfirmClear(false)
         setMessage(undefined)
@@ -456,13 +446,11 @@ export default function App({
       return true
     }
 
-    const result = actOnLoop(
-      looper,
-      input,
-      key,
-      confirmClear,
-      exportDirectory ?? process.cwd()
-    )
+    const result = actOnLoop(looper, action, {
+      bigStep: normalizeKey(input, key).shift,
+      confirmingClear: confirmClear,
+      exportDirectory: exportDirectory ?? process.cwd(),
+    })
     if (result.cleared) {
       endAllRecorded()
     }
@@ -498,7 +486,8 @@ export default function App({
 
     // Everything below acts once, on press, but holding Backspace keeps
     // taking back notes, as it keeps deleting letters.
-    if (!actsNow(key)) {
+    const action = actionFor(KEYS, input, key)
+    if (!actsNow(action, key)) {
       return
     }
 
@@ -509,7 +498,7 @@ export default function App({
     setMode(tracker.mode)
 
     if (key.ctrl) {
-      if (character === 'z') {
+      if (action === 'suspend') {
         // Let go of every note first: nothing can stop them while suspended.
         tracker.releaseAll()
         changeSustain(false)
@@ -529,7 +518,7 @@ export default function App({
       return
     }
 
-    if (loopKey(input, key)) {
+    if (loopKey(action, input, key)) {
       return
     }
 
@@ -568,15 +557,15 @@ export default function App({
       looper?.setMuted(nextMuted)
       liveRef.current.muted = nextMuted
       setMuted(nextMuted)
-    } else if (showHelp && key.escape) {
+    } else if (showHelp && action === 'silence') {
       setShowHelp(false)
-    } else if (key.escape) {
+    } else if (action === 'silence') {
       tracker.releaseAll()
       changeSustain(false)
       endAllRecorded()
       output.stopAll()
       changeSounding(new Set())
-    } else if (character === '?' || character === '/') {
+    } else if (action === 'help') {
       setShowHelp((previous) => !previous)
     }
   })
@@ -850,8 +839,6 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   return next
 }
 
-const LOOP_CHARACTERS = new Set(['-', '_', '=', '+', '0', '5', '8', '9', '\\'])
-
 /**
 Save one pass of the loop as a MIDI file. Returns what to tell the player.
 */
@@ -874,25 +861,12 @@ const saveLoop = (looper: Looper, directory: string): string => {
 }
 
 /**
-Backspace on its own takes back a note; with Alt or Shift, or as Delete, it
-takes back a layer.
-*/
-const isNoteUndo = (key: Key): boolean =>
-  key.backspace && !key.meta && !key.shift
-
-/**
 Keys other than notes and the pedal act when pressed. Backspace also acts as
 it repeats.
 */
-const actsNow = (key: Key): boolean =>
-  key.eventType !== 'release' && (key.eventType !== 'repeat' || isNoteUndo(key))
-
-const isLoopKey = (input: string, key: Key): boolean =>
-  key.return ||
-  key.tab ||
-  key.backspace ||
-  key.delete ||
-  LOOP_CHARACTERS.has(input)
+const actsNow = (action: SharedAction | undefined, key: Key): boolean =>
+  key.eventType !== 'release' &&
+  (key.eventType !== 'repeat' || action === 'takeBackNote')
 
 /**
 Take back the newest note, or with --undo 0 the newest layer. Returns what
@@ -928,57 +902,106 @@ type LoopResult = {
   cleared?: boolean
 }
 
+type LoopKeyOptions = {
+  /**
+  Shift was held: the tempo keys move by 5.
+  */
+  bigStep: boolean
+  confirmingClear: boolean
+  exportDirectory: string
+}
+
 /**
 Do what a loop key asks: Enter records, Tab plays or stops, Backspace takes
 back the last note, Delete or Alt+Backspace the last layer, - and = change
-the tempo, 0 taps it, 5 the click, 8 the grid, 9
-saves the loop as MIDI, \\ twice clears.
+the tempo, 0 taps it, 5 the click, 8 the grid, 9 saves the loop as MIDI,
+\\ twice clears.
 */
 const actOnLoop = (
   looper: Looper,
-  input: string,
-  key: Key,
-  confirmingClear: boolean,
-  exportDirectory: string
+  action: SharedAction,
+  { bigStep, confirmingClear, exportDirectory }: LoopKeyOptions
 ): LoopResult => {
-  const bigStep = key.shift || input === '_' || input === '+'
-  if (key.return) {
-    looper.record()
-  } else if (key.tab) {
-    looper.playStop()
-  } else if (isNoteUndo(key)) {
-    return { message: undoLast(looper), confirmClear: false }
-  } else if (key.delete || key.backspace) {
-    if (!looper.undoLayer()) {
-      return { message: 'Nothing to undo', confirmClear: false }
+  switch (action) {
+    case 'record': {
+      looper.record()
+      break
     }
-  } else if (input === '-' || input === '_') {
-    looper.setTempo(looper.tempo - (bigStep ? 5 : 1))
-  } else if (input === '=' || input === '+') {
-    looper.setTempo(looper.tempo + (bigStep ? 5 : 1))
-  } else if (input === '0') {
-    const tempo = looper.tap()
-    return {
-      message:
-        tempo === undefined
-          ? 'Tap 0 again to set the tempo'
-          : `Tempo ${tempo} bpm`,
-      confirmClear: false,
+
+    case 'playStop': {
+      looper.playStop()
+      break
     }
-  } else if (input === '9') {
-    return {
-      message: saveLoop(looper, exportDirectory),
-      confirmClear: false,
+
+    case 'takeBackNote': {
+      return { message: undoLast(looper), confirmClear: false }
     }
-  } else if (input === '5') {
-    looper.toggleMetronome()
-  } else if (input === '8') {
-    looper.cycleQuantize()
-  } else if (confirmingClear) {
-    looper.clear()
-    return { confirmClear: false, cleared: true }
-  } else if (looper.hasLoop || looper.running) {
-    return { message: 'Press \\ again to clear the loop', confirmClear: true }
+
+    case 'takeBackLayer': {
+      return {
+        message: looper.undoLayer() ? undefined : 'Nothing to undo',
+        confirmClear: false,
+      }
+    }
+
+    case 'tempoDown':
+    case 'tempoUp': {
+      const step = (bigStep ? 5 : 1) * (action === 'tempoUp' ? 1 : -1)
+      looper.setTempo(looper.tempo + step)
+      break
+    }
+
+    case 'tapTempo': {
+      const tempo = looper.tap()
+      return {
+        message:
+          tempo === undefined
+            ? 'Tap 0 again to set the tempo'
+            : `Tempo ${tempo} bpm`,
+        confirmClear: false,
+      }
+    }
+
+    case 'exportMidi': {
+      return {
+        message: saveLoop(looper, exportDirectory),
+        confirmClear: false,
+      }
+    }
+
+    case 'click': {
+      looper.toggleMetronome()
+      break
+    }
+
+    case 'quantize': {
+      looper.cycleQuantize()
+      break
+    }
+
+    case 'clear': {
+      if (confirmingClear) {
+        looper.clear()
+        return { confirmClear: false, cleared: true }
+      }
+
+      if (looper.hasLoop || looper.running) {
+        return {
+          message: 'Press \\ again to clear the loop',
+          confirmClear: true,
+        }
+      }
+
+      break
+    }
+
+    case 'help':
+    case 'silence':
+    case 'suspend':
+    case 'quit': {
+      // Not loop keys.
+      break
+    }
   }
 
   return { confirmClear: false }

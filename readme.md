@@ -63,7 +63,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Ctrl+Z`               | Suspend (`fg` brings it back) |
 | `Ctrl+C`               | Quit                          |
 
-The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. The footer shows the main keys, and `?` lists all of them. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Looping
 
@@ -76,18 +76,18 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 ![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm](docs/screenshots/looper.png)
 
-| Keys        | What they do                                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                         |
-| `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter` |
-| `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes      |
-| `Delete`    | Take back the newest layer (`Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`)       |
-| `\`         | Clear the loop (press it twice)                                                                                   |
-| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                               |
-| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                  |
-| `5`         | Click on / off while the loop plays (it always counts in)                                                         |
-| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                     |
-| `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                   |
+| Keys        | What they do                                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                              |
+| `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`      |
+| `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes           |
+| `Delete`    | Take back the newest layer (`Shift` or `Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`) |
+| `\`         | Clear the loop (press it twice)                                                                                        |
+| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                                    |
+| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                       |
+| `5`         | Click on / off while the loop plays (it always counts in)                                                              |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8 or 1/16 (default off)                                                          |
+| `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                        |
 
 `9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went.
 
@@ -201,6 +201,8 @@ Project layout:
 src/
 ├── cli.tsx                   Entry point and command-line options
 ├── app.tsx                   The app: input handling, state and layout
+├── keys.ts                   The keys shared with tDrums and tBand, and the help
+├── midi.ts                   Saves the loop as a MIDI file
 ├── components/keyboard.tsx   Draws the piano
 ├── components/loop-line.tsx  Shows where the loop is
 ├── components/loop-lanes.tsx Draws the loop's notes under the loop line

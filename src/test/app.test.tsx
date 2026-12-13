@@ -74,6 +74,17 @@ test('opens and closes the help', async (t) => {
   unmount()
 })
 
+test('/ opens and closes the help as well as ?', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  await delay(20)
+  stdin.write('/')
+  t.true(await eventually(() => lastFrame()?.includes('Key release')))
+  stdin.write('/')
+  await delay(60)
+  t.false(lastFrame()?.includes('Key release'))
+  unmount()
+})
+
 test('the help says to hold the pedal where releases are reported', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
@@ -600,6 +611,26 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   stdin.write('\u{7F}') // Backspace
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('Nothing to undo')))
+  unmount()
+})
+
+test('Shift+Backspace takes back the last layer, as Delete does', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  stdin.write('\u{1B}[127;2u') // Shift+Backspace
+  t.true(await eventually(() => lastFrame()?.includes('0 layers')))
   unmount()
 })
 
