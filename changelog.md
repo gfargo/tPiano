@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2](https://github.com/gfargo/tPiano/compare/v0.9.1...v0.9.2) (2026-12-13)
+
+
+### 🐞 Bug Fixes
+
+* blank settings, settings wiped on a typo, Ctrl+Z in the first take, octave keys and repeated flags ([3abee9c](https://github.com/gfargo/tPiano/commit/3abee9c8c75ae3efb25eacd006fe3f5111e3c423))
+* blank settings, settings wiped on a typo, Ctrl+Z in the first take, octave keys and repeated flags ([ac99fd7](https://github.com/gfargo/tPiano/commit/ac99fd71ea30765c4fc8d3d517dd5a609f9a89ca))
+
 ## [0.9.1](https://github.com/gfargo/tPiano/compare/v0.9.0...v0.9.1) (2026-12-13)
 
 
