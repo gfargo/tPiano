@@ -10,6 +10,7 @@ import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
+import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
@@ -36,6 +37,9 @@ const cli = meow(
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
                    small one). R changes it and keeps your choice.
+    --sound        What the keys play: piano, electric-piano, organ or pad
+                   (default piano). V changes it and keeps your choice.
+                   The other sounds need a player that streams audio.
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
@@ -72,7 +76,7 @@ const cli = meow(
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo and roll. Typed options win over the file.
+    quantize, click, undo, roll and sound. Typed options win over the file.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -104,6 +108,7 @@ const cli = meow(
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file)
+    V                           next sound: piano, electric piano, organ, pad
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
@@ -134,6 +139,7 @@ const cli = meow(
       click: { type: 'boolean' },
       undo: { type: 'number' },
       roll: { type: 'string' },
+      sound: { type: 'string' },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -155,6 +161,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     click: cli.flags.click,
     undo: cli.flags.undo,
     roll: cli.flags.roll,
+    sound: cli.flags.sound,
     output: cli.flags.output,
     stream: cli.flags.stream,
     player: cli.flags.player,
@@ -193,6 +200,9 @@ const samples = new SampleLibrary(
 // takes a few times as long as the notes after it: do that now, not on the
 // first key press.
 samples.sound(60, SAMPLE_RATE)
+if (options.sound !== 'piano') {
+  synthNote(options.sound, 60, SAMPLE_RATE)
+}
 
 const prefer = options.output
 const openSound = async (latency: number | undefined) =>
@@ -345,6 +355,7 @@ const app = render(
     notice={notice}
     sync={sync}
     roll={options.roll}
+    sound={options.sound}
     lastLoop={lastLoop}
     openLastLoop={openLastLoop}
     keepLoop={(looper, report) => {
@@ -369,6 +380,7 @@ const app = render(
     }}
     onRollChange={(roll) => keep({ roll })}
     onQuantizeChange={(quantize) => keep({ quantize })}
+    onSoundChange={(sound) => keep({ sound })}
   />,
   renderOptions
 )

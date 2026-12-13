@@ -738,3 +738,76 @@ test('a key struck with Shift sounds louder, at the level it was struck', (t) =>
   t.is(peak(PLAIN_VELOCITY, true), plain)
   t.is(peak(ACCENT_VELOCITY, true), peak(ACCENT_VELOCITY))
 })
+
+test('another sound plays its own notes, and an organ note holds until let go', (t) => {
+  const { sink, output, run } = streamOutput()
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+  output.setSound('organ')
+  output.noteOn(60)
+  // Far past the end of the organ note's samples, it is still sounding.
+  run(1.5)
+  const lastSecond = sink.mono.slice(-SAMPLE_RATE)
+  t.true(lastSecond.some((value) => Math.abs(value) > 0.1))
+  t.deepEqual(ended, [])
+  const steady = biggestJump(sink.mono)
+  output.noteOff(60)
+  run(0.3)
+  t.true(biggestJump(sink.mono) <= steady + 1e-3)
+  t.true(sink.mono.slice(-SAMPLE_RATE / 10).every((value) => value === 0))
+  t.deepEqual(ended, [60])
+})
+
+test('a pad note dies away slowly after its key comes up', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.setSound('pad')
+  output.noteOn(60)
+  run(2)
+  output.noteOff(60)
+  const from = sink.mono.length
+  run(0.6)
+  // Half a second after the release it is still fading.
+  t.true(sink.mono.slice(from + SAMPLE_RATE / 2).some((value) => value !== 0))
+  run(1)
+  t.is(output.mixer.activeVoices, 0)
+})
+
+test('the piano is back to its own samples after another sound', (t) => {
+  const piano = new Float32Array(SAMPLE_RATE).fill(0.25)
+  const { sink, output, run } = streamOutput(fakeSamples(piano))
+  output.setSound('electric-piano')
+  output.setSound('piano')
+  output.noteOn(60)
+  run(0.2)
+  // The fake piano note is a flat level, which no synth note is.
+  const heard = sink.mono.filter((value) => value !== 0)
+  t.true(heard.length > 3000)
+  const flat = heard.slice(2000, 3000)
+  t.true(Math.max(...flat) - Math.min(...flat) < 1e-3)
+})
+
+test('the loop plays its notes with the sound being played', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.setSound('organ')
+  const on = 2000
+  const off = 2000 + SAMPLE_RATE
+  output.onBlock = (from, to) => {
+    if (from <= on && on < to) {
+      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+    }
+  }
+
+  run(1.5)
+  const delay = output.stream.renderDelay
+  // Held a second, past the end of the organ note's samples.
+  t.true(
+    sink.mono
+      .slice(off + delay - 500, off + delay)
+      .some((value) => value > 0.05)
+  )
+  t.true(sink.mono.slice(off + delay + 2000).every((value) => value === 0))
+})

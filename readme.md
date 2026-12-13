@@ -63,6 +63,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Backspace`            | Loop: take back the last note          |
 | `R`                    | Piano roll: auto, below, beside or off |
 | `C`                    | Record a take as MIDI, `C` again saves |
+| `V`                    | Next sound: electric piano, organ, pad |
 | `M`                    | Mute                                   |
 | `Esc`                  | All notes off, or close help           |
 | `?`                    | Show or hide the help                  |
@@ -136,7 +137,7 @@ A window too small for the roll you picked shows the next one down, beside to be
 
 To keep what you play without a tempo or whole bars, press `C`. The header shows `○ take` until your first note, which starts the take, then `● take`. Play as freely as you like, then press `C` again: tPiano writes everything from that first note to `tpiano-take.mid` in the folder you started it from, or `tpiano-take-2.mid` and so on, so it never replaces a file, and the message line shows where it went.
 
-The file has a piano on channel 1, with each note where you played it, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
+The file has the sound you're playing on channel 1 (a piano unless `V` picked another, as for `9`), with each note where you played it, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
 
 ### Screens
 
@@ -167,6 +168,7 @@ Run `tpiano --help` for every option and key:
 | `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8`, `1/16` or `1/32`, also typed as `32` (default `off`) |
 | `--no-click`     | No click while the loop plays (it still counts in)                                                   |
 | `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                       |
+| `--sound`        | What the keys play: `piano`, `electric-piano`, `organ` or `pad` (default `piano`)                    |
 | `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
 | `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal                  |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
@@ -199,21 +201,22 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 }
 ```
 
-| Setting    | What it holds                                                         |
-| ---------- | --------------------------------------------------------------------- |
-| `output`   | The sound output, as for `--output`                                   |
-| `stream`   | A command that plays raw audio, as for `--stream`                     |
-| `player`   | A command that plays a .wav file, as for `--player`                   |
-| `latency`  | How late the sound player plays, in seconds, as for `--latency`       |
-| `octave`   | The octave the A key starts on, 0 to 7                                |
-| `octaves`  | Octaves to show, 1 to 4                                               |
-| `tempo`    | The loop tempo, 40 to 240 bpm                                         |
-| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`        |
-| `click`    | `false` for no click while the loop plays, as `--no-click`            |
-| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000          |
-| `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"` |
+| Setting    | What it holds                                                           |
+| ---------- | ----------------------------------------------------------------------- |
+| `output`   | The sound output, as for `--output`                                     |
+| `stream`   | A command that plays raw audio, as for `--stream`                       |
+| `player`   | A command that plays a .wav file, as for `--player`                     |
+| `latency`  | How late the sound player plays, in seconds, as for `--latency`         |
+| `octave`   | The octave the A key starts on, 0 to 7                                  |
+| `octaves`  | Octaves to show, 1 to 4                                                 |
+| `tempo`    | The loop tempo, 40 to 240 bpm                                           |
+| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`          |
+| `click`    | `false` for no click while the loop plays, as `--no-click`              |
+| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000            |
+| `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`   |
+| `sound`    | What the keys play: `"piano"`, `"electric-piano"`, `"organ"` or `"pad"` |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, and `quantize`, when you press `8`. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, and `sound`, when you press `V`. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -267,6 +270,16 @@ tpiano --player "mpv --no-video --really-quiet {file}"
 `{file}` also works inside an argument, as in `--input={file}`. Quote a word that holds spaces, the way you would in a shell: `--player "'/Applications/My Player/play' {file}"`. Backslashes are kept as they are, so Windows paths need no quoting unless they hold spaces.
 
 The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again.
+
+### Other sounds
+
+`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound when it isn't the piano. The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
+
+- **Electric piano:** a bell-like strike that mellows as it dies away on its own, like the piano, but a little longer in the bass.
+- **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
+- **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
+
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano.
 
 ## Development
 

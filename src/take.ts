@@ -99,11 +99,14 @@ export class Take {
 A take as a type-0 Standard MIDI File: a piano on channel 1, each note at
 the moment it was played and for as long as it sounded, with how hard it was
 struck as its velocity. The file needs a tempo; it only changes where a
-sequencer draws the bars, never when the notes play.
+sequencer draws the bars, never when the notes play. `program` is the
+General MIDI sound it's set to: the piano unless another sound was playing.
 */
 export const takeToMidi = (
   notes: readonly TakeNote[],
-  tempo = TAKE_TEMPO
+  tempo = TAKE_TEMPO,
+  // Acoustic Grand Piano.
+  program = 0
 ): Uint8Array => {
   const ticksPerMillisecond = (tempo * TAKE_TICKS_PER_BEAT) / 60_000
   const ticks = (milliseconds: number) =>
@@ -112,8 +115,7 @@ export const takeToMidi = (
     [
       {
         channel: 0,
-        // Acoustic Grand Piano.
-        program: 0,
+        program,
         notes: notes.map((note) => ({
           tick: ticks(note.start),
           note: note.midi,

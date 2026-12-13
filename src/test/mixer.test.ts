@@ -134,3 +134,38 @@ test('stopping everything drops sounds that have not started yet', (t) => {
   t.is(mixer.activeVoices, 0)
   t.true(leftChannel(mixer.render(100)).every((value) => value === 0))
 })
+
+test('a repeating sound plays its repeat until it is released', (t) => {
+  const mixer = new Mixer(RATE)
+  // A rise, then a steady stretch that repeats.
+  const sound = Float32Array.from({ length: 300 }, (_, index) =>
+    index < 100 ? index / 100 : 0.5 + 0.1 * ((index - 100) % 50)
+  )
+  let ended = 0
+  mixer.onGroupEnd = () => {
+    ended++
+  }
+
+  mixer.play(sound, 0, { group: 'held', loopFrom: 100 })
+  const audio = leftChannel(mixer.render(1000))
+  const gain = audio[50]! / sound[50]!
+  // Past the end of the sound it goes round from sample 100.
+  t.true(Math.abs(audio[300]! / gain - sound[100]!) < 1e-6)
+  t.true(
+    Math.abs(audio[777]! / gain - sound[100 + ((777 - 100) % 200)]!) < 1e-6
+  )
+  t.is(mixer.activeVoices, 1)
+  t.is(ended, 0)
+  mixer.release('held', 1000, 0.01)
+  const after = leftChannel(mixer.render(1000))
+  t.true(after.slice(Math.round(RATE * 0.01) + 1).every((value) => value === 0))
+  t.is(mixer.activeVoices, 0)
+  t.is(ended, 1)
+})
+
+test('a repeat that starts outside the sound is ignored', (t) => {
+  const mixer = new Mixer(RATE)
+  mixer.play(new Float32Array(100).fill(0.5), 0, { group: 'a', loopFrom: 100 })
+  mixer.render(200)
+  t.is(mixer.activeVoices, 0)
+})

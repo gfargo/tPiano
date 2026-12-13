@@ -8,7 +8,13 @@ import {
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
-import { rollProblem, secondsProblem, wholeNumberProblem } from './flags.js'
+import type { SoundName } from './audio/sounds.js'
+import {
+  rollProblem,
+  secondsProblem,
+  soundProblem,
+  wholeNumberProblem,
+} from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
 import type { RollSetting } from './roll-layout.js'
@@ -36,6 +42,7 @@ export const SETTINGS = {
   click: 'boolean',
   undo: 'number',
   roll: 'string',
+  sound: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -51,6 +58,10 @@ export type Options = {
   Where the piano roll goes.
   */
   roll: RollSetting
+  /**
+  What the keys play: the piano, or another sound.
+  */
+  sound: SoundName
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -71,6 +82,7 @@ export const DEFAULT_OPTIONS: Options = {
   click: true,
   undo: DEFAULT_UNDO_STEPS,
   roll: 'auto',
+  sound: 'piano',
 }
 
 /**
@@ -108,6 +120,10 @@ export const optionProblem = (
 
     case 'roll': {
       return rollProblem(value as string)
+    }
+
+    case 'sound': {
+      return soundProblem(value as string)
     }
 
     case 'latency': {

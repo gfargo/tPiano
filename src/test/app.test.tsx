@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,6 +11,7 @@ import {
   type NoteOutput,
   type OutputEvents,
 } from '../audio/output.js'
+import type { SoundName } from '../audio/sounds.js'
 import type { KeptLoop } from '../loop-file.js'
 import { BAR_TICKS, type Looper, type LoopEngine } from '../looper.js'
 import { FakeLink, LINK_START, readMidi } from './helpers.js'
@@ -242,6 +244,8 @@ const recordingOutput = (
   const events: string[] = []
   // How hard each note was struck, in the order of its "on" event.
   const velocities: Array<number | undefined> = []
+  // Every sound the app set, in order.
+  const sounds: SoundName[] = []
   let listener: OutputEvents = {}
   let listening = false
   const output: NoteOutput = {
@@ -249,6 +253,12 @@ const recordingOutput = (
     kind,
     name: kind === 'file' ? 'afplay' : 'sox',
     canDamp: kind !== 'file',
+    // A file player has only the piano's own files.
+    ...(kind !== 'file' && {
+      setSound(sound: SoundName) {
+        sounds.push(sound)
+      },
+    }),
     listen(next) {
       listener = next
       listening = true
@@ -271,6 +281,7 @@ const recordingOutput = (
   return {
     events,
     velocities,
+    sounds,
     output,
     /**
     Whether the app has started listening to the output's events.
@@ -615,6 +626,119 @@ test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => 
   }
 })
 
+test('V moves on through the sounds, shows which and keeps the choice', async (t) => {
+  const { sounds, output } = recordingOutput()
+  const kept: SoundName[] = []
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onSoundChange(sound) {
+      kept.push(sound)
+      return sound === 'pad' ? "Couldn't save it" : undefined
+    },
+  })
+  t.true(await reading(stdin))
+  t.true(await eventually(() => sounds.includes('piano')))
+  const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
+  t.false(header().includes('organ'))
+  stdin.write('\u{1B}[118u') // V down
+  t.true(await eventually(() => header().includes('tPiano  electric piano')))
+  t.true(lastFrame()?.includes('Sound: electric piano'))
+  stdin.write('\u{1B}[118;1:3u') // V up
+  stdin.write('\u{1B}[118u') // V down
+  t.true(await eventually(() => header().includes('tPiano  organ')))
+  stdin.write('\u{1B}[118;1:3u') // V up
+  stdin.write('\u{1B}[118u') // V down
+  t.true(await eventually(() => header().includes('tPiano  pad')))
+  t.true(lastFrame()?.includes("Sound: pad. Couldn't save it"))
+  stdin.write('\u{1B}[118;1:3u') // V up
+  stdin.write('\u{1B}[118u') // V down: round to the piano
+  t.true(await eventually(() => lastFrame()?.includes('Sound: piano')))
+  t.false(header().includes('pad'))
+  t.deepEqual(kept, ['electric-piano', 'organ', 'pad', 'piano'])
+  t.deepEqual(sounds, ['piano', 'electric-piano', 'organ', 'pad', 'piano'])
+  unmount()
+})
+
+test('starts with the sound it was given', async (t) => {
+  const { sounds, output } = recordingOutput()
+  const { lastFrame, unmount } = renderApp({ output, sound: 'organ' })
+  t.true(await eventually(() => sounds.includes('organ')))
+  t.true(lastFrame()?.includes('tPiano  organ'))
+  unmount()
+})
+
+test('a file player has only the piano, and says what to install', async (t) => {
+  const { output } = recordingOutput('file')
+  const kept: SoundName[] = []
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sound: 'pad',
+    onSoundChange(sound) {
+      kept.push(sound)
+      return undefined
+    },
+  })
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('afplay plays only the piano. For the other sounds')
+    )
+  )
+  t.false(lastFrame()?.includes('tPiano  pad'))
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[13u') // Enter: a loop key, to clear the message
+  await delay(20)
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('afplay plays only the piano. For the other sounds')
+    )
+  )
+  t.deepEqual(kept, [])
+  unmount()
+})
+
+test('without key releases, an organ note stops when the key is let go', async (t) => {
+  const { events, output } = recordingOutput()
+  const { stdin, unmount } = renderApp({ output, sound: 'organ' })
+  t.true(await reading(stdin))
+  stdin.write('g')
+  t.true(await eventually(() => events.includes('on 67')))
+  // The estimate lets go about half a second after the last character.
+  t.true(await eventually(() => events.includes('off 67'), 3000))
+  unmount()
+})
+
+test('9 saves a loop played on the organ with the organ program', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sound: 'organ',
+    exportDirectory: directory,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[13u') // Enter: count in
+    await delay(20)
+    engine.advance(9600)
+    stdin.write('\u{1B}[97u') // A down
+    engine.advance(4800)
+    stdin.write('\u{1B}[97;1:3u') // A up
+    engine.advance(9600 * 3)
+    stdin.write('\u{1B}[13u') // Enter: close the loop
+    await delay(20)
+    stdin.write('9')
+    t.true(await eventually(() => lastFrame()?.includes('Saved the loop to')))
+    const file = fs.readFileSync(path.join(directory, 'tpiano-loop.mid'))
+    // The program change: Drawbar Organ, on channel 1.
+    t.true(file.includes(Buffer.from([0xc0, 16])))
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 /**
 A take's notes as `[tick, note on or off, note, velocity]`.
 */
@@ -669,6 +793,39 @@ test('C records a take from the first note and C again saves it as MIDI', async 
       'tpiano-take-2.mid',
       'tpiano-take.mid',
     ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('C saves a take played on the pad with the pad program', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sound: 'pad',
+    exportDirectory: directory,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 500
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[99u') // C down: save
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    const file = fs.readFileSync(path.join(directory, 'tpiano-take.mid'))
+    // The program change: Pad 2 (warm), on channel 1.
+    t.deepEqual(
+      readMidi(file).events.find((event) => event.bytes[0] === 0xc0)?.bytes,
+      [0xc0, 89]
+    )
   } finally {
     unmount()
     fs.rmSync(directory, { recursive: true, force: true })

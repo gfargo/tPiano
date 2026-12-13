@@ -1,3 +1,4 @@
+import { isSound, SOUNDS } from './audio/sounds.js'
 import { isRollSetting, ROLL_SETTINGS } from './roll-layout.js'
 
 /**
@@ -22,6 +23,15 @@ export const rollProblem = (value: string | undefined): string | undefined =>
   value === undefined || isRollSetting(value)
     ? undefined
     : `--roll must be ${ROLL_SETTINGS.slice(0, -1).join(', ')} or ${ROLL_SETTINGS.at(-1)!}`
+
+/**
+Checks --sound. Returns why it can't be used, or nothing when it is fine or
+not set.
+*/
+export const soundProblem = (value: string | undefined): string | undefined =>
+  value === undefined || isSound(value)
+    ? undefined
+    : `--sound must be ${SOUNDS.slice(0, -1).join(', ')} or ${SOUNDS.at(-1)!}`
 
 /**
 Checks a flag in seconds, such as --latency. Returns why it can't be used,

@@ -187,3 +187,18 @@ test('writes how hard each note was struck as its velocity', (t) => {
     ]
   )
 })
+
+test('a loop played with another sound is saved with its General MIDI program', (t) => {
+  const { events } = readMidi(
+    loopToMidi(
+      [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }],
+      BAR_TICKS,
+      96,
+      16
+    )
+  )
+  t.deepEqual(
+    events.find((event) => event.bytes[0] === 0xc0)?.bytes,
+    [0xc0, 16]
+  )
+})
