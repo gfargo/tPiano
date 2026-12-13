@@ -7,20 +7,22 @@ export { writeNewFile } from '@gfargo/tsoundkit/midi'
 One pass of the loop as a type-0 Standard MIDI File: a piano on channel 1,
 the tempo, 4/4 time, and an end exactly one loop long so a DAW can loop it.
 Notes that ring past the end are cut there, and each keeps how hard it was
-struck as its velocity. tSoundKit writes it, the same
+struck as its velocity. `program` is the General MIDI sound it's set to:
+the piano unless another sound was playing. tSoundKit writes it, the same
 way tDrums and tBand write theirs.
 */
 export const loopToMidi = (
   notes: readonly LoopNote[],
   loopTicks: number,
-  tempo: number
+  tempo: number,
+  // Acoustic Grand Piano.
+  program = 0
 ): Uint8Array =>
   encodeMidi(
     [
       {
         channel: 0,
-        // Acoustic Grand Piano.
-        program: 0,
+        program,
         notes: notes.map((note) => ({
           // A note recorded in the loop's last moment stays in this pass.
           tick: Math.min(Math.round(note.tick), loopTicks - 1),

@@ -10,6 +10,7 @@ import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
+import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { APP, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
@@ -33,6 +34,9 @@ const cli = meow(
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
                    small one). R changes it and keeps your choice.
+    --sound        What the keys play: piano, electric-piano, organ or pad
+                   (default piano). V changes it and keeps your choice.
+                   The other sounds need a player that streams audio.
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
@@ -59,7 +63,7 @@ const cli = meow(
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo and roll. Typed options win over the file.
+    quantize, click, undo, roll and sound. Typed options win over the file.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -87,6 +91,7 @@ const cli = meow(
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
     R                           piano roll: auto, below, beside or off
+    V                           next sound: piano, electric piano, organ, pad
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
@@ -117,6 +122,7 @@ const cli = meow(
       click: { type: 'boolean' },
       undo: { type: 'number' },
       roll: { type: 'string' },
+      sound: { type: 'string' },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -136,6 +142,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     click: cli.flags.click,
     undo: cli.flags.undo,
     roll: cli.flags.roll,
+    sound: cli.flags.sound,
     output: cli.flags.output,
     stream: cli.flags.stream,
     player: cli.flags.player,
@@ -157,6 +164,9 @@ const samples = new SampleLibrary(
 // takes a few times as long as the notes after it: do that now, not on the
 // first key press.
 samples.sound(60, SAMPLE_RATE)
+if (options.sound !== 'piano') {
+  synthNote(options.sound, 60, SAMPLE_RATE)
+}
 
 const prefer = options.output
 const openSound = async (latency: number | undefined) =>
@@ -267,6 +277,19 @@ if (cli.flags.sync) {
   }
 }
 
+/**
+Keep a choice made with a key in the settings file. Returns why it couldn't,
+if it couldn't.
+*/
+const keep = (setting: Record<string, string>): string | undefined => {
+  try {
+    updateSettings(settingsFile, setting)
+    return undefined
+  } catch (error) {
+    return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+  }
+}
+
 rawMode()
 const app = render(
   <App
@@ -283,14 +306,9 @@ const app = render(
     notice={notice}
     sync={sync}
     roll={options.roll}
-    onRollChange={(roll) => {
-      try {
-        updateSettings(settingsFile, { roll })
-        return undefined
-      } catch (error) {
-        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
-      }
-    }}
+    sound={options.sound}
+    onRollChange={(roll) => keep({ roll })}
+    onSoundChange={(sound) => keep({ sound })}
   />,
   renderOptions
 )

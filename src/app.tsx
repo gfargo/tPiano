@@ -14,6 +14,13 @@ import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
+import {
+  RINGS_OUT,
+  SOUND_LABELS,
+  SOUND_PROGRAMS,
+  SOUNDS,
+  type SoundName,
+} from './audio/sounds.js'
 import LoopLanes from './components/loop-lanes.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
@@ -78,6 +85,14 @@ export type AppProps = {
   couldn't.
   */
   readonly onRollChange?: (roll: RollSetting) => string | undefined
+  /**
+  What the keys play, from --sound or the settings file. V changes it.
+  */
+  readonly sound?: SoundName
+  /**
+  Keeps a sound chosen with V. Returns why it couldn't, if it couldn't.
+  */
+  readonly onSoundChange?: (sound: SoundName) => string | undefined
 }
 
 const PEDAL = ' '
@@ -144,6 +159,9 @@ export default function App({
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
+  // Piano unless another sound is asked for.
+  sound: wantedSound,
+  onSoundChange,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
@@ -158,9 +176,16 @@ export default function App({
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
   const [error, setError] = useState<string | undefined>()
-  const [message, setMessage] = useState<string | undefined>()
+  // Asked for a sound this player can't play: say so at the start.
+  const [message, setMessage] = useState<string | undefined>(() =>
+    soundMissing(wantedSound, output)
+  )
   const [confirmClear, setConfirmClear] = useState(false)
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
+  // A player that plays the piano's files as they are has only the piano.
+  const [sound, setSound] = useState<SoundName>(() =>
+    output.setSound ? (wantedSound ?? 'piano') : 'piano'
+  )
   // Bumped to redraw when the loop changes or moves on.
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
@@ -188,12 +213,18 @@ export default function App({
     recorded: new Map<number, HeldNote>(),
     // Whether the key being passed to the tracker was struck with Shift.
     accent: false,
+    sound,
   })
   useEffect(() => {
     liveRef.current.octave = octave
     liveRef.current.sustain = sustain
     liveRef.current.muted = muted
   }, [octave, sustain, muted])
+
+  useEffect(() => {
+    liveRef.current.sound = sound
+    output.setSound?.(sound)
+  }, [output, sound])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
@@ -405,7 +436,9 @@ export default function App({
             return
           }
 
-          if (tracker.mode === 'native') {
+          // A sound that lasts as long as it's held stops at an estimated
+          // release too.
+          if (tracker.mode === 'native' || !RINGS_OUT[liveRef.current.sound]) {
             stopNote(midi)
           } else if (liveRef.current.muted) {
             // Nothing is sounding, so no player will say when the note
@@ -472,15 +505,36 @@ export default function App({
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
 
-  // Holding R where releases are estimated sends a stream of them: one
-  // press moves the roll on once.
-  const pressRoll = (type: Key['eventType']) => {
-    const act = () => {
-      changeRoll(nextRollSetting(roll))
+  // V moves on to the next sound, and keeps the choice.
+  const nextSound = () => {
+    if (!output.setSound) {
+      setMessage(otherSoundsText(output))
+      return
     }
 
+    const next =
+      SOUNDS[(SOUNDS.indexOf(liveRef.current.sound) + 1) % SOUNDS.length]!
+    liveRef.current.sound = next
+    setSound(next)
+    const problem = onSoundChange?.(next)
+    const text = `Sound: ${SOUND_LABELS[next]}`
+    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+  }
+
+  // Letters that act once a press: R moves the roll on, V the sound.
+  const onePress: Record<string, () => void> = {
+    r() {
+      changeRoll(nextRollSetting(roll))
+    },
+    v: nextSound,
+  }
+
+  // Holding one of them where releases are estimated sends a stream of it:
+  // one press acts once.
+  const pressOnce = (character: string, type: Key['eventType']) => {
+    const act = onePress[character]!
     if (type === undefined) {
-      tapFilter.tap('r', act)
+      tapFilter.tap(character, act)
     } else {
       act()
     }
@@ -523,6 +577,7 @@ export default function App({
       bigStep: normalizeKey(input, key).shift,
       confirmingClear: confirmClear,
       exportDirectory: exportDirectory ?? process.cwd(),
+      program: SOUND_PROGRAMS[sound],
     })
     if (result.cleared) {
       endAllRecorded()
@@ -616,8 +671,8 @@ export default function App({
       } else {
         act()
       }
-    } else if (character === 'r') {
-      pressRoll(type)
+    } else if (Object.hasOwn(onePress, character)) {
+      pressOnce(character, type)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
@@ -727,6 +782,7 @@ export default function App({
           <Text bold color="cyan">
             tPiano
           </Text>
+          <SoundLabel sound={sound} />
           <Text>{`  octave ${octave}  `}</Text>
           <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
             sustain {sustain ? 'on' : 'off'}
@@ -1068,9 +1124,38 @@ function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
 }
 
 /**
+Why V can't change the sound: a player that plays the piano's sample files
+has only the piano.
+*/
+const otherSoundsText = (output: NoteOutput): string =>
+  `${output.name} plays only the piano. For the other sounds: ${installHint()}`
+
+/**
+Why the sound tPiano was asked to start with can't play, if it can't.
+*/
+const soundMissing = (
+  wanted: SoundName | undefined,
+  output: NoteOutput
+): string | undefined =>
+  wanted === undefined || wanted === 'piano' || output.setSound
+    ? undefined
+    : otherSoundsText(output)
+
+/**
+The sound being played, on the header, unless it's the piano.
+*/
+function SoundLabel({ sound }: { readonly sound: SoundName }) {
+  return sound === 'piano' ? null : <Text>{`  ${SOUND_LABELS[sound]}`}</Text>
+}
+
+/**
 Save one pass of the loop as a MIDI file. Returns what to tell the player.
 */
-const saveLoop = (looper: Looper, directory: string): string => {
+const saveLoop = (
+  looper: Looper,
+  directory: string,
+  program: number
+): string => {
   if (!looper.hasLoop) {
     return 'Record a loop first, then 9 saves it as MIDI'
   }
@@ -1080,7 +1165,7 @@ const saveLoop = (looper: Looper, directory: string): string => {
       directory,
       'tpiano-loop',
       '.mid',
-      loopToMidi(looper.notes(), looper.loopTicks, looper.tempo)
+      loopToMidi(looper.notes(), looper.loopTicks, looper.tempo, program)
     )
     return `Saved the loop to ${file}`
   } catch (error) {
@@ -1137,6 +1222,10 @@ type LoopKeyOptions = {
   bigStep: boolean
   confirmingClear: boolean
   exportDirectory: string
+  /**
+  The General MIDI program the loop is saved with.
+  */
+  program: number
 }
 
 /**
@@ -1148,7 +1237,7 @@ the tempo, 0 taps it, 5 the click, 8 the grid, 9 saves the loop as MIDI,
 const actOnLoop = (
   looper: Looper,
   action: SharedAction,
-  { bigStep, confirmingClear, exportDirectory }: LoopKeyOptions
+  { bigStep, confirmingClear, exportDirectory, program }: LoopKeyOptions
 ): LoopResult => {
   switch (action) {
     case 'record': {
@@ -1192,7 +1281,7 @@ const actOnLoop = (
 
     case 'exportMidi': {
       return {
-        message: saveLoop(looper, exportDirectory),
+        message: saveLoop(looper, exportDirectory, program),
         confirmClear: false,
       }
     }

@@ -23,6 +23,12 @@ import { PLAIN_VELOCITY } from '../notes.js'
 import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
+import {
+  SOUND_RELEASES,
+  synthNote,
+  type SoundName,
+  type SoundNote,
+} from './sounds.js'
 
 /**
 The rate tPiano mixes at, which is the rate its piano samples are stored at.
@@ -35,7 +41,7 @@ How long a note takes to die away after its key comes up, in seconds. Long
 enough to sound like a damper settling and never click; short enough that
 fast playing stays clear.
 */
-export const RELEASE_FADE = 0.15
+export const RELEASE_FADE = SOUND_RELEASES.piano
 
 /**
 How quickly a ringing note makes way when its key is struck again.
@@ -127,6 +133,11 @@ export type NoteOutput = {
   stopAll(): void
   close(): void
   /**
+  Play notes from now on with another sound. Outputs that play the piano's
+  sample files as they are don't have it: they have only the piano.
+  */
+  setSound?(sound: SoundName): void
+  /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
@@ -211,6 +222,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   Whether every player has stopped and sound is off for good.
   */
   private soundStopped = false
+  /**
+  What notes are played with.
+  */
+  private sound: SoundName = 'piano'
 
   constructor(options: StreamOutputOptions) {
     this.samples = options.samples
@@ -303,20 +318,32 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     return this.stream.heardFrame()
   }
 
+  /**
+  Play notes from now on with `sound`. Notes already sounding keep theirs.
+  */
+  setSound(sound: SoundName): void {
+    this.sound = sound
+    // The first note of a sound also warms up the code that makes it, which
+    // takes a few times as long as the notes after it: do that now, not on
+    // the next key press.
+    this.noteFor(60)
+  }
+
   scheduleNote(midi: number, on: number, off: number, velocity: number): void {
-    const sound = this.samples.sound(midi, this.sampleRate)
-    if (!sound) {
+    const note = this.noteFor(midi)
+    if (!note) {
       return
     }
 
-    const voice = this.mixer.play(sound, on, {
+    const voice = this.mixer.play(note.samples, on, {
       group: LOOP_GROUP + String(midi),
       gain: noteGain(velocity),
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
+      loopFrom: note.loopFrom,
     })
     if (voice) {
-      this.mixer.releaseVoice(voice, off, RELEASE_FADE)
+      this.mixer.releaseVoice(voice, off, SOUND_RELEASES[this.sound])
     }
   }
 
@@ -348,21 +375,26 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   between renders, so a steady rhythm comes out steady.
   */
   noteOn(midi: number, velocity = PLAIN_VELOCITY): void {
-    const sound = this.samples.sound(midi, this.sampleRate)
-    if (!sound) {
+    const note = this.noteFor(midi)
+    if (!note) {
       return
     }
 
-    this.mixer.play(sound, this.stream.playFrame(), {
+    this.mixer.play(note.samples, this.stream.playFrame(), {
       group: String(midi),
       gain: noteGain(velocity),
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
+      loopFrom: note.loopFrom,
     })
   }
 
   noteOff(midi: number): void {
-    this.mixer.release(String(midi), this.stream.playFrame(), RELEASE_FADE)
+    this.mixer.release(
+      String(midi),
+      this.stream.playFrame(),
+      SOUND_RELEASES[this.sound]
+    )
   }
 
   stopAll(): void {
@@ -395,6 +427,19 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   close(): void {
     this.stream.close()
+  }
+
+  /**
+  A note of the sound being played: the piano's from its samples, the
+  others rendered.
+  */
+  private noteFor(midi: number): SoundNote | undefined {
+    if (this.sound === 'piano') {
+      const samples = this.samples.sound(midi, this.sampleRate)
+      return samples ? { samples } : undefined
+    }
+
+    return synthNote(this.sound, midi, this.sampleRate)
   }
 
   /**

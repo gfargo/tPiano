@@ -81,6 +81,27 @@ test('the roll layout comes from the file, and --roll wins', (t) => {
   remove()
 })
 
+test('the sound is the piano unless the file or --sound says otherwise', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ sound: 'organ' }))
+  t.is(DEFAULT_OPTIONS.sound, 'piano')
+  t.is(resolveOptions({ flags: {}, file }).options.sound, 'organ')
+  t.is(resolveOptions({ flags: { sound: 'pad' }, file }).options.sound, 'pad')
+  remove()
+})
+
+test('a sound tPiano does not have is skipped in the file, and stops --sound', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ sound: 'kazoo' }))
+  const fromFile = resolveOptions({ flags: {}, file })
+  t.is(fromFile.options.sound, 'piano')
+  t.deepEqual(fromFile.fileProblems, [
+    `"sound" in ${file} must be piano, electric-piano, organ or pad, so it was skipped`,
+  ])
+  t.deepEqual(resolveOptions({ flags: { sound: 'harp' }, file }).flagProblems, [
+    '--sound must be piano, electric-piano, organ or pad',
+  ])
+  remove()
+})
+
 test('commands come from the flags, then the environment, then the file', (t) => {
   const { file, remove } = withFile(
     JSON.stringify({ stream: 'from-file {rate}', player: 'file-player' })

@@ -22,6 +22,11 @@ export type PlayOptions = {
   Seconds over which the sounds it replaces fade out.
   */
   replaceFade?: number
+  /**
+  Repeat the sound from this sample to its end until it is released, for
+  sounds that last as long as a key is held.
+  */
+  loopFrom?: number
 }
 
 /**
@@ -46,6 +51,10 @@ export type Voice = {
   Level the fade starts from: below 1 when a fade cuts in on another one.
   */
   fadeFrom: number
+  /**
+  The sample the sound repeats from, if it repeats.
+  */
+  loopFrom: number | undefined
 }
 
 export const CHANNELS = 2
@@ -129,6 +138,7 @@ export class Mixer {
       stopAt: undefined,
       fade: this.defaultFade,
       fadeFrom: 1,
+      loopFrom: repeatsFrom(sound, options.loopFrom),
     }
     this.voices.push(voice)
 
@@ -231,11 +241,11 @@ export class Mixer {
     for (const voice of this.voices) {
       const end = Math.min(
         to,
-        voice.start + voice.sound.length,
+        lastFrame(voice),
         voice.stopAt === undefined ? Infinity : voice.stopAt + voice.fade
       )
       for (let frame = Math.max(from, voice.start); frame < end; frame++) {
-        let value = voice.sound[frame - voice.start]!
+        let value = voice.sound[sampleAt(voice, frame - voice.start)]!
         if (voice.stopAt !== undefined && frame >= voice.stopAt) {
           value *= voice.fadeFrom * (1 - (frame - voice.stopAt) / voice.fade)
         }
@@ -250,7 +260,7 @@ export class Mixer {
     this.dropped.clear()
     this.voices = this.voices.filter((voice) => {
       const alive =
-        voice.start + voice.sound.length > to &&
+        lastFrame(voice) > to &&
         (voice.stopAt === undefined || voice.stopAt + voice.fade > to)
       if (!alive && voice.group !== undefined) {
         ended.add(voice.group)
@@ -278,6 +288,40 @@ export class Mixer {
   private framesFor(seconds: number): number {
     return Math.max(1, Math.round(this.sampleRate * seconds))
   }
+}
+
+/**
+Where a repeating sound starts its repeat, if it can: within the sound and
+not at its very end.
+*/
+const repeatsFrom = (
+  sound: Float32Array,
+  loopFrom: number | undefined
+): number | undefined =>
+  loopFrom !== undefined &&
+  Number.isSafeInteger(loopFrom) &&
+  loopFrom >= 0 &&
+  loopFrom < sound.length
+    ? loopFrom
+    : undefined
+
+/**
+The frame after a voice's last sample: never, for one that repeats.
+*/
+const lastFrame = (voice: Voice): number =>
+  voice.loopFrom === undefined ? voice.start + voice.sound.length : Infinity
+
+/**
+The sample a voice plays `offset` frames after it starts, going round its
+repeat once past its end.
+*/
+const sampleAt = (voice: Voice, offset: number): number => {
+  if (voice.loopFrom === undefined || offset < voice.sound.length) {
+    return offset
+  }
+
+  const loop = voice.sound.length - voice.loopFrom
+  return voice.loopFrom + ((offset - voice.loopFrom) % loop)
 }
 
 /**
