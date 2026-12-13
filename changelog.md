@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gfargo/tPiano/compare/v0.9.2...v0.10.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* page the help in small windows with tSoundKit's HelpScreen ([22cb72a](https://github.com/gfargo/tPiano/commit/22cb72a69810b1f470765fe1fa83c0c26779f5a9))
+
 ## [0.9.2](https://github.com/gfargo/tPiano/compare/v0.9.1...v0.9.2) (2026-12-13)
 
 
