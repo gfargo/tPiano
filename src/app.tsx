@@ -17,10 +17,12 @@ import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import LoopLanes from './components/loop-lanes.js'
 import LoopLine, { loopView } from './components/loop-line.js'
 import Keyboard, {
+  keyboardWidth,
   notesPastEdge,
   octavesThatFit,
   type KeyState,
 } from './components/keyboard.js'
+import PianoRoll, { rollHeight } from './components/piano-roll.js'
 import { Looper, type HeldNote, type LoopSettings } from './looper.js'
 import {
   clampOctave,
@@ -33,6 +35,15 @@ import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
+import {
+  KEYBOARD_ROWS,
+  nextRollSetting,
+  placeRoll,
+  ROLL_GAP,
+  ROOMY_ROWS,
+  type RollPlacement,
+  type RollSetting,
+} from './roll-layout.js'
 
 export type AppProps = {
   readonly initialOctave?: number
@@ -56,15 +67,25 @@ export type AppProps = {
   The link to other apps playing in time, from --sync.
   */
   readonly sync?: BeatLink
+  /**
+  Where the piano roll goes, from --roll or the settings file. R changes it.
+  */
+  readonly roll?: RollSetting
+  /**
+  Keeps a roll setting chosen with R. Returns why it couldn't, if it
+  couldn't.
+  */
+  readonly onRollChange?: (roll: RollSetting) => string | undefined
 }
 
 const PEDAL = ' '
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 /**
-Most rows the loop's lanes take, one per octave (or run of octaves).
+Rows an empty roll takes below the keyboard: the bar numbers and a few
+rows of grid, with a hint.
 */
-const MAX_LOOP_LANES = 3
+const EMPTY_ROLL_ROWS = 4
 
 /**
 Smallest window tPiano draws in: one octave of keys, the status line and the
@@ -72,10 +93,6 @@ footer. Below it, a message asks for a bigger window.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
-/**
-From this height up, blank rows pad the screen and frame the keyboard.
-*/
-const ROOMY_ROWS = 16
 
 /**
 How the pedal works, which depends on whether key releases are reported.
@@ -103,6 +120,16 @@ No notes sounding, typed so the mirror can take any set later.
 */
 const noNotes: ReadonlySet<number> = new Set()
 
+/**
+What R says it set the roll to.
+*/
+const ROLL_TEXT: Record<RollSetting, string> = {
+  auto: 'Piano roll: auto, beside or below the keyboard as the window allows',
+  below: 'Piano roll: below the keyboard',
+  beside: 'Piano roll: beside the keyboard',
+  off: 'Piano roll: off',
+}
+
 export default function App({
   initialOctave = 4,
   initialOctaves = 2,
@@ -113,6 +140,8 @@ export default function App({
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
   sync,
+  roll: initialRoll = 'auto',
+  onRollChange,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
@@ -129,6 +158,7 @@ export default function App({
   const [error, setError] = useState<string | undefined>()
   const [message, setMessage] = useState<string | undefined>()
   const [confirmClear, setConfirmClear] = useState(false)
+  const [roll, setRoll] = useState<RollSetting>(initialRoll)
   // Bumped to redraw when the loop changes or moves on.
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
@@ -408,10 +438,49 @@ export default function App({
     MAX_DISPLAY_OCTAVES
   )
   const shownOctaves = Math.max(1, Math.min(octaves, maxOctaves))
-  const startOctave = Math.max(
+
+  const width = columns > 0 ? columns : 80
+  const height = rows > 0 ? rows : 24
+  const placement = placeRoll({
+    setting: roll,
+    width: width - 2,
+    height,
+    octaves: shownOctaves,
+  })
+  // A roll beside the keyboard can take some of its octaves.
+  const drawnOctaves = keyboardOctaves(looper, placement, shownOctaves)
+  const drawnStart = Math.max(
     0,
-    Math.min(octave, MAX_OCTAVE + 1 - shownOctaves)
+    Math.min(octave, MAX_OCTAVE + 1 - drawnOctaves)
   )
+
+  const changeRoll = (next: RollSetting) => {
+    setRoll(next)
+    const placed = placeRoll({
+      setting: next,
+      width: width - 2,
+      height,
+      octaves: shownOctaves,
+    }).kind
+    const waiting = (next === 'below' || next === 'beside') && placed !== next
+    const text = `${ROLL_TEXT[next]}${waiting ? ', once the window has room' : ''}`
+    const problem = onRollChange?.(next)
+    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+  }
+
+  // Holding R where releases are estimated sends a stream of them: one
+  // press moves the roll on once.
+  const pressRoll = (type: Key['eventType']) => {
+    const act = () => {
+      changeRoll(nextRollSetting(roll))
+    }
+
+    if (type === undefined) {
+      tapFilter.tap('r', act)
+    } else {
+      act()
+    }
+  }
 
   const changeOctave = (next: number) => {
     liveRef.current.octave = clampOctave(next)
@@ -535,6 +604,8 @@ export default function App({
       } else {
         act()
       }
+    } else if (character === 'r') {
+      pressRoll(type)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
@@ -597,8 +668,6 @@ export default function App({
     soundText = 'sound: muted'
   }
 
-  const width = columns > 0 ? columns : 80
-  const height = rows > 0 ? rows : 24
   if (width < MIN_COLUMNS || height < MIN_ROWS) {
     return (
       <Box flexDirection="column">
@@ -613,6 +682,25 @@ export default function App({
 
   // Short windows lose the blank rows first.
   const roomy = height >= ROOMY_ROWS
+  // The keys, what's playing and the loop line, which a roll beside the
+  // keyboard sits next to.
+  const keyboard = (
+    <>
+      <Box marginY={roomy ? 1 : 0}>
+        <Keyboard
+          startOctave={drawnStart}
+          octaves={drawnOctaves}
+          playOctave={octave}
+          stateOf={stateOf}
+        />
+      </Box>
+      <PlayingLine
+        notes={playing}
+        pastEdge={notesPastEdge(drawnStart, drawnOctaves, octave)}
+      />
+      {looper ? <LoopLine view={loopView(looper)} /> : null}
+    </>
+  )
 
   return (
     <Box
@@ -647,24 +735,15 @@ export default function App({
           <Help width={width - 2} mode={mode} synced={sync !== undefined} />
         </Box>
       ) : (
-        <Box flexDirection="column" flexGrow={1}>
-          <Box marginY={roomy ? 1 : 0}>
-            <Keyboard
-              startOctave={startOctave}
-              octaves={shownOctaves}
-              playOctave={octave}
-              stateOf={stateOf}
-            />
-          </Box>
-          <PlayingLine
-            notes={playing}
-            pastEdge={notesPastEdge(startOctave, shownOctaves, octave)}
-          />
-          {looper ? <LoopLine view={loopView(looper)} /> : null}
-          {looper ? (
-            <Lanes looper={looper} width={width - 2} rows={laneRows(height)} />
-          ) : null}
-        </Box>
+        <PlayArea
+          looper={looper}
+          placement={placement}
+          keyboard={keyboard}
+          keyboardColumns={keyboardWidth(drawnOctaves) + 1}
+          held={new Set(playing)}
+          width={width - 2}
+          roomy={roomy}
+        />
       )}
       <Box flexShrink={0} flexDirection="column">
         <StatusLine
@@ -711,21 +790,6 @@ function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
   )
 }
 
-/**
-Rows the loop's lanes can have in a window `height` rows tall: what's left
-under the loop line, keeping one blank row above the status line.
-*/
-const laneRows = (height: number): number => {
-  const used =
-    (height >= ROOMY_ROWS ? 4 : 0) + // Padding, and the blank rows around the keyboard
-    1 + // Header
-    6 + // Keyboard and its octave markers
-    1 + // What's playing
-    1 + // Loop line
-    2 // Status line and footer
-  return Math.min(MAX_LOOP_LANES, height - used - 1)
-}
-
 type LanesProps = {
   readonly looper: Looper
   readonly width: number
@@ -748,6 +812,144 @@ function Lanes({ looper, width, rows }: LanesProps) {
       recording={looper.recordingNow}
       width={width}
       lanes={rows}
+    />
+  )
+}
+
+/**
+Octaves the keyboard draws: a roll beside it can take some.
+*/
+const keyboardOctaves = (
+  looper: Looper | undefined,
+  placement: RollPlacement,
+  shown: number
+): number => (looper && placement.kind === 'beside' ? placement.octaves : shown)
+
+type PlayAreaProps = {
+  readonly looper: Looper | undefined
+  readonly placement: RollPlacement
+  /**
+  The keys, what's playing and the loop line.
+  */
+  readonly keyboard: React.ReactNode
+  readonly keyboardColumns: number
+  readonly held: ReadonlySet<number>
+  readonly width: number
+  readonly roomy: boolean
+}
+
+/**
+The keyboard, with the loop's roll beside or below it, or its lanes under
+the loop line.
+*/
+function PlayArea({
+  looper,
+  placement,
+  keyboard,
+  keyboardColumns,
+  held,
+  width,
+  roomy,
+}: PlayAreaProps) {
+  if (!looper) {
+    return (
+      <Box flexDirection="column" flexGrow={1}>
+        {keyboard}
+      </Box>
+    )
+  }
+
+  switch (placement.kind) {
+    case 'beside': {
+      return (
+        <Box flexDirection="column" flexGrow={1}>
+          <Box flexShrink={0}>
+            <Box flexDirection="column" flexShrink={0} width={keyboardColumns}>
+              {keyboard}
+            </Box>
+            <Box marginLeft={ROLL_GAP} marginTop={roomy ? 1 : 0}>
+              <Roll
+                looper={looper}
+                held={held}
+                width={placement.width}
+                height={placement.height}
+                emptyHeight={KEYBOARD_ROWS}
+              />
+            </Box>
+          </Box>
+        </Box>
+      )
+    }
+
+    case 'below': {
+      return (
+        <Box flexDirection="column" flexGrow={1}>
+          {keyboard}
+          <Roll
+            looper={looper}
+            held={held}
+            width={placement.width}
+            height={placement.height}
+            emptyHeight={EMPTY_ROLL_ROWS}
+          />
+        </Box>
+      )
+    }
+
+    case 'lanes': {
+      return (
+        <Box flexDirection="column" flexGrow={1}>
+          {keyboard}
+          <Lanes looper={looper} width={width} rows={placement.rows} />
+        </Box>
+      )
+    }
+  }
+}
+
+type RollProps = {
+  readonly looper: Looper
+  readonly held: ReadonlySet<number>
+  readonly width: number
+  /**
+  Most rows the roll can take.
+  */
+  readonly height: number
+  /**
+  Rows it takes while there's nothing to draw.
+  */
+  readonly emptyHeight: number
+}
+
+/**
+What an empty roll says.
+*/
+const rollHint = (looper: Looper): string => {
+  if (looper.hasLoop) {
+    return 'No notes in the loop yet'
+  }
+
+  return looper.running
+    ? 'The roll fills in when the loop closes'
+    : 'No loop yet. Enter records one'
+}
+
+/**
+The loop on a piano roll, beside or below the keyboard.
+*/
+function Roll({ looper, held, width, height, emptyHeight }: RollProps) {
+  const notes = looper.hasLoop ? looper.drawnNotes() : []
+  return (
+    <PianoRoll
+      notes={notes}
+      loopTicks={looper.loopTicks}
+      position={looper.running ? looper.position() : undefined}
+      recording={looper.recordingNow}
+      quantize={looper.quantize}
+      held={held}
+      width={width}
+      height={rollHeight(notes, height, emptyHeight)}
+      hint={rollHint(looper)}
     />
   )
 }

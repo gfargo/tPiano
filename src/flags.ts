@@ -1,4 +1,5 @@
 import { QUANTIZE_STEPS, type Quantize } from './looper.js'
+import { isRollSetting, ROLL_SETTINGS } from './roll-layout.js'
 
 /**
 Checks a whole-number flag. Returns why it can't be used, or nothing when it
@@ -24,6 +25,15 @@ export const quantizeProblem = (
   value === undefined || isQuantize(value)
     ? undefined
     : `--quantize must be ${QUANTIZE_STEPS.slice(0, -1).join(', ')} or ${QUANTIZE_STEPS.at(-1)!}`
+
+/**
+Checks --roll. Returns why it can't be used, or nothing when it is fine or
+not set.
+*/
+export const rollProblem = (value: string | undefined): string | undefined =>
+  value === undefined || isRollSetting(value)
+    ? undefined
+    : `--roll must be ${ROLL_SETTINGS.slice(0, -1).join(', ')} or ${ROLL_SETTINGS.at(-1)!}`
 
 export const isQuantize = (value: string): value is Quantize =>
   (QUANTIZE_STEPS as readonly string[]).includes(value)

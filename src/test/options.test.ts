@@ -50,6 +50,7 @@ test('the settings file fills in what was not typed, and flags win', (t) => {
       quantize: '1/8',
       click: false,
       undo: 20,
+      roll: 'beside',
       // Not tPiano's: left alone.
       theme: 'dark',
     })
@@ -68,7 +69,15 @@ test('the settings file fills in what was not typed, and flags win', (t) => {
     quantize: '1/8',
     click: true,
     undo: 20,
+    roll: 'beside',
   })
+  remove()
+})
+
+test('the roll layout comes from the file, and --roll wins', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ roll: 'off' }))
+  t.is(resolveOptions({ flags: {}, file }).options.roll, 'off')
+  t.is(resolveOptions({ flags: { roll: 'below' }, file }).options.roll, 'below')
   remove()
 })
 
@@ -95,7 +104,13 @@ test('commands come from the flags, then the environment, then the file', (t) =>
 
 test('a setting the file gets wrong is skipped and named', (t) => {
   const { file, remove } = withFile(
-    JSON.stringify({ tempo: 400, octave: '5', latency: 3, quantize: '1/3' })
+    JSON.stringify({
+      tempo: 400,
+      octave: '5',
+      latency: 3,
+      quantize: '1/3',
+      roll: 'left',
+    })
   )
   const { options, fileProblems, flagProblems } = resolveOptions({
     flags: {},
@@ -107,6 +122,7 @@ test('a setting the file gets wrong is skipped and named', (t) => {
     `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
     `"octave" in ${file} should be a number, so it was skipped`,
     `"quantize" in ${file} must be off, 1/4, 1/8 or 1/16, so it was skipped`,
+    `"roll" in ${file} must be auto, below, beside or off, so it was skipped`,
     `"tempo" in ${file} must be a whole number from 40 to 240, so it was skipped`,
   ])
   remove()
@@ -123,11 +139,12 @@ test('a broken settings file is named, and tPiano starts anyway', (t) => {
 test('flags that cannot be used are named after the flag', (t) => {
   const { file, remove } = withFile(undefined)
   const { flagProblems } = resolveOptions({
-    flags: { tempo: 20, octaves: 5, latency: -1, undo: 1.5 },
+    flags: { tempo: 20, octaves: 5, latency: -1, undo: 1.5, roll: 'up' },
     environment: variables({ tpianoPlayer: "'unclosed {file}" }),
     file,
   })
-  t.is(flagProblems.length, 5)
+  t.is(flagProblems.length, 6)
+  t.true(flagProblems.includes('--roll must be auto, below, beside or off'))
   t.true(flagProblems.includes('--tempo must be a whole number from 40 to 240'))
   t.true(flagProblems.includes('--octaves must be a whole number from 1 to 4'))
   t.true(

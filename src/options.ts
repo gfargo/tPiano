@@ -7,9 +7,15 @@ import {
   type SettingValues,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
-import { quantizeProblem, secondsProblem, wholeNumberProblem } from './flags.js'
+import {
+  quantizeProblem,
+  rollProblem,
+  secondsProblem,
+  wholeNumberProblem,
+} from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
 import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
+import type { RollSetting } from './roll-layout.js'
 
 /**
 The name tPiano's settings folder goes by.
@@ -33,6 +39,7 @@ export const SETTINGS = {
   quantize: 'string',
   click: 'boolean',
   undo: 'number',
+  roll: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -44,6 +51,10 @@ export type Options = {
   quantize: Quantize
   click: boolean
   undo: number
+  /**
+  Where the piano roll goes.
+  */
+  roll: RollSetting
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -63,6 +74,7 @@ export const DEFAULT_OPTIONS: Options = {
   quantize: 'off',
   click: true,
   undo: DEFAULT_UNDO_STEPS,
+  roll: 'auto',
 }
 
 /**
@@ -96,6 +108,10 @@ export const optionProblem = (
 
     case 'quantize': {
       return quantizeProblem(value as string)
+    }
+
+    case 'roll': {
+      return rollProblem(value as string)
     }
 
     case 'latency': {

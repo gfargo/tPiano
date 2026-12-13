@@ -57,6 +57,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'Show fewer / more octaves',
   },
   mute: { keys: [{ char: 'm' }], label: 'Mute' },
+  roll: { keys: [{ char: 'r' }], label: 'Piano roll layout' },
 }
 
 /**
@@ -97,7 +98,7 @@ export const HELP_ROWS: readonly HelpRow[] = [
     keys: [['click'], ['quantize'], ['exportMidi']],
     text: 'loop click on / off, snap to a grid, save as MIDI',
   },
-  { keys: 'M', text: 'mute' },
+  { keys: 'M  R', text: 'mute, piano roll: auto, below, beside or off' },
   { keys: [['silence']], text: 'all notes off, or close this help' },
   { keys: [['help']], text: 'show or hide this help' },
   { keys: [['suspend']], text: 'suspend (type fg to come back)' },
