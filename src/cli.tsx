@@ -87,6 +87,9 @@ const cli = meow(
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
     R                           piano roll: auto, below, beside or off
+    C                           record a take from your first note; C again
+                                saves it as MIDI (tpiano-take.mid, never over
+                                an existing file)
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help

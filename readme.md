@@ -62,6 +62,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Tab`                  | Loop: play / stop                      |
 | `Backspace`            | Loop: take back the last note          |
 | `R`                    | Piano roll: auto, below, beside or off |
+| `C`                    | Record a take as MIDI, `C` again saves |
 | `M`                    | Mute                                   |
 | `Esc`                  | All notes off, or close help           |
 | `?`                    | Show or hide the help                  |
@@ -122,6 +123,12 @@ The loop also shows on a piano roll: time runs left to right, with the bar numbe
 - **off**: the lanes only
 
 A window too small for the roll you picked shows the next one down, beside to below to the lanes, until it has room again. A roll too short for every note the loop uses shows only the notes it uses, then lets neighbouring notes share a row, marked with `+` as in `E4+`. The lanes show where notes start: `●` for the newest layer and `•` for older ones, `│` between bars, `·` on the beats and the playhead in inverse video. In a window too short for them, they leave the screen. Without colors (`NO_COLOR=1`), the marks, the playhead and inverse video still tell everything apart.
+
+### Recording a take
+
+To keep what you play without a tempo or whole bars, press `C`. The header shows `○ take` until your first note, which starts the take, then `● take`. Play as freely as you like, then press `C` again: tPiano writes everything from that first note to `tpiano-take.mid` in the folder you started it from, or `tpiano-take-2.mid` and so on, so it never replaces a file, and the message line shows where it went.
+
+The file has a piano on channel 1, with each note where you played it, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
 
 ### Screens
 

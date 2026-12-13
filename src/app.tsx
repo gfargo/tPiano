@@ -35,6 +35,7 @@ import {
 import { chordName } from './chords.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
+import { Take, takeToMidi } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 import {
@@ -57,7 +58,8 @@ export type AppProps = {
   */
   readonly loop?: LoopSettings
   /**
-  Where the 9 key saves the loop as MIDI. Defaults to the current directory.
+  Where the 9 key saves the loop and C saves a take, as MIDI. Defaults to the
+  current directory.
   */
   readonly exportDirectory?: string
   /**
@@ -78,7 +80,16 @@ export type AppProps = {
   couldn't.
   */
   readonly onRollChange?: (roll: RollSetting) => string | undefined
+  /**
+  The clock a take is timed by, in milliseconds. Tests set their own.
+  */
+  readonly takeClock?: () => number
 }
+
+/**
+A take being recorded with C: waiting for its first note, or under way.
+*/
+type Taking = 'off' | 'waiting' | 'recording'
 
 const PEDAL = ' '
 const NO_SOUND = new SilentOutput()
@@ -144,6 +155,7 @@ export default function App({
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
+  takeClock,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
@@ -161,6 +173,7 @@ export default function App({
   const [message, setMessage] = useState<string | undefined>()
   const [confirmClear, setConfirmClear] = useState(false)
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
+  const [taking, setTaking] = useState<Taking>('off')
   // Bumped to redraw when the loop changes or moves on.
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
@@ -188,6 +201,8 @@ export default function App({
     recorded: new Map<number, HeldNote>(),
     // Whether the key being passed to the tracker was struck with Shift.
     accent: false,
+    // The take being recorded with C, if any.
+    take: undefined as Take | undefined,
   })
   useEffect(() => {
     liveRef.current.octave = octave
@@ -204,7 +219,18 @@ export default function App({
 
   // The mirror changes at once and the state follows, so the input callbacks
   // never act on notes from inside a state updater.
+  // A take keeps each note for as long as it sounds, so the pedal is kept in
+  // the notes' lengths.
   const changeSounding = useCallback((next: ReadonlySet<number>) => {
+    const { take, sounding: previous } = liveRef.current
+    if (take) {
+      for (const midi of previous) {
+        if (!next.has(midi)) {
+          take.noteOff(midi)
+        }
+      }
+    }
+
     liveRef.current.sounding = next
     setSounding(next)
   }, [])
@@ -309,6 +335,15 @@ export default function App({
 
   const startNote = useCallback(
     (midi: number, velocity: number) => {
+      const { take } = liveRef.current
+      if (take) {
+        if (!take.started) {
+          setTaking('recording')
+        }
+
+        take.noteOn(midi, velocity)
+      }
+
       changeSounding(new Set(liveRef.current.sounding).add(midi))
       if (liveRef.current.muted) {
         return
@@ -472,15 +507,42 @@ export default function App({
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
 
-  // Holding R where releases are estimated sends a stream of them: one
-  // press moves the roll on once.
-  const pressRoll = (type: Key['eventType']) => {
-    const act = () => {
-      changeRoll(nextRollSetting(roll))
+  // C starts a take, and saves it the second time.
+  const toggleTake = () => {
+    const { take } = liveRef.current
+    if (!take) {
+      liveRef.current.take = new Take(takeClock)
+      setTaking('waiting')
+      setMessage('Your next note starts a take. C saves it')
+      return
     }
 
+    liveRef.current.take = undefined
+    setTaking('off')
+    setMessage(
+      saveTake(
+        take,
+        exportDirectory ?? process.cwd(),
+        looper ? Math.round(looper.tempo) : undefined
+      )
+    )
+  }
+
+  // Letters that act once a press: R moves the roll on, C starts or saves a
+  // take.
+  const onePress: Record<string, () => void> = {
+    r() {
+      changeRoll(nextRollSetting(roll))
+    },
+    c: toggleTake,
+  }
+
+  // Holding one of them where releases are estimated sends a stream of it:
+  // one press acts once.
+  const pressOnce = (character: string, type: Key['eventType']) => {
+    const act = onePress[character]!
     if (type === undefined) {
-      tapFilter.tap('r', act)
+      tapFilter.tap(character, act)
     } else {
       act()
     }
@@ -616,8 +678,8 @@ export default function App({
       } else {
         act()
       }
-    } else if (character === 'r') {
-      pressRoll(type)
+    } else if (Object.hasOwn(onePress, character)) {
+      pressOnce(character, type)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
@@ -727,6 +789,7 @@ export default function App({
           <Text bold color="cyan">
             tPiano
           </Text>
+          <TakeMark taking={taking} />
           <Text>{`  octave ${octave}  `}</Text>
           <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
             sustain {sustain ? 'on' : 'off'}
@@ -773,6 +836,18 @@ export default function App({
         </Text>
       </Box>
     </Box>
+  )
+}
+
+/**
+A take being recorded, on the header: `○ take` until its first note, then
+`● take`.
+*/
+function TakeMark({ taking }: { readonly taking: Taking }) {
+  return taking === 'off' ? null : (
+    <Text bold color="red">
+      {taking === 'recording' ? '  ● take' : '  ○ take'}
+    </Text>
   )
 }
 
@@ -1085,6 +1160,33 @@ const saveLoop = (looper: Looper, directory: string): string => {
     return `Saved the loop to ${file}`
   } catch (error) {
     return `Couldn't save the loop: ${(error as Error).message}`
+  }
+}
+
+/**
+Save a take as a MIDI file next to the loop's. Returns what to tell the
+player.
+*/
+const saveTake = (
+  take: Take,
+  directory: string,
+  tempo: number | undefined
+): string => {
+  const notes = take.finish()
+  if (notes.length === 0) {
+    return 'Nothing was played, so there was no take to save'
+  }
+
+  try {
+    const file = writeNewFile(
+      directory,
+      'tpiano-take',
+      '.mid',
+      takeToMidi(notes, tempo)
+    )
+    return `Saved the take to ${file}`
+  } catch (error) {
+    return `Couldn't save the take: ${(error as Error).message}`
   }
 }
 
