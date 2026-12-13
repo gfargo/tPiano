@@ -6,7 +6,6 @@
 ### 🌟 New Features
 
 * page the help in small windows with tSoundKit's HelpScreen ([22cb72a](https://github.com/gfargo/tPiano/commit/22cb72a69810b1f470765fe1fa83c0c26779f5a9))
-* page the help in small windows with tSoundKit's HelpScreen ([ac4638e](https://github.com/gfargo/tPiano/commit/ac4638eb34cdbb07d72c6f317d8b5c3fa51b24af))
 
 ## [0.9.2](https://github.com/gfargo/tPiano/compare/v0.9.1...v0.9.2) (2026-12-13)
 
