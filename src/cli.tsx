@@ -2,23 +2,22 @@
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { render } from 'ink'
+import { render, type RenderOptions } from 'ink'
 import meow from 'meow'
 import React from 'react'
-import { commandProblem } from '@gfargo/tsoundkit/players'
+import { settingsPath, updateSettings } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
-import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
-import { isQuantize, quantizeProblem, wholeNumberProblem } from './flags.js'
-import { MAX_TEMPO, MIN_TEMPO } from './looper.js'
-import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
+import Calibrate, { type CalibrationResult } from './components/calibrate.js'
+import { APP, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
-/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {file}, {rate} and {channels} placeholders */
+const settingsFile = settingsPath(APP)
+
 const cli = meow(
-  `
+  String.raw`
   Usage
     $ tpiano
 
@@ -46,6 +45,17 @@ const cli = meow(
                    argument, like --input={file}), otherwise it is appended.
                    Quote words that hold spaces: "'/My Apps/player' {file}".
                    Also read from the TPIANO_PLAYER environment variable.
+    --latency      How late the sound player plays, in seconds, 0-${MAX_LATENCY}
+                   (default: the player's usual delay). Loop notes are
+                   recorded where they were heard, allowing for it.
+    --calibrate    Before the piano starts, measure the latency by tapping
+                   Space along to a click, and save it in the settings file
+
+  Settings
+    Options can also be kept in ${settingsFile}
+    as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
+    It takes output, stream, player, latency, octave, octaves, tempo,
+    quantize, click and undo. Typed options win over the file.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -65,8 +75,9 @@ const cli = meow(
                                 keeps it)
     Backspace                   loop: take back the last note (hold to keep
                                 going)
-    Delete, Alt+Backspace       loop: take back the last layer
-    \\ twice                     loop: clear
+    Delete, Shift+Backspace     loop: take back the last layer (Alt+Backspace
+                                too)
+    \ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
@@ -88,43 +99,43 @@ const cli = meow(
     importMeta: import.meta,
     // A mistyped flag stops with an error rather than being ignored.
     allowUnknownFlags: false,
+    // Options that weren't typed are left out, so the settings file and the
+    // defaults can fill them in.
+    booleanDefault: undefined,
     flags: {
-      octave: { type: 'number', shortFlag: 'o', default: 4 },
-      octaves: { type: 'number', default: 2 },
+      octave: { type: 'number', shortFlag: 'o' },
+      octaves: { type: 'number' },
       mute: { type: 'boolean', shortFlag: 'm', default: false },
-      tempo: { type: 'number', shortFlag: 't', default: 96 },
-      quantize: { type: 'string', default: 'off' },
-      click: { type: 'boolean', default: true },
-      undo: { type: 'number', default: DEFAULT_UNDO_STEPS },
+      tempo: { type: 'number', shortFlag: 't' },
+      quantize: { type: 'string' },
+      click: { type: 'boolean' },
+      undo: { type: 'number' },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
+      latency: { type: 'number' },
+      calibrate: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
     },
   }
 )
-/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
-const nonEmpty = (value: string | undefined): string | undefined =>
-  value === undefined || value.trim() === '' ? undefined : value
-
-const streamCommand = nonEmpty(cli.flags.stream ?? process.env['TPIANO_STREAM'])
-const fileCommand = nonEmpty(cli.flags.player ?? process.env['TPIANO_PLAYER'])
-const flagProblems = [
-  wholeNumberProblem('octave', cli.flags.octave, MIN_OCTAVE, MAX_OCTAVE),
-  wholeNumberProblem('octaves', cli.flags.octaves, 1, 4),
-  wholeNumberProblem('tempo', cli.flags.tempo, MIN_TEMPO, MAX_TEMPO),
-  undoBudgetProblem(cli.flags.undo),
-  quantizeProblem(cli.flags.quantize),
-  commandProblem(
-    cli.flags.stream === undefined ? 'TPIANO_STREAM' : '--stream',
-    streamCommand
-  ),
-  commandProblem(
-    cli.flags.player === undefined ? 'TPIANO_PLAYER' : '--player',
-    fileCommand
-  ),
-].filter((problem) => problem !== undefined)
+const { options, flagProblems, fileProblems } = resolveOptions({
+  flags: {
+    octave: cli.flags.octave,
+    octaves: cli.flags.octaves,
+    tempo: cli.flags.tempo,
+    quantize: cli.flags.quantize,
+    click: cli.flags.click,
+    undo: cli.flags.undo,
+    output: cli.flags.output,
+    stream: cli.flags.stream,
+    player: cli.flags.player,
+    latency: cli.flags.latency,
+  },
+  environment: process.env,
+  file: settingsFile,
+})
 if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
@@ -139,12 +150,82 @@ const samples = new SampleLibrary(
 // first key press.
 samples.sound(60, SAMPLE_RATE)
 
-const prefer = nonEmpty(cli.flags.output)
-const { output, problems } = await openOutput(samples, {
-  prefer,
-  streamCommand,
-  fileCommand,
-})
+const prefer = options.output
+const openSound = async (latency: number | undefined) =>
+  openOutput(samples, {
+    prefer,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency,
+  })
+
+let { output, problems } = await openSound(options.latency)
+
+const renderOptions: RenderOptions = {
+  alternateScreen: true,
+  kittyKeyboard: {
+    mode: 'auto',
+    // Letters only report releases when every key is sent as an escape code.
+    flags: [
+      'disambiguateEscapeCodes',
+      'reportEventTypes',
+      'reportAllKeysAsEscapeCodes',
+    ],
+  },
+}
+
+// Ink asks the terminal about key-release support as soon as it starts, before
+// its input hook switches the terminal to raw mode. Switching early keeps the
+// terminal's answer from being echoed onto the screen.
+const rawMode = () => {
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true)
+  }
+}
+
+/**
+The latency check from --calibrate, before the piano starts. A measured
+latency is saved in the settings file and used from now on.
+*/
+const calibrate = async (): Promise<CalibrationResult> => {
+  let result: CalibrationResult = { result: 'skipped' }
+  rawMode()
+  const screen = render(
+    <Calibrate
+      engine={output.calibrationEngine}
+      file={settingsFile}
+      save={(latency) => {
+        try {
+          updateSettings(settingsFile, { latency })
+          return undefined
+        } catch (error) {
+          return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+        }
+      }}
+      onDone={(done) => {
+        result = done
+      }}
+    />,
+    // Ctrl+C quits from the check's own keys, so tPiano doesn't start.
+    { ...renderOptions, exitOnCtrlC: false }
+  )
+  await screen.waitUntilExit()
+  return result
+}
+
+let calibrationProblem: string | undefined
+if (cli.flags.calibrate) {
+  const calibration = await calibrate()
+  if (calibration.result === 'quit') {
+    output.close()
+    process.exit(0)
+  } else if (calibration.result === 'saved') {
+    calibrationProblem = calibration.problem
+    // The player's delay is set when it starts, so start it again.
+    output.close()
+    ;({ output, problems } = await openSound(calibration.latency))
+  }
+}
 
 let notice: string | undefined
 if (problems.length > 0) {
@@ -155,52 +236,46 @@ if (problems.length > 0) {
   notice = `No sound player found. For sound: ${installHint()}`
 }
 
+// A setting the file got wrong comes first: the rest of the file still
+// counts, so the player should know which one didn't.
+const settingsProblems = [
+  ...fileProblems,
+  ...(calibrationProblem === undefined ? [] : [calibrationProblem]),
+]
+if (settingsProblems.length > 0) {
+  const problem = settingsProblems.join('; ')
+  notice = notice === undefined ? problem : `${problem}. ${notice}`
+}
+
 // With --sync, lead the other apps or follow the one already leading. If
 // that fails, tPiano plays on its own.
 let sync: BeatLink | undefined
 if (cli.flags.sync) {
   try {
-    sync = await joinSync({ app: SYNC_APP, tempo: cli.flags.tempo })
+    sync = await joinSync({ app: SYNC_APP, tempo: options.tempo })
   } catch {
     const problem = "Couldn't join the other apps, so tPiano plays on its own"
     notice = notice === undefined ? problem : `${problem}. ${notice}`
   }
 }
 
-// Ink asks the terminal about key-release support as soon as it starts, before
-// its input hook switches the terminal to raw mode. Switching early keeps the
-// terminal's answer from being echoed onto the screen.
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true)
-}
-
+rawMode()
 const app = render(
   <App
-    initialOctave={cli.flags.octave}
-    initialOctaves={cli.flags.octaves}
+    initialOctave={options.octave}
+    initialOctaves={options.octaves}
     output={output}
     muted={cli.flags.mute}
     loop={{
-      tempo: cli.flags.tempo,
-      quantize: isQuantize(cli.flags.quantize) ? cli.flags.quantize : 'off',
-      metronome: cli.flags.click,
-      undoNotes: cli.flags.undo,
+      tempo: options.tempo,
+      quantize: options.quantize,
+      metronome: options.click,
+      undoNotes: options.undo,
     }}
     notice={notice}
     sync={sync}
   />,
-  {
-    alternateScreen: true,
-    kittyKeyboard: {
-      mode: 'auto',
-      // Letters only report releases when every key is sent as an escape code.
-      flags: [
-        'disambiguateEscapeCodes',
-        'reportEventTypes',
-        'reportAllKeysAsEscapeCodes',
-      ],
-    },
-  }
+  renderOptions
 )
 
 await app.waitUntilExit()

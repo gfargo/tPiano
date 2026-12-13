@@ -1,0 +1,311 @@
+import { useApp, useInput, useWindowSize } from 'ink'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  calibrationClicks,
+  MIN_CALIBRATION_TAPS,
+  measureLatency,
+} from '@gfargo/tsoundkit/calibrate'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
+import type { CalibrationEngine } from '../audio/output.js'
+
+/**
+How the check ended.
+- `saved`: the latency was measured, and saved unless `problem` says why not.
+- `skipped`: the player went on without a measurement.
+- `quit`: the player quit with Ctrl+C.
+*/
+export type CalibrationResult =
+  | { result: 'saved'; latency: number; problem?: string }
+  | { result: 'skipped' | 'quit' }
+
+/**
+Clicks at 90 bpm: four to find the beat, then twelve to tap along to. About
+eleven seconds.
+*/
+export const CLICKS = { tempo: 90, leadIn: 4, beats: 12 }
+
+/**
+Time to read the screen before the first click, in seconds.
+*/
+const READY = 1.5
+
+/**
+Taps can come this long after the last click, in seconds.
+*/
+const LATE_TAPS = 0.6
+
+type Measurement =
+  | { state: 'listening' }
+  | { state: 'measured'; latency: number; taps: number; problem?: string }
+  | { state: 'failed'; problem: string }
+
+/**
+Why a run of taps gave no measurement, in plain words.
+*/
+const tapsProblem = (taps: number, problem: string): string =>
+  taps === 0
+    ? `No taps came in. Tap Space on each click, at least ${MIN_CALIBRATION_TAPS} times`
+    : problem
+
+type CalibrateProps = {
+  /**
+  The output to measure, or undefined when sound doesn't stream and there is
+  nothing to measure.
+  */
+  readonly engine: CalibrationEngine | undefined
+  /**
+  Save the measured latency. Returns why it couldn't be saved, if it
+  couldn't.
+  */
+  readonly save: (latency: number) => string | undefined
+  /**
+  Where it is saved, to say so.
+  */
+  readonly file: string
+  readonly onDone: (result: CalibrationResult) => void
+  /**
+  How often to look at the clock, in ms.
+  */
+  readonly tick?: number
+}
+
+/**
+Measure how late the sound player plays: tPiano clicks, the player taps
+Space on each click they hear, and the typical gap is saved as the latency.
+*/
+export default function Calibrate({
+  engine,
+  save,
+  file,
+  onDone,
+  tick = 50,
+}: CalibrateProps) {
+  const { exit } = useApp()
+  const { columns } = useWindowSize()
+  const width = Math.max(20, (columns > 0 ? columns : 80) - 2)
+  /**
+  When each click plays. A new set starts the check again.
+  */
+  const [clicks, setClicks] = useState(() =>
+    engine ? calibrationClicks(engine.now() + READY, CLICKS) : undefined
+  )
+  const tapsRef = useRef<number[]>([])
+  const [tapCount, setTapCount] = useState(0)
+  const [now, setNow] = useState(0)
+  const [measurement, setMeasurement] = useState<Measurement>({
+    state: 'listening',
+  })
+
+  useEffect(() => {
+    if (!engine || !clicks) {
+      return
+    }
+
+    for (const [index, time] of clicks.all.entries()) {
+      engine.clickAt(time, index % 4 === 0)
+    }
+  }, [engine, clicks])
+
+  const startAgain = useCallback(() => {
+    if (!engine) {
+      return
+    }
+
+    tapsRef.current = []
+    setTapCount(0)
+    setMeasurement({ state: 'listening' })
+    setClicks(calibrationClicks(engine.now() + READY, CLICKS))
+  }, [engine])
+
+  // Follow the clock while the clicks play, then measure.
+  useEffect(() => {
+    if (!engine || !clicks || measurement.state !== 'listening') {
+      return undefined
+    }
+
+    const timer = setInterval(() => {
+      const time = engine.now()
+      setNow(time)
+      if (time < clicks.all.at(-1)! + LATE_TAPS) {
+        return
+      }
+
+      // Measure once, even if the clock is looked at again before the
+      // screen changes.
+      clearInterval(timer)
+      const measured = measureLatency(clicks.counted, tapsRef.current)
+      if (!measured.ok) {
+        setMeasurement({
+          state: 'failed',
+          problem: tapsProblem(tapsRef.current.length, measured.problem),
+        })
+        return
+      }
+
+      const latency =
+        Math.round(Math.max(0, measured.latency - engine.delay) * 1000) / 1000
+      setMeasurement({
+        state: 'measured',
+        latency,
+        taps: measured.taps,
+        problem: save(latency),
+      })
+    }, tick)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [engine, clicks, measurement.state, save, tick])
+
+  const finish = (result: CalibrationResult) => {
+    onDone(result)
+    exit()
+  }
+
+  useInput((input, key) => {
+    if (key.eventType === 'release') {
+      return
+    }
+
+    if (input === 'c' && key.ctrl) {
+      finish({ result: 'quit' })
+      return
+    }
+
+    const listening = measurement.state === 'listening'
+    if (input === ' ' && listening && engine) {
+      tapsRef.current.push(engine.now())
+      setTapCount(tapsRef.current.length)
+      return
+    }
+
+    if (key.eventType === 'repeat') {
+      return
+    }
+
+    if (!listening && input.toLowerCase() === 'r') {
+      startAgain()
+    } else if (key.return || key.escape) {
+      finish(
+        measurement.state === 'measured'
+          ? {
+              result: 'saved',
+              latency: measurement.latency,
+              problem: measurement.problem,
+            }
+          : { result: 'skipped' }
+      )
+    }
+  })
+
+  return (
+    <Box flexDirection="column" paddingX={1} paddingY={1} width={width + 2}>
+      <Text wrap="truncate-end">
+        <Text bold color="cyan">
+          tPiano
+        </Text>
+        <Text>{'  latency check'}</Text>
+      </Text>
+      <Box marginTop={1} flexDirection="column">
+        {engine ? (
+          <Body
+            clicks={clicks}
+            now={now}
+            taps={tapCount}
+            measurement={measurement}
+            file={file}
+            width={width}
+          />
+        ) : (
+          <Text wrap="wrap">
+            The check needs a player that streams audio, and sound isn&apos;t
+            going to one. See tpiano --help under Sound.
+          </Text>
+        )}
+      </Box>
+      <Box marginTop={1}>
+        <Text dimColor wrap="truncate-end">
+          {footer(engine !== undefined, measurement)}
+        </Text>
+      </Box>
+    </Box>
+  )
+}
+
+const footer = (canMeasure: boolean, measurement: Measurement): string => {
+  if (!canMeasure) {
+    return 'Enter starts tPiano  Ctrl+C quits'
+  }
+
+  return measurement.state === 'listening'
+    ? 'Space taps  Enter skips  Ctrl+C quits'
+    : 'Enter starts tPiano  R measures again'
+}
+
+type BodyProps = {
+  readonly clicks: { all: number[]; counted: number[] } | undefined
+  readonly now: number
+  readonly taps: number
+  readonly measurement: Measurement
+  readonly file: string
+  readonly width: number
+}
+
+function Body({ clicks, now, taps, measurement, file, width }: BodyProps) {
+  if (measurement.state === 'measured') {
+    const ms = Math.round(measurement.latency * 1000)
+    return (
+      <Box flexDirection="column" width={width}>
+        <Text bold>
+          Latency {ms} ms, from {measurement.taps} taps
+        </Text>
+        <Text wrap="wrap">
+          {measurement.problem ??
+            `Saved to ${file}. Loop notes are recorded where you heard them, allowing for it.`}
+        </Text>
+      </Box>
+    )
+  }
+
+  if (measurement.state === 'failed') {
+    return (
+      <Box flexDirection="column" width={width}>
+        <Text bold color="red" wrap="wrap">
+          {measurement.problem}
+        </Text>
+        <Text wrap="wrap">Nothing was saved.</Text>
+      </Box>
+    )
+  }
+
+  const total = clicks?.all.length ?? 0
+  const played = clicks
+    ? clicks.all.filter((time) => time <= now + 0.02).length
+    : 0
+  const { leadIn } = CLICKS
+  const dots = Array.from({ length: total }, (_, index) => {
+    if (index < played) {
+      return '●'
+    }
+
+    return index < leadIn ? '·' : '○'
+  }).join(' ')
+  return (
+    <Box flexDirection="column" width={width}>
+      <Text wrap="wrap">Tap Space on each click you hear.</Text>
+      <Text dimColor wrap="wrap">
+        The first {leadIn} clicks are to find the beat.
+      </Text>
+      <Box marginTop={1}>
+        <Text wrap="truncate-end">{dots}</Text>
+      </Box>
+      <Text dimColor wrap="truncate-end">
+        {played === 0
+          ? 'Get ready…'
+          : played <= leadIn
+            ? `Finding the beat, click ${played} of ${leadIn}`
+            : `Click ${played - leadIn} of ${total - leadIn}`}
+        {`  ${taps} ${taps === 1 ? 'tap' : 'taps'}`}
+      </Text>
+    </Box>
+  )
+}

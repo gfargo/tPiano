@@ -125,6 +125,28 @@ export type NoteOutput = {
   apps.
   */
   readonly frameClock?: FrameClock
+  /**
+  What the latency check plays clicks through, for outputs that keep exact
+  time.
+  */
+  readonly calibrationEngine?: CalibrationEngine
+}
+
+/**
+What the latency check needs from the sound output: its clock, and a click
+at a time on it.
+*/
+export type CalibrationEngine = {
+  /**
+  Seconds on the output's clock: the sound due now.
+  */
+  now(): number
+  clickAt(time: number, accent: boolean): void
+  /**
+  Seconds the sound spends inside tPiano before the player gets it. Taken
+  off the measured gap, which leaves the player's own delay.
+  */
+  readonly delay: number
 }
 
 /**
@@ -249,6 +271,26 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   frameHeardAt(time: number): number {
     return (time - this.clockStart - this.heardDelay) * this.sampleRate
+  }
+
+  /**
+  The clock and click the latency check uses.
+  */
+  get calibrationEngine(): CalibrationEngine {
+    return {
+      now: () => this.stream.now(),
+      clickAt: (time, accent) => {
+        this.scheduleClick(Math.round(time * this.sampleRate), accent)
+      },
+      delay: this.stream.renderDelay / this.sampleRate,
+    }
+  }
+
+  /**
+  The frame being heard now, for placing what the player played along to.
+  */
+  heardFrame(): number {
+    return this.stream.heardFrame()
   }
 
   scheduleNote(midi: number, on: number, off: number): void {
@@ -527,6 +569,10 @@ export type OpenOutputOptions = {
   A custom file player command.
   */
   fileCommand?: string
+  /**
+  How late the stream player plays, in seconds, in place of its usual delay.
+  */
+  latency?: number
   platform?: NodeJS.Platform
   /**
   For tests: how players are found, how stream players are started, and the
@@ -588,6 +634,7 @@ export const openOutput = async (
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
+    playerLatency: options.latency,
     players: streamCandidates,
     available: isAvailable,
     launch: options.launch,

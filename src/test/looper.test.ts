@@ -86,6 +86,31 @@ test('the first note starts the loop on the click it was played near', (t) => {
   ])
 })
 
+test('notes played along to the loop land where they were heard', (t) => {
+  // The output plays 100 ms (960 frames) after a frame is due.
+  const late = 960
+  const engine = Object.assign(new FakeEngine(), {
+    heardFrame(this: FakeEngine) {
+      return this.frame - late
+    },
+  })
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  const loopStart = recordOneBar(engine, looper)
+  // The first note was played 200 frames after the click was due: heard
+  // 760 frames before it, which is closer to the click than to anything
+  // else, so the loop still starts on the click.
+  t.is(looper.loopTicks, BAR_TICKS)
+  // On the second pass, a note played on beat 2 as it is heard.
+  engine.advanceTo(loopStart + BAR + BEAT + late)
+  const handle = looper.noteStart(64)
+  engine.advance(BEAT)
+  looper.noteEnd(handle)
+  const note = looper.notes().find((loopNote) => loopNote.midi === 64)
+  t.is(note?.tick, PPQ)
+  t.is(note?.length, PPQ)
+})
+
 test('a note played well away from a click starts the loop on the note', (t) => {
   const { engine, looper } = newLooper()
   looper.record()
@@ -444,6 +469,25 @@ test('tapping sets the tempo from the average of the last taps', (t) => {
   t.is(looper.tap(), undefined)
   engine.advance(RATE)
   t.is(looper.tap(), 60)
+})
+
+test('tapping follows the last five taps and stops at 40 bpm', (t) => {
+  const { engine, looper } = newLooper()
+  looper.tap()
+  // Two seconds apart is 30 bpm, below tPiano's slowest tempo.
+  engine.advance(RATE * 2)
+  t.is(looper.tap(), 40)
+  // Two quick taps: two seconds and two half seconds over three gaps is a
+  // beat a second.
+  engine.advance(RATE / 2)
+  looper.tap()
+  engine.advance(RATE / 2)
+  t.is(looper.tap(), 60)
+  // Two more and the slow gap is no longer among the last five taps.
+  engine.advance(RATE / 2)
+  looper.tap()
+  engine.advance(RATE / 2)
+  t.is(looper.tap(), 120)
 })
 
 test('tapped tempos stay in range and keep the loop in place', (t) => {

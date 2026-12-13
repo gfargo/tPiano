@@ -1,3 +1,4 @@
+import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 
 /**
@@ -35,15 +36,6 @@ export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
 
 export const quantizeTicks = (quantize: Quantize): number =>
   quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
-
-/**
-Taps further apart than this, in seconds, start a new count.
-*/
-const TAP_WINDOW = 2.5
-/**
-How many taps the tempo is averaged over.
-*/
-const TAPS_KEPT = 5
 
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
@@ -122,6 +114,13 @@ export type LoopEngine = {
   */
   scheduleNote(midi: number, on: number, off: number): void
   scheduleClick(frame: number, accent: boolean): void
+  /**
+  The frame the player is hearing now: behind `frame` by the output's
+  latency. Notes played along to the loop are recorded here, so they land
+  where they were heard rather than late by the output's delay. Without it,
+  notes are recorded at `frame`.
+  */
+  heardFrame?(): number
   /**
   Fade out the loop's notes and clicks and drop any not yet started.
   */
@@ -234,9 +233,9 @@ export class Looper {
   */
   private alignedTick: number | undefined
   /**
-  Recent taps of the tempo key, in seconds.
+  Taps of the tempo key, timed the same way as in tDrums and tBand.
   */
-  private taps: number[] = []
+  private readonly tapTempo = new TapTempo({ min: MIN_TEMPO, max: MAX_TEMPO })
   /**
   Recorded notes that can be taken back one at a time, newest first.
   */
@@ -291,6 +290,13 @@ export class Looper {
 
   frameAt(tick: number): number {
     return this.anchor + tick * this.framesPerTick
+  }
+
+  /**
+  The frame being heard now, where what the player does is placed.
+  */
+  get heard(): number {
+    return this.engine.heardFrame?.() ?? this.engine.frame
   }
 
   get running(): boolean {
@@ -381,24 +387,16 @@ export class Looper {
   }
 
   /**
-  Tap the beat to set the tempo: the average gap of the last few taps, like
-  tBand's. Returns the new tempo, or nothing after a first tap.
+  Tap the beat to set the tempo: the average gap of the last few taps, as in
+  tDrums and tBand. Returns the new tempo, or nothing after a first tap.
   */
-  tap(heard = this.engine.frame): number | undefined {
-    const now = heard / this.engine.sampleRate
-    this.taps = [
-      ...this.taps.filter((time) => now - time < TAP_WINDOW),
-      now,
-    ].slice(-TAPS_KEPT)
-    if (this.taps.length < 2) {
+  tap(heard = this.heard): number | undefined {
+    const tempo = this.tapTempo.tap(heard / this.engine.sampleRate)
+    if (tempo === undefined) {
       return undefined
     }
 
-    const gaps = this.taps
-      .slice(1)
-      .map((time, index) => time - this.taps[index]!)
-    const average = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length
-    this.setTempo(60 / average)
+    this.setTempo(tempo)
     return this.tempo
   }
 
@@ -418,7 +416,7 @@ export class Looper {
   first take keeps it, closed to whole bars the way Enter closes it, if any
   notes were played.
   */
-  playStop(heard = this.engine.frame): void {
+  playStop(heard = this.heard): void {
     if (
       this.state === 'first' &&
       this.recording !== undefined &&
@@ -455,7 +453,7 @@ export class Looper {
     this.changed()
   }
 
-  stop(heard = this.engine.frame): void {
+  stop(heard = this.heard): void {
     this.finishHeld(heard)
     this.closeRecording()
     if (this.state === 'first') {
@@ -482,7 +480,7 @@ export class Looper {
   The record key: count in, close the first loop, or start and stop
   overdubbing.
   */
-  record(heard = this.engine.frame): void {
+  record(heard = this.heard): void {
     switch (this.state) {
       case 'stopped': {
         if (this.hasLoop) {
@@ -526,7 +524,7 @@ export class Looper {
   Every note the loop plays, one pass's worth: each layer, the one being
   recorded, and notes still held, with the length they've had so far.
   */
-  notes(frame = this.engine.frame): LoopNote[] {
+  notes(frame = this.heard): LoopNote[] {
     return this.drawnNotes(frame).map(({ newest, ...note }) => note)
   }
 
@@ -534,7 +532,7 @@ export class Looper {
   Like `notes`, and says which notes are in the newest layer: the one Delete
   would take back. For drawing the loop.
   */
-  drawnNotes(frame = this.engine.frame): Array<LoopNote & { newest: boolean }> {
+  drawnNotes(frame = this.heard): Array<LoopNote & { newest: boolean }> {
     const held = new Map(
       [...this.held].map((handle) => [handle.note, handle.startTick])
     )
@@ -562,7 +560,7 @@ export class Looper {
   A note starts. While recording, returns a handle to pass to `noteEnd`
   when it stops sounding.
   */
-  noteStart(midi: number, heard = this.engine.frame): HeldNote | undefined {
+  noteStart(midi: number, heard = this.heard): HeldNote | undefined {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
       // starts on that click so the count-in and the loop agree; played
@@ -615,7 +613,7 @@ export class Looper {
   /**
   A recorded note has stopped sounding.
   */
-  noteEnd(handle: HeldNote | undefined, heard = this.engine.frame): void {
+  noteEnd(handle: HeldNote | undefined, heard = this.heard): void {
     if (!handle || !this.held.delete(handle)) {
       return
     }

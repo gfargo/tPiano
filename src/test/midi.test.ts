@@ -72,6 +72,79 @@ test('writes one pass of the loop as a type-0 file', (t) => {
   t.deepEqual(events.at(-1), { tick: BAR_TICKS, bytes: [0xff, 0x2f, 0] })
 })
 
+test('names the file and sets a piano on channel 1 before any note', (t) => {
+  const { events } = readMidi(
+    loopToMidi([{ midi: 60, tick: 0, length: PPQ, cycle: 0 }], BAR_TICKS, 96)
+  )
+  const atStart = events.filter((event) => event.tick === 0)
+  t.deepEqual(atStart.slice(0, 4), [
+    {
+      tick: 0,
+      bytes: [0xff, 0x03, 6, ...Buffer.from('tPiano', 'latin1')],
+    },
+    // 96 bpm is 625 000 microseconds a beat.
+    { tick: 0, bytes: [0xff, 0x51, 3, 0x09, 0x89, 0x68] },
+    // 4/4.
+    { tick: 0, bytes: [0xff, 0x58, 4, 4, 2, 24, 8] },
+    // Acoustic Grand Piano on channel 1.
+    { tick: 0, bytes: [0xc0, 0] },
+  ])
+  t.true(
+    events
+      .filter((event) => event.bytes[0]! >= 0x80 && event.bytes[0]! < 0xf0)
+      .every((event) => event.bytes[0]! % 16 === 0),
+    'every event is on channel 1'
+  )
+})
+
+test('writes the same bytes as tPiano did before it used tSoundKit', (t) => {
+  // Made by tPiano 0.7.0's own writer from these notes: a note held over
+  // the end, one recorded in the loop's last moment, and a repeated note
+  // that starts where the one before it ends.
+  const midi = loopToMidi(
+    [
+      { midi: 60, tick: 0, length: PPQ, cycle: 0 },
+      { midi: 64, tick: PPQ * 2, length: PPQ / 2, cycle: 1 },
+      { midi: 67, tick: BAR_TICKS - 0.2, length: PPQ * 4, cycle: 0 },
+      { midi: 72, tick: PPQ, length: PPQ, cycle: 0 },
+      { midi: 72, tick: PPQ * 2, length: 10.4, cycle: 0 },
+    ],
+    BAR_TICKS,
+    117
+  )
+  t.is(
+    Buffer.from(midi).toString('hex'),
+    '4d546864000000060000000100604d54726b0000004900ff0306745069616e6f00ff510307d33500ff58040402180800c00000903c6060803c00009048606080480000904060009048600a80480026804000810f9043600180430000ff2f00'
+  )
+  const { events } = readMidi(midi)
+  // The note in the last moment starts on the last tick and ends with the loop.
+  t.deepEqual(
+    events.filter((event) => event.bytes[1] === 67),
+    [
+      { tick: BAR_TICKS - 1, bytes: [0x90, 67, 96] },
+      { tick: BAR_TICKS, bytes: [0x80, 67, 0] },
+    ]
+  )
+  // The repeated note stops before it starts again.
+  t.deepEqual(
+    events
+      .filter((event) => event.bytes[1] === 72 && event.tick === PPQ * 2)
+      .map((event) => event.bytes[0]),
+    [0x80, 0x90]
+  )
+})
+
+test('a silent last bar keeps the loop its full length', (t) => {
+  const { events } = readMidi(
+    loopToMidi(
+      [{ midi: 60, tick: 0, length: PPQ, cycle: 0 }],
+      BAR_TICKS * 2,
+      96
+    )
+  )
+  t.deepEqual(events.at(-1), { tick: BAR_TICKS * 2, bytes: [0xff, 0x2f, 0] })
+})
+
 test('a note ringing past the end of the loop stops there', (t) => {
   const { events } = readMidi(
     loopToMidi(
