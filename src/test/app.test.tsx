@@ -531,6 +531,41 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   unmount()
 })
 
+test('8 moves the snap grid on through 1/32, shows it and keeps the choice', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    loop: { quantize: '1/16' },
+    onQuantizeChange(quantize) {
+      kept.push(quantize)
+      return quantize === 'off'
+        ? "Couldn't save it to settings.json"
+        : undefined
+    },
+  })
+  await reading(stdin)
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/16')))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('Snap to 1/32 notes')))
+  t.true(lastFrame()?.includes('snap 1/32'))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('snap (now 1/32)')))
+  stdin.write('?')
+  await delay(20)
+  stdin.write('8')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes("Snap off. Couldn't save it to settings.json")
+    )
+  )
+  t.false(lastFrame()?.includes('snap 1/'))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/4')))
+  t.deepEqual(kept, ['1/32', 'off', '1/4'])
+  unmount()
+})
+
 test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const engine = fakeLoopEngine()

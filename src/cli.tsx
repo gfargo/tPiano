@@ -26,8 +26,8 @@ const cli = meow(
     --octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
     --mute, -m     Start with sound off
     --tempo, -t    Loop tempo in BPM, 40-240 (default 96)
-    --quantize     Snap loop notes to a grid: off, 1/4, 1/8 or 1/16
-                   (default off)
+    --quantize     Snap loop notes to a grid: off, 1/4, 1/8, 1/16 or 1/32
+                   (default off). 8 changes it and keeps your choice.
     --no-click     No click while the loop plays (it still counts in)
     --roll         Where the piano roll of the loop goes: auto, below, beside
                    or off (default auto: beside the keyboard in a wide
@@ -85,7 +85,8 @@ const cli = meow(
     \ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
-    5 / 8                       loop click on / off, snap to a grid
+    5 / 8                       loop click on / off, snap to a grid: off,
+                                1/4, 1/8, 1/16 or 1/32
     R                           piano roll: auto, below, beside or off
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
@@ -267,6 +268,19 @@ if (cli.flags.sync) {
   }
 }
 
+/**
+Save a choice made with a key in the settings file. Returns why it couldn't,
+if it couldn't.
+*/
+const keep = (values: Parameters<typeof updateSettings>[1]) => {
+  try {
+    updateSettings(settingsFile, values)
+    return undefined
+  } catch (error) {
+    return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+  }
+}
+
 rawMode()
 const app = render(
   <App
@@ -283,14 +297,8 @@ const app = render(
     notice={notice}
     sync={sync}
     roll={options.roll}
-    onRollChange={(roll) => {
-      try {
-        updateSettings(settingsFile, { roll })
-        return undefined
-      } catch (error) {
-        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
-      }
-    }}
+    onRollChange={(roll) => keep({ roll })}
+    onQuantizeChange={(quantize) => keep({ quantize })}
   />,
   renderOptions
 )
