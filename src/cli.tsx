@@ -29,6 +29,10 @@ const cli = meow(
     --quantize     Snap loop notes to a grid: off, 1/4, 1/8 or 1/16
                    (default off)
     --no-click     No click while the loop plays (it still counts in)
+    --roll         Where the piano roll of the loop goes: auto, below, beside
+                   or off (default auto: beside the keyboard in a wide
+                   window, below it in a tall one, the loop's lanes in a
+                   small one). R changes it and keeps your choice.
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
@@ -55,7 +59,7 @@ const cli = meow(
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click and undo. Typed options win over the file.
+    quantize, click, undo and roll. Typed options win over the file.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -81,6 +85,7 @@ const cli = meow(
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid
+    R                           piano roll: auto, below, beside or off
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
@@ -110,6 +115,7 @@ const cli = meow(
       quantize: { type: 'string' },
       click: { type: 'boolean' },
       undo: { type: 'number' },
+      roll: { type: 'string' },
       output: { type: 'string' },
       stream: { type: 'string' },
       player: { type: 'string' },
@@ -128,6 +134,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     quantize: cli.flags.quantize,
     click: cli.flags.click,
     undo: cli.flags.undo,
+    roll: cli.flags.roll,
     output: cli.flags.output,
     stream: cli.flags.stream,
     player: cli.flags.player,
@@ -274,6 +281,15 @@ const app = render(
     }}
     notice={notice}
     sync={sync}
+    roll={options.roll}
+    onRollChange={(roll) => {
+      try {
+        updateSettings(settingsFile, { roll })
+        return undefined
+      } catch (error) {
+        return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+      }
+    }}
   />,
   renderOptions
 )
