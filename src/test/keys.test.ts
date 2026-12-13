@@ -86,7 +86,7 @@ test('the help writes the shared keys as before', (t) => {
     '\\',
     '- =  0',
     '5  8  9',
-    'M',
+    'M  R',
     'Esc',
     '?',
     'Ctrl+Z',

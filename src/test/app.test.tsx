@@ -340,10 +340,10 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   unmount()
 })
 
-test('a loop draws its notes in lanes under the loop line', async (t) => {
+test('with the roll off, a loop draws its notes in lanes under the loop line', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
-  const { lastFrame, stdin, unmount } = renderApp({ output })
+  const { lastFrame, stdin, unmount } = renderApp({ output, roll: 'off' })
   await delay(20)
   stdin.write('\u{1B}[13u') // Enter: count in
   await delay(20)
@@ -365,6 +365,84 @@ test('a loop draws its notes in lanes under the loop line', async (t) => {
   stdin.write('\\') // Clear the loop: the lanes go
   await delay(20)
   t.false(lastFrame()?.includes('C4 │'))
+  unmount()
+})
+
+test('a loop shows on a piano roll under the keyboard', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('No loop yet. Enter records one')
+    )
+  )
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  const row = () =>
+    (lastFrame() ?? '')
+      .split('\n')
+      .find((line) => line.trimStart().startsWith('C4   ●'))
+  t.true(await eventually(() => row()?.includes('●━')))
+  // A row a semitone either side.
+  t.true(lastFrame()?.includes('C#4  '))
+  t.true(lastFrame()?.includes('B3   '))
+  t.false(lastFrame()?.includes('No loop yet'))
+  unmount()
+})
+
+test('R moves the piano roll on, and keeps the choice', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onRollChange(roll) {
+      kept.push(roll)
+      return roll === 'off' ? "Couldn't save it to settings.json" : undefined
+    },
+  })
+  await delay(20)
+  // Two octaves, with the empty roll under them.
+  t.true(await eventually(() => lastFrame()?.includes('C6')))
+  stdin.write('\u{1B}[114u') // R
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: below the keyboard')
+    )
+  )
+  stdin.write('\u{1B}[114u') // R
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: beside the keyboard')
+    )
+  )
+  // One octave makes room for the roll beside it.
+  t.false(lastFrame()?.includes('C6'))
+  t.true(
+    lastFrame()
+      ?.split('\n')
+      .some((line) => line.startsWith(' │') && line.includes('No loop yet'))
+  )
+  stdin.write('\u{1B}[114u') // R
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "Piano roll: off. Couldn't save it to settings.json"
+      )
+    )
+  )
+  t.false(lastFrame()?.includes('No loop yet'))
+  t.true(lastFrame()?.includes('C6'))
+  stdin.write('\u{1B}[114u') // R
+  t.true(await eventually(() => lastFrame()?.includes('Piano roll: auto')))
+  t.deepEqual(kept, ['below', 'beside', 'off', 'auto'])
   unmount()
 })
 
