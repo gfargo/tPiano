@@ -100,3 +100,13 @@ test('a take at the loop tempo keeps its notes where they were played', (t) => {
     ]
   )
 })
+
+test('a take played with another sound is saved with its General MIDI program', (t) => {
+  const { events } = readMidi(
+    takeToMidi([{ midi: 60, velocity: 80, start: 0, length: 500 }], 96, 89)
+  )
+  t.deepEqual(
+    events.find((event) => event.bytes[0] === 0xc0)?.bytes,
+    [0xc0, 89]
+  )
+})

@@ -622,7 +622,8 @@ export default function App({
       saveTake(
         take,
         exportDirectory ?? process.cwd(),
-        looper ? Math.round(looper.tempo) : undefined
+        looper ? Math.round(looper.tempo) : undefined,
+        SOUND_PROGRAMS[liveRef.current.sound]
       )
     )
   }
@@ -1432,13 +1433,14 @@ const saveLoop = (
 }
 
 /**
-Save a take as a MIDI file next to the loop's. Returns what to tell the
-player.
+Save a take as a MIDI file next to the loop's, set to the General MIDI
+`program` of the sound it was played on. Returns what to tell the player.
 */
 const saveTake = (
   take: Take,
   directory: string,
-  tempo: number | undefined
+  tempo: number | undefined,
+  program: number
 ): string => {
   const notes = take.finish()
   if (notes.length === 0) {
@@ -1450,7 +1452,7 @@ const saveTake = (
       directory,
       'tpiano-take',
       '.mid',
-      takeToMidi(notes, tempo)
+      takeToMidi(notes, tempo, program)
     )
     return `Saved the take to ${file}`
   } catch (error) {

@@ -137,7 +137,7 @@ A window too small for the roll you picked shows the next one down, beside to be
 
 To keep what you play without a tempo or whole bars, press `C`. The header shows `○ take` until your first note, which starts the take, then `● take`. Play as freely as you like, then press `C` again: tPiano writes everything from that first note to `tpiano-take.mid` in the folder you started it from, or `tpiano-take-2.mid` and so on, so it never replaces a file, and the message line shows where it went.
 
-The file has a piano on channel 1, with each note where you played it, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
+The file has the sound you're playing on channel 1 (a piano unless `V` picked another, as for `9`), with each note where you played it, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
 
 ### Screens
 
@@ -279,7 +279,7 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
 - **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
 
-Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano.
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano.
 
 ## Development
 

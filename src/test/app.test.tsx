@@ -799,6 +799,39 @@ test('C records a take from the first note and C again saves it as MIDI', async 
   }
 })
 
+test('C saves a take played on the pad with the pad program', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sound: 'pad',
+    exportDirectory: directory,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 500
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[99u') // C down: save
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    const file = fs.readFileSync(path.join(directory, 'tpiano-take.mid'))
+    // The program change: Pad 2 (warm), on channel 1.
+    t.deepEqual(
+      readMidi(file).events.find((event) => event.bytes[0] === 0xc0)?.bytes,
+      [0xc0, 89]
+    )
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('a take keeps a note the pedal holds until the pedal comes up', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const time = { now: 0 }
