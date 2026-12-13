@@ -6,8 +6,8 @@ import {
   measureLatency,
 } from '@gfargo/tsoundkit/calibrate'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { splitKeys } from '@gfargo/tsoundkit/keys'
 import type { CalibrationEngine } from '../audio/output.js'
-import { splitInput } from '../split-input.js'
 
 /**
 How the check ended.
@@ -200,7 +200,7 @@ export default function Calibrate({
 
   useInput((input, key) => {
     // Two taps that reach the app in one read still count as two.
-    for (const [character, characterKey] of splitInput(input, key)) {
+    for (const [character, characterKey] of splitKeys(input, key)) {
       handleKey(character, characterKey)
     }
   })

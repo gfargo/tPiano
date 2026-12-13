@@ -310,6 +310,26 @@ test('keys that arrive in one read all play', async (t) => {
   unmount()
 })
 
+test('a key and Enter in one read both act', async (t) => {
+  const { events, output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('a\r') // A, then Enter before the next frame
+  t.true(await eventually(() => events.includes('on 60')))
+  t.true(await eventually(() => lastFrame()?.includes('counting in')))
+  unmount()
+})
+
+test('a key and Space in one read both act', async (t) => {
+  const { events, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('a ') // A, then the sustain pedal
+  t.true(await eventually(() => events.includes('on 60')))
+  t.true(await eventually(() => lastFrame()?.includes('sustain on')))
+  unmount()
+})
+
 test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })

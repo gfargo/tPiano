@@ -11,7 +11,7 @@ import React, {
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
-import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
 import {
@@ -48,7 +48,6 @@ import {
   velocityFor,
 } from './notes.js'
 import { chordName } from './chords.js'
-import { splitInput } from './split-input.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { Take, takeToMidi } from './take.js'
@@ -891,7 +890,7 @@ export default function App({
   }
 
   useInput((input, key) => {
-    for (const [character, characterKey] of splitInput(input, key)) {
+    for (const [character, characterKey] of splitKeys(input, key)) {
       if (!offerKey(character, characterKey)) {
         handleKey(character, characterKey)
       }

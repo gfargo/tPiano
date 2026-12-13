@@ -163,6 +163,15 @@ test('R measures again with new clicks', async (t) => {
   unmount()
 })
 
+test('two taps in one read count as two', async (t) => {
+  const clock = new FakeClock()
+  const { lastFrame, stdin, unmount } = setup(clock)
+  t.true(await eventually(() => lastFrame()?.includes('0 taps')))
+  stdin.write('  ') // Two taps before the next frame
+  t.true(await eventually(() => lastFrame()?.includes('2 taps')))
+  unmount()
+})
+
 test('Enter skips the check, and Ctrl+C quits', async (t) => {
   const first = setup()
   await delay(20)
