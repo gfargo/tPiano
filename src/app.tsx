@@ -31,6 +31,7 @@ import {
   midiForKey,
   noteLabel,
 } from './notes.js'
+import { chordName } from './chords.js'
 import { helpLines, KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -658,6 +659,8 @@ export default function App({
     ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
   ].toSorted((a, b) => a - b)
 
+  const chord = chordName(playing)
+
   let soundText = `sound: ${output.name}`
   if (!hasSound) {
     soundText =
@@ -710,7 +713,7 @@ export default function App({
       height={height}
     >
       {/* The header, error line and footer never shrink; the middle does. */}
-      <Box flexShrink={0}>
+      <Box flexShrink={0} justifyContent="space-between">
         <Text wrap="truncate-end">
           <Text bold color="cyan">
             tPiano
@@ -724,6 +727,13 @@ export default function App({
             <Text dimColor>{'  releases estimated'}</Text>
           ) : null}
         </Text>
+        {chord === undefined ? null : (
+          // What the held notes make, at the right, where it never moves the
+          // rest of the line.
+          <Box flexShrink={0} marginLeft={2}>
+            <Text bold>{chord}</Text>
+          </Box>
+        )}
       </Box>
       {showHelp ? (
         <Box
