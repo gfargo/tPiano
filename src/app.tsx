@@ -126,6 +126,11 @@ export type AppProps = {
   Keeps a sound chosen with V. Returns why it couldn't, if it couldn't.
   */
   readonly onSoundChange?: (sound: SoundName) => string | undefined
+  /**
+  Told what to say once the piano has closed: where a take still being
+  recorded was saved.
+  */
+  readonly onClosed?: (text: string) => void
 }
 
 /**
@@ -214,6 +219,7 @@ export default function App({
   // Piano unless another sound is asked for.
   sound: wantedSound,
   onSoundChange,
+  onClosed,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
   const { columns, rows } = useWindowSize()
@@ -445,7 +451,7 @@ export default function App({
           setTaking('recording')
         }
 
-        take.noteOn(midi, velocity)
+        take.noteOn(midi, velocity, SOUND_PROGRAMS[liveRef.current.sound])
       }
 
       changeSounding(new Set(liveRef.current.sounding).add(midi))
@@ -612,6 +618,27 @@ export default function App({
     const problem = onRollChange?.(next)
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
+
+  // Quitting, or a closed terminal, saves a take still being recorded.
+  useEffect(() => {
+    const live = liveRef.current
+    return () => {
+      const { take } = live
+      live.take = undefined
+      if (take?.started) {
+        onClosed?.(
+          saveTake(
+            take,
+            exportDirectory ?? process.cwd(),
+            looper ? Math.round(looper.tempo) : undefined,
+            SOUND_PROGRAMS[live.sound]
+          )
+        )
+      }
+    }
+    // Only when the piano closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // C starts a take, and saves it the second time.
   const toggleTake = () => {
@@ -1456,8 +1483,9 @@ const saveLoop = (
 }
 
 /**
-Save a take as a MIDI file next to the loop's, set to the General MIDI
-`program` of the sound it was played on. Returns what to tell the player.
+Save a take as a MIDI file next to the loop's, each sound on a channel set
+to its General MIDI program; `program` is for notes that don't say which
+sound they were played on. Returns what to tell the player.
 */
 const saveTake = (
   take: Take,

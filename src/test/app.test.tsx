@@ -832,6 +832,115 @@ test('C saves a take played on the pad with the pad program', async (t) => {
   }
 })
 
+test('a take keeps the sound each note was played on', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down, on the piano
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 500
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[118u') // V down: the electric piano
+    t.true(await eventually(() => lastFrame()?.includes('electric piano')))
+    stdin.write('\u{1B}[118;1:3u') // V up
+    stdin.write('\u{1B}[100u') // D down
+    await delay(20)
+    time.now = 1000
+    stdin.write('\u{1B}[100;1:3u') // D up
+    stdin.write('\u{1B}[99u') // C down: save
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    const { events } = readMidi(
+      fs.readFileSync(path.join(directory, 'tpiano-take.mid'))
+    )
+    t.deepEqual(
+      events
+        .filter((event) => event.bytes[0]! >= 0xc0 && event.bytes[0]! < 0xd0)
+        .map(({ bytes }) => bytes),
+      [
+        [0xc0, 0],
+        [0xc1, 4],
+      ]
+    )
+    t.deepEqual(
+      takeNotes(path.join(directory, 'tpiano-take.mid')).map(
+        ([, status, note]) => [status, note]
+      ),
+      [
+        [0x90, 60],
+        [0x80, 60],
+        [0x91, 64],
+        [0x81, 64],
+      ]
+    )
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('quitting saves a take still being recorded, and says where', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const said: string[] = []
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+    takeClock: () => time.now,
+    onClosed(text) {
+      said.push(text)
+    },
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 750
+    // Ctrl+C, or a closed terminal, with A still held.
+    unmount()
+    const file = path.join(directory, 'tpiano-take.mid')
+    t.deepEqual(said, [`Saved the take to ${file}`])
+    t.deepEqual(takeNotes(file), [
+      [0, 0x90, 60, 80],
+      [720, 0x80, 60, 0],
+    ])
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('quitting before a take has a note saves nothing and says nothing', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const said: string[] = []
+  const { lastFrame, stdin, unmount } = renderApp({
+    exportDirectory: directory,
+    onClosed(text) {
+      said.push(text)
+    },
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    unmount()
+    t.deepEqual(said, [])
+    t.deepEqual(fs.readdirSync(directory), [])
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('a take keeps a note the pedal holds until the pedal comes up', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const time = { now: 0 }

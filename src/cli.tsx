@@ -109,7 +109,7 @@ const cli = meow(
     R                           piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
-                                an existing file)
+                                an existing file), and so does quitting
     V                           next sound: piano, electric piano, organ, pad
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
@@ -351,6 +351,11 @@ const keep = (values: Parameters<typeof updateSettings>[1]) => {
   }
 }
 
+// What to say once the piano has closed, such as where a take was saved.
+const closingWords: string[] = []
+// A closed terminal has nobody to say it to.
+let hungUp = false
+
 rawMode()
 const app = render(
   <App
@@ -400,6 +405,9 @@ const app = render(
     onRollChange={(roll) => keep({ roll })}
     onQuantizeChange={(quantize) => keep({ quantize })}
     onSoundChange={(sound) => keep({ sound })}
+    onClosed={(text) => {
+      closingWords.push(text)
+    }}
   />,
   renderOptions
 )
@@ -410,10 +418,19 @@ const closeOnSignal = () => {
   app.unmount()
 }
 
-process.once('SIGHUP', closeOnSignal)
+process.once('SIGHUP', () => {
+  hungUp = true
+  closeOnSignal()
+})
 process.once('SIGTERM', closeOnSignal)
 
 await app.waitUntilExit()
 closeKeeper?.()
+if (!hungUp) {
+  for (const text of closingWords) {
+    console.log(text)
+  }
+}
+
 sync?.close()
 output.close()
