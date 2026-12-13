@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.0](https://github.com/gfargo/tPiano/compare/v0.8.0...v0.9.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* keep the loop between sessions ([2cc9b81](https://github.com/gfargo/tPiano/commit/2cc9b8137ab58c106833840605775fbd56a5eeaa))
+* play an electric piano, an organ or a pad, picked with V or --sound ([96522ba](https://github.com/gfargo/tPiano/commit/96522ba5c1b1c197c14f04ff1f5412c51fcfc525))
+* record a take of what you play to MIDI with C ([2a427dc](https://github.com/gfargo/tPiano/commit/2a427dc5a3478b8e371a3ab8aab560d3afe782cb))
+* snap loop notes to 1/32 and keep the grid you pick ([fd508ab](https://github.com/gfargo/tPiano/commit/fd508abccb9b58f97cc31691159f1547d5ee455d))
+
+
+### 🐞 Bug Fixes
+
+* play every key when several reach the app in one read ([246b7c0](https://github.com/gfargo/tPiano/commit/246b7c0c8207eb0ff298f298c9265f63bc109dfa))
+* save a take with the General MIDI program of the sound it was played on ([113da8e](https://github.com/gfargo/tPiano/commit/113da8ecc960f2f8f1727f76207603580347f806))
+
+
+### ✅ Tests
+
+* check a loop kept on the 1/32 grid reads back ([5d44868](https://github.com/gfargo/tPiano/commit/5d448681b013562378ccb3a37b646dabb927fee2))
+
 ## [0.8.0](https://github.com/gfargo/tPiano/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
