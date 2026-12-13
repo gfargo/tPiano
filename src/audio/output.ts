@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import { clickSounds } from '@gfargo/tsoundkit/click'
 import {
   filePlayers,
   isOnPath,
@@ -20,7 +21,6 @@ import {
 } from '@gfargo/tsoundkit/stream'
 import type { LoopEngine } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
-import { clickSound } from './click.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
 
@@ -223,10 +223,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       }
     }
 
-    this.clicks = {
-      high: clickSound(this.sampleRate, true),
-      low: clickSound(this.sampleRate, false),
-    }
+    this.clicks = clickSounds(this.sampleRate)
   }
 
   /**
