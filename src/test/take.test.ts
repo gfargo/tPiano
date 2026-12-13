@@ -110,3 +110,51 @@ test('a take played with another sound is saved with its General MIDI program', 
     [0xc0, 89]
   )
 })
+
+test('a take keeps the sound each note was played on', (t) => {
+  const { time, now } = clock()
+  const take = new Take(now)
+  take.noteOn(60, 80, 0)
+  time.now += 500
+  take.noteOff(60)
+  take.noteOn(64, 80, 4)
+  time.now += 500
+  t.deepEqual(take.finish(), [
+    { midi: 60, velocity: 80, start: 0, length: 500, program: 0 },
+    { midi: 64, velocity: 80, start: 500, length: 500, program: 4 },
+  ])
+})
+
+test('a take on several sounds gives each its own channel and program', (t) => {
+  const { header, events } = readMidi(
+    takeToMidi([
+      { midi: 60, velocity: 80, start: 0, length: 500, program: 0 },
+      { midi: 64, velocity: 80, start: 500, length: 500, program: 4 },
+      { midi: 67, velocity: 80, start: 1000, length: 500, program: 0 },
+    ])
+  )
+  t.like(header, { format: 0, tracks: 1 })
+  t.deepEqual(
+    events
+      .filter((event) => event.bytes[0]! >= 0xc0 && event.bytes[0]! < 0xd0)
+      .map(({ bytes }) => bytes),
+    [
+      [0xc0, 0],
+      [0xc1, 4],
+    ]
+  )
+  // The piano's notes on channel 1, the electric piano's on channel 2.
+  t.deepEqual(
+    events
+      .filter((event) => event.bytes[0]! < 0xa0)
+      .map(({ tick, bytes }) => [tick, bytes[0], bytes[1]]),
+    [
+      [0, 0x90, 60],
+      [480, 0x80, 60],
+      [480, 0x91, 64],
+      [960, 0x81, 64],
+      [960, 0x90, 67],
+      [1440, 0x80, 67],
+    ]
+  )
+})
