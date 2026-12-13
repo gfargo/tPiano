@@ -45,3 +45,18 @@ export const secondsProblem = (
   Number.isFinite(value) && value >= 0 && value <= max
     ? undefined
     : `--${name} must be a number of seconds from 0 to ${max}`
+
+/**
+What to say when the flag parser stopped on a flag typed more than once,
+named the way it is typed, or nothing for any other error.
+*/
+export const repeatedFlagProblem = (error: unknown): string | undefined => {
+  const name =
+    error instanceof Error
+      ? /^The flag --(?<name>\S+) can only be set once\.$/v.exec(error.message)
+          ?.groups?.['name']
+      : undefined
+  return name === undefined
+    ? undefined
+    : `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)} can be given only once`
+}

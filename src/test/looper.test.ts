@@ -326,6 +326,35 @@ test('Tab during the first take keeps it, closed to whole bars', (t) => {
   t.is(looper.layerCount, 1)
 })
 
+test('stopping to suspend keeps the first take, where stop throws it away', (t) => {
+  for (const [how, kept] of [
+    ['stopKeepingTake', true],
+    ['stop', false],
+  ] as const) {
+    const { engine, looper } = newLooper()
+    looper.record()
+    engine.advance(BEAT + 200)
+    const handle = looper.noteStart(60)
+    engine.advance(BEAT)
+    looper.noteEnd(handle)
+    engine.advance(Math.round(1.6 * BAR) - BEAT)
+    looper[how]()
+    const label: string = how
+    t.is(looper.state, 'stopped', label)
+    t.is(looper.hasLoop, kept, label)
+    t.is(looper.layerCount, kept ? 1 : 0, label)
+  }
+})
+
+test('stopping to suspend with no notes yet keeps nothing', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT * 3)
+  looper.stopKeepingTake()
+  t.is(looper.state, 'stopped')
+  t.false(looper.hasLoop)
+})
+
 test('the first take closes to the nearest bar, at least one', (t) => {
   const { engine, looper } = newLooper()
   looper.record()

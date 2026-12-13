@@ -27,6 +27,7 @@ import Keyboard, {
   keyboardWidth,
   notesPastEdge,
   octavesThatFit,
+  stepOctaves,
   type KeyState,
 } from './components/keyboard.js'
 import PianoRoll, { rollHeight } from './components/piano-roll.js'
@@ -152,6 +153,7 @@ type Taking = 'off' | 'waiting' | 'recording'
 const PEDAL = ' '
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
+
 /**
 Rows an empty roll takes below the keyboard: the bar numbers and a few
 rows of grid, with a hint.
@@ -246,7 +248,6 @@ export default function App({
         : soundMissing(wantedSound, output)
     return text === undefined ? undefined : afterNotice(notice, text)
   })
-  const [confirmClear, setConfirmClear] = useState(false)
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
   // A player that plays the piano's files as they are has only the piano.
@@ -278,6 +279,11 @@ export default function App({
   const tapFilter = useMemo(() => new TapFilter(), [])
   const liveRef = useRef({
     octave,
+    // The octaves asked for, the piano roll and whether \ was pressed once:
+    // two presses in one read both see the first one's change.
+    octaves,
+    roll,
+    confirmClear: false,
     sustain,
     muted,
     down: new Map<string, number>(),
@@ -606,12 +612,13 @@ export default function App({
   )
 
   const changeRoll = (next: RollSetting) => {
+    liveRef.current.roll = next
     setRoll(next)
     const placed = placeRoll({
       setting: next,
       width: width - 2,
       height,
-      octaves: shownOctaves,
+      octaves: Math.max(1, Math.min(liveRef.current.octaves, maxOctaves)),
     }).kind
     const waiting = (next === 'below' || next === 'beside') && placed !== next
     const text = `${ROLL_TEXT[next]}${waiting ? ', once the window has room' : ''}`
@@ -682,7 +689,7 @@ export default function App({
   // take, V moves on to the next sound.
   const onePress: Record<string, () => void> = {
     r() {
-      changeRoll(nextRollSetting(roll))
+      changeRoll(nextRollSetting(liveRef.current.roll))
     },
     c: toggleTake,
     v: nextSound,
@@ -704,6 +711,20 @@ export default function App({
     setOctave(liveRef.current.octave)
   }
 
+  const changeOctaves = (step: 1 | -1) => {
+    liveRef.current.octaves = stepOctaves(
+      liveRef.current.octaves,
+      maxOctaves,
+      step
+    )
+    setOctaves(liveRef.current.octaves)
+  }
+
+  // Nothing drawn depends on it: the message says to press \ again.
+  const changeConfirmClear = (next: boolean) => {
+    liveRef.current.confirmClear = next
+  }
+
   /**
   The loop's keys. Returns whether `action` was one of them.
   */
@@ -713,8 +734,8 @@ export default function App({
     key: Key
   ): boolean => {
     if (action === undefined || !LOOP_ACTIONS.has(action)) {
-      if (confirmClear) {
-        setConfirmClear(false)
+      if (liveRef.current.confirmClear) {
+        changeConfirmClear(false)
         setMessage(undefined)
       }
 
@@ -734,7 +755,7 @@ export default function App({
 
     const result = actOnLoop(looper, action, {
       bigStep: normalizeKey(input, key).shift,
-      confirmingClear: confirmClear,
+      confirmingClear: liveRef.current.confirmClear,
       exportDirectory: exportDirectory ?? process.cwd(),
       program: SOUND_PROGRAMS[sound],
       keepQuantize: onQuantizeChange,
@@ -743,7 +764,7 @@ export default function App({
       endAllRecorded()
     }
 
-    setConfirmClear(result.confirmClear)
+    changeConfirmClear(result.confirmClear)
     setMessage(result.message)
     return true
   }
@@ -796,9 +817,10 @@ export default function App({
     if (key.ctrl) {
       if (action === 'suspend') {
         // Let go of every note first: nothing can stop them while suspended.
+        // A first take still being recorded is kept, as Tab keeps it.
         tracker.releaseAll()
         changeSustain(false)
-        looper?.stop()
+        looper?.stopKeepingTake()
         endAllRecorded()
         output.stopAll()
         changeSounding(new Set())
@@ -838,9 +860,9 @@ export default function App({
     } else if (key.downArrow) {
       changeOctave(liveRef.current.octave - 1)
     } else if (key.rightArrow) {
-      setOctaves(Math.min(maxOctaves, shownOctaves + 1))
+      changeOctaves(1)
     } else if (key.leftArrow) {
-      setOctaves(Math.max(1, shownOctaves - 1))
+      changeOctaves(-1)
     } else if (character === 'm') {
       if (!hasSound) {
         return

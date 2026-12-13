@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { render, type RenderOptions } from 'ink'
 import meow from 'meow'
 import React from 'react'
-import { settingsPath, updateSettings } from '@gfargo/tsoundkit/settings'
+import { settingsPath } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
@@ -14,14 +14,33 @@ import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
-import { APP, MAX_LATENCY, resolveOptions } from './options.js'
+import { repeatedFlagProblem } from './flags.js'
+import { APP, keepSettings, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
 const settingsFile = settingsPath(APP)
 const loopFile = loopPath(APP)
 
-const cli = meow(
-  String.raw`
+/**
+Read the flags. A flag typed twice is named in one line, not a stack trace.
+*/
+const readFlags = <T,>(parse: () => T): T => {
+  try {
+    return parse()
+  } catch (error) {
+    const problem = repeatedFlagProblem(error)
+    if (problem === undefined) {
+      throw error
+    }
+
+    console.error(problem)
+    process.exit(2)
+  }
+}
+
+const cli = readFlags(() =>
+  meow(
+    String.raw`
   Usage
     $ tpiano
 
@@ -79,6 +98,8 @@ const cli = meow(
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
     quantize, click, undo, roll and sound. Typed options win over the file.
+    A file with a mistake in its JSON is copied to settings.json.bak before
+    R, V, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -125,33 +146,34 @@ const cli = meow(
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
   Windows Terminal 1.25+ or VS Code. Elsewhere tPiano estimates releases.
 `,
-  {
-    importMeta: import.meta,
-    // A mistyped flag stops with an error rather than being ignored.
-    allowUnknownFlags: false,
-    // Options that weren't typed are left out, so the settings file and the
-    // defaults can fill them in.
-    booleanDefault: undefined,
-    flags: {
-      octave: { type: 'number', shortFlag: 'o' },
-      octaves: { type: 'number' },
-      mute: { type: 'boolean', shortFlag: 'm', default: false },
-      tempo: { type: 'number', shortFlag: 't' },
-      quantize: { type: 'string' },
-      click: { type: 'boolean' },
-      undo: { type: 'number' },
-      roll: { type: 'string' },
-      sound: { type: 'string' },
-      output: { type: 'string' },
-      stream: { type: 'string' },
-      player: { type: 'string' },
-      latency: { type: 'number' },
-      calibrate: { type: 'boolean', default: false },
-      sync: { type: 'boolean', default: false },
-      lastLoop: { type: 'boolean', default: false },
-      fresh: { type: 'boolean', default: false },
-    },
-  }
+    {
+      importMeta: import.meta,
+      // A mistyped flag stops with an error rather than being ignored.
+      allowUnknownFlags: false,
+      // Options that weren't typed are left out, so the settings file and the
+      // defaults can fill them in.
+      booleanDefault: undefined,
+      flags: {
+        octave: { type: 'number', shortFlag: 'o' },
+        octaves: { type: 'number' },
+        mute: { type: 'boolean', shortFlag: 'm', default: false },
+        tempo: { type: 'number', shortFlag: 't' },
+        quantize: { type: 'string' },
+        click: { type: 'boolean' },
+        undo: { type: 'number' },
+        roll: { type: 'string' },
+        sound: { type: 'string' },
+        output: { type: 'string' },
+        stream: { type: 'string' },
+        player: { type: 'string' },
+        latency: { type: 'number' },
+        calibrate: { type: 'boolean', default: false },
+        sync: { type: 'boolean', default: false },
+        lastLoop: { type: 'boolean', default: false },
+        fresh: { type: 'boolean', default: false },
+      },
+    }
+  )
 )
 
 const { options, flagProblems, fileProblems } = resolveOptions({
@@ -251,12 +273,11 @@ const calibrate = async (): Promise<CalibrationResult> => {
       engine={output.calibrationEngine}
       file={settingsFile}
       save={(latency) => {
-        try {
-          updateSettings(settingsFile, { latency })
-          return undefined
-        } catch (error) {
-          return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
-        }
+        const { saved, text } = keepSettings(settingsFile, { latency })
+        // A file with a mistake was kept aside: the latency was still saved.
+        return saved && text !== undefined
+          ? `Saved to ${settingsFile}. ${text}`
+          : text
       }}
       onDone={(done) => {
         result = done
@@ -339,17 +360,11 @@ if (cli.flags.sync) {
 let closeKeeper: (() => void) | undefined
 
 /**
-Save a choice made with a key in the settings file. Returns why it couldn't,
-if it couldn't.
+Save a choice made with a key in the settings file. Returns what the player
+should know about it, if anything.
 */
-const keep = (values: Parameters<typeof updateSettings>[1]) => {
-  try {
-    updateSettings(settingsFile, values)
-    return undefined
-  } catch (error) {
-    return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
-  }
-}
+const keep = (values: Parameters<typeof keepSettings>[1]) =>
+  keepSettings(settingsFile, values).text
 
 // What to say once the piano has closed, such as where a take was saved.
 const closingWords: string[] = []
