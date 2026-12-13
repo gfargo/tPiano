@@ -2,14 +2,15 @@
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { render } from 'ink'
+import { render, type RenderOptions } from 'ink'
 import meow from 'meow'
 import React from 'react'
-import { settingsPath } from '@gfargo/tsoundkit/settings'
+import { settingsPath, updateSettings } from '@gfargo/tsoundkit/settings'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
 import { SampleLibrary } from './audio/samples.js'
+import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { APP, MAX_LATENCY, resolveOptions } from './options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -47,6 +48,8 @@ const cli = meow(
     --latency      How late the sound player plays, in seconds, 0-${MAX_LATENCY}
                    (default: the player's usual delay). Loop notes are
                    recorded where they were heard, allowing for it.
+    --calibrate    Before the piano starts, measure the latency by tapping
+                   Space along to a click, and save it in the settings file
 
   Settings
     Options can also be kept in ${settingsFile}
@@ -111,6 +114,7 @@ const cli = meow(
       stream: { type: 'string' },
       player: { type: 'string' },
       latency: { type: 'number' },
+      calibrate: { type: 'boolean', default: false },
       sync: { type: 'boolean', default: false },
     },
   }
@@ -147,12 +151,81 @@ const samples = new SampleLibrary(
 samples.sound(60, SAMPLE_RATE)
 
 const prefer = options.output
-const { output, problems } = await openOutput(samples, {
-  prefer,
-  streamCommand: options.stream,
-  fileCommand: options.player,
-  latency: options.latency,
-})
+const openSound = async (latency: number | undefined) =>
+  openOutput(samples, {
+    prefer,
+    streamCommand: options.stream,
+    fileCommand: options.player,
+    latency,
+  })
+
+let { output, problems } = await openSound(options.latency)
+
+const renderOptions: RenderOptions = {
+  alternateScreen: true,
+  kittyKeyboard: {
+    mode: 'auto',
+    // Letters only report releases when every key is sent as an escape code.
+    flags: [
+      'disambiguateEscapeCodes',
+      'reportEventTypes',
+      'reportAllKeysAsEscapeCodes',
+    ],
+  },
+}
+
+// Ink asks the terminal about key-release support as soon as it starts, before
+// its input hook switches the terminal to raw mode. Switching early keeps the
+// terminal's answer from being echoed onto the screen.
+const rawMode = () => {
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true)
+  }
+}
+
+/**
+The latency check from --calibrate, before the piano starts. A measured
+latency is saved in the settings file and used from now on.
+*/
+const calibrate = async (): Promise<CalibrationResult> => {
+  let result: CalibrationResult = { result: 'skipped' }
+  rawMode()
+  const screen = render(
+    <Calibrate
+      engine={output.calibrationEngine}
+      file={settingsFile}
+      save={(latency) => {
+        try {
+          updateSettings(settingsFile, { latency })
+          return undefined
+        } catch (error) {
+          return `Couldn't save it to ${settingsFile}: ${(error as Error).message}`
+        }
+      }}
+      onDone={(done) => {
+        result = done
+      }}
+    />,
+    // Ctrl+C quits from the check's own keys, so tPiano doesn't start.
+    { ...renderOptions, exitOnCtrlC: false }
+  )
+  await screen.waitUntilExit()
+  return result
+}
+
+let calibrationProblem: string | undefined
+if (cli.flags.calibrate) {
+  const calibration = await calibrate()
+  if (calibration.result === 'quit') {
+    output.close()
+    process.exit(0)
+  } else if (calibration.result === 'saved') {
+    calibrationProblem = calibration.problem
+    // The player's delay is set when it starts, so start it again.
+    output.close()
+    ;({ output, problems } = await openSound(calibration.latency))
+  }
+}
 
 let notice: string | undefined
 if (problems.length > 0) {
@@ -165,8 +238,12 @@ if (problems.length > 0) {
 
 // A setting the file got wrong comes first: the rest of the file still
 // counts, so the player should know which one didn't.
-if (fileProblems.length > 0) {
-  const problem = fileProblems.join('; ')
+const settingsProblems = [
+  ...fileProblems,
+  ...(calibrationProblem === undefined ? [] : [calibrationProblem]),
+]
+if (settingsProblems.length > 0) {
+  const problem = settingsProblems.join('; ')
   notice = notice === undefined ? problem : `${problem}. ${notice}`
 }
 
@@ -182,13 +259,7 @@ if (cli.flags.sync) {
   }
 }
 
-// Ink asks the terminal about key-release support as soon as it starts, before
-// its input hook switches the terminal to raw mode. Switching early keeps the
-// terminal's answer from being echoed onto the screen.
-if (process.stdin.isTTY) {
-  process.stdin.setRawMode(true)
-}
-
+rawMode()
 const app = render(
   <App
     initialOctave={options.octave}
@@ -204,18 +275,7 @@ const app = render(
     notice={notice}
     sync={sync}
   />,
-  {
-    alternateScreen: true,
-    kittyKeyboard: {
-      mode: 'auto',
-      // Letters only report releases when every key is sent as an escape code.
-      flags: [
-        'disambiguateEscapeCodes',
-        'reportEventTypes',
-        'reportAllKeysAsEscapeCodes',
-      ],
-    },
-  }
+  renderOptions
 )
 
 await app.waitUntilExit()

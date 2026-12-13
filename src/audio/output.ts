@@ -125,6 +125,28 @@ export type NoteOutput = {
   apps.
   */
   readonly frameClock?: FrameClock
+  /**
+  What the latency check plays clicks through, for outputs that keep exact
+  time.
+  */
+  readonly calibrationEngine?: CalibrationEngine
+}
+
+/**
+What the latency check needs from the sound output: its clock, and a click
+at a time on it.
+*/
+export type CalibrationEngine = {
+  /**
+  Seconds on the output's clock: the sound due now.
+  */
+  now(): number
+  clickAt(time: number, accent: boolean): void
+  /**
+  Seconds the sound spends inside tPiano before the player gets it. Taken
+  off the measured gap, which leaves the player's own delay.
+  */
+  readonly delay: number
 }
 
 /**
@@ -249,6 +271,19 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   frameHeardAt(time: number): number {
     return (time - this.clockStart - this.heardDelay) * this.sampleRate
+  }
+
+  /**
+  The clock and click the latency check uses.
+  */
+  get calibrationEngine(): CalibrationEngine {
+    return {
+      now: () => this.stream.now(),
+      clickAt: (time, accent) => {
+        this.scheduleClick(Math.round(time * this.sampleRate), accent)
+      },
+      delay: this.stream.renderDelay / this.sampleRate,
+    }
   }
 
   /**

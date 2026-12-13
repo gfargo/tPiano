@@ -125,20 +125,21 @@ Run `tpiano --help` for every option and key:
 
 ### Options
 
-| Option           | What it does                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                            |
-| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                  |
-| `--mute`, `-m`   | Start with the sound off                                                            |
-| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                              |
-| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)            |
-| `--no-click`     | No click while the loop plays (it still counts in)                                  |
-| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)           |
-| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal |
-| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`    |
-| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                       |
-| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                          |
-| `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))     |
+| Option           | What it does                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `--octave`, `-o` | Octave the A key starts on, 0 to 7 (default 4, middle C)                              |
+| `--octaves`      | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                    |
+| `--mute`, `-m`   | Start with the sound off                                                              |
+| `--tempo`, `-t`  | Loop tempo, 40 to 240 bpm (default 96)                                                |
+| `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8` or `1/16` (default `off`)              |
+| `--no-click`     | No click while the loop plays (it still counts in)                                    |
+| `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)             |
+| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal   |
+| `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`      |
+| `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                         |
+| `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                            |
+| `--latency`      | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))       |
+| `--calibrate`    | Measure the latency by tapping along to a click, and save it, before the piano starts |
 
 ### Settings
 
@@ -175,9 +176,17 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `click`    | `false` for no click while the loop plays, as `--no-click`      |
 | `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000    |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; the only one it ever writes is `latency`, from `--calibrate`. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
+
+#### Measuring the latency
+
+Start tPiano with `--calibrate` to measure the latency on your setup before the piano starts. tPiano clicks for four bars at 90 bpm, about eleven seconds: the first four clicks are to find the beat, then tap `Space` on each click you hear. tPiano works out the typical gap between a click and your tap, leaving out stray taps, and saves it as `latency` in the settings file, keeping everything else there as it was. Then `Enter` starts the piano with it.
+
+If fewer than eight taps land near a click, or they're too uneven to trust, tPiano says so and saves nothing; press `R` to try again. `Enter` skips the check, and `Ctrl+C` quits without starting the piano. A `--latency` typed on the command line still wins over the saved one next time.
+
+The check runs before the piano rather than from a key on it because every key on the piano is taken, `Space` included, and the sound player has to start again to use the new latency.
 
 ## Key releases and your terminal
 
