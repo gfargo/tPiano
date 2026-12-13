@@ -564,9 +564,18 @@ export class SilentOutput implements NoteOutput {
   `off` when sound was turned off on purpose, `none` when no player was found.
   */
   readonly name: 'off' | 'none'
+  /**
+  Why no player plays, when one was asked for or tried and failed.
+  */
+  readonly reason: string | undefined
 
-  constructor({ off = false }: { off?: boolean } = {}) {
+  constructor({
+    off = false,
+    reason,
+  }: { off?: boolean; reason?: string } = {}) {
     this.name = off ? 'off' : 'none'
+    // No problems is no reason.
+    this.reason = reason === '' ? undefined : reason
   }
 
   listen(_events: OutputEvents): () => void {
@@ -758,5 +767,8 @@ export const openOutput = async (
     problems.push(unavailable)
   }
 
-  return { output: new SilentOutput(), problems }
+  return {
+    output: new SilentOutput({ reason: problems.join('; ') }),
+    problems,
+  }
 }

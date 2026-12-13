@@ -641,14 +641,16 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
   t.false(header().includes('organ'))
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  electric piano')))
+  t.true(
+    await eventually(() => header().includes('sustain off  electric piano'))
+  )
   t.true(lastFrame()?.includes('Sound: electric piano'))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  organ')))
+  t.true(await eventually(() => header().includes('sustain off  organ')))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down
-  t.true(await eventually(() => header().includes('tPiano  pad')))
+  t.true(await eventually(() => header().includes('sustain off  pad')))
   t.true(lastFrame()?.includes("Sound: pad. Couldn't save it"))
   stdin.write('\u{1B}[118;1:3u') // V up
   stdin.write('\u{1B}[118u') // V down: round to the piano
@@ -663,7 +665,7 @@ test('starts with the sound it was given', async (t) => {
   const { sounds, output } = recordingOutput()
   const { lastFrame, unmount } = renderApp({ output, sound: 'organ' })
   t.true(await eventually(() => sounds.includes('organ')))
-  t.true(lastFrame()?.includes('tPiano  organ'))
+  t.true(lastFrame()?.includes('sustain off  organ'))
   unmount()
 })
 
@@ -683,7 +685,7 @@ test('a file player has only the piano, and says what to install', async (t) => 
       lastFrame()?.includes('afplay plays only the piano. For the other sounds')
     )
   )
-  t.false(lastFrame()?.includes('tPiano  pad'))
+  t.false(lastFrame()?.includes('sustain off  pad'))
   t.true(await reading(stdin))
   stdin.write('\u{1B}[13u') // Enter: a loop key, to clear the message
   await delay(20)
@@ -694,6 +696,61 @@ test('a file player has only the piano, and says what to install', async (t) => 
     )
   )
   t.deepEqual(kept, [])
+  unmount()
+})
+
+test('without a player, the start says why and V says there is no sound to change', async (t) => {
+  const reason =
+    "nosuch isn't a player tPiano knows. Try pacat, aplay, sox, ffplay, none."
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ reason }),
+    sound: 'pad',
+    notice: `Sound: ${reason}`,
+  })
+  t.true(await eventually(() => lastFrame()?.includes(`Sound: ${reason}`)))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  t.true(await reading(stdin))
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "No sound player, so there's no sound to change. nosuch isn't a player"
+      )
+    )
+  )
+  unmount()
+})
+
+test('with no player found, V says what to install', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({ sound: 'organ' })
+  t.true(await reading(stdin))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "No sound player, so there's no sound to change. For sound:"
+      )
+    )
+  )
+  unmount()
+})
+
+test('with sound turned off, V says so', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp({
+    output: new SilentOutput({ off: true }),
+    sound: 'pad',
+  })
+  t.true(await reading(stdin))
+  t.false(lastFrame()?.includes('plays only the piano') ?? true)
+  stdin.write('v')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes(
+        "Sound is off (--output none), so there's no sound to change"
+      )
+    )
+  )
   unmount()
 })
 
