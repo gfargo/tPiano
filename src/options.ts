@@ -1,4 +1,5 @@
 import { commandProblem } from '@gfargo/tsoundkit/players'
+import { parseQuantize, quantizeProblem } from '@gfargo/tsoundkit/quantize'
 import {
   loadSettings,
   mergeOptions,
@@ -9,7 +10,6 @@ import {
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
 import type { SoundName } from './audio/sounds.js'
 import {
-  quantizeProblem,
   rollProblem,
   secondsProblem,
   soundProblem,
@@ -115,7 +115,7 @@ export const optionProblem = (
     }
 
     case 'quantize': {
-      return quantizeProblem(value as string)
+      return quantizeProblem(value)
     }
 
     case 'roll': {
@@ -144,6 +144,14 @@ export const optionProblem = (
 
 const nonEmpty = (value: string | undefined): string | undefined =>
   value === undefined || value.trim() === '' ? undefined : value
+
+/**
+A layer of options with its grid, if it has one, written the usual way.
+*/
+const withGrid = (layer: Settings): Partial<Options> => ({
+  ...(layer as Partial<Options>),
+  quantize: parseQuantize(layer.quantize),
+})
 
 export type OptionSources = {
   /**
@@ -221,12 +229,13 @@ export const resolveOptions = ({
     ),
   ].filter((problem) => problem !== undefined)
   // Each layer holds only values that were checked, and tPiano stops on a
-  // flag that failed, so every value here can be used.
+  // flag that failed, so every value here can be used. A grid can be typed
+  // as 32 or 1/32th: it is kept as 1/32.
   const options = mergeOptions<Options>(
     DEFAULT_OPTIONS,
-    fromFile as Partial<Options>,
+    withGrid(fromFile),
     fromEnvironment as Partial<Options>,
-    typed as Partial<Options>
+    withGrid(typed)
   )
   return { options, flagProblems, fileProblems, file }
 }

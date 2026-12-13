@@ -1,5 +1,13 @@
+import { beatsBetween } from '@gfargo/tsoundkit/click'
+import {
+  gridTicks,
+  nextQuantize,
+  snapTick,
+  type Quantize,
+} from '@gfargo/tsoundkit/quantize'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
+import type { KeptLoop } from './loop-file.js'
 import { PLAIN_VELOCITY } from './notes.js'
 
 /**
@@ -31,12 +39,13 @@ export const MAX_TEMPO = 240
 */
 export type LooperState = 'stopped' | 'armed' | 'first' | 'playing' | 'overdub'
 
-export type Quantize = 'off' | '1/4' | '1/8' | '1/16'
+export { QUANTIZE_STEPS, type Quantize } from '@gfargo/tsoundkit/quantize'
 
-export const QUANTIZE_STEPS: readonly Quantize[] = ['off', '1/4', '1/8', '1/16']
-
+/**
+How far apart the snap grid's lines are, in ticks. 0 when off.
+*/
 export const quantizeTicks = (quantize: Quantize): number =>
-  quantize === 'off' ? 0 : BAR_TICKS / Number(quantize.split('/', 2)[1])
+  gridTicks(quantize, PPQ)
 
 const clampTempo = (tempo: number): number =>
   Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(tempo)))
@@ -411,10 +420,14 @@ export class Looper {
     this.changed()
   }
 
-  cycleQuantize(): void {
-    const index = QUANTIZE_STEPS.indexOf(this.quantize)
-    this.quantize = QUANTIZE_STEPS[(index + 1) % QUANTIZE_STEPS.length]!
+  /**
+  Move on to the next snap grid: off, 1/4, 1/8, 1/16, 1/32, then off again.
+  Returns the new grid.
+  */
+  cycleQuantize(): Quantize {
+    this.quantize = nextQuantize(this.quantize)
     this.changed()
+    return this.quantize
   }
 
   /**
@@ -635,6 +648,79 @@ export class Looper {
     handle.note.length = this.hasLoop
       ? Math.min(length, this.loopTicks)
       : length
+    // The note's length is part of the loop that's kept.
+    this.changed()
+  }
+
+  /**
+  The loop to keep between sessions: every layer, the one being recorded,
+  and notes still held, with the length they've had so far. Nothing until
+  the first loop is closed and has notes.
+  */
+  kept(frame = this.heard): KeptLoop | undefined {
+    if (!this.hasLoop) {
+      return undefined
+    }
+
+    const held = new Map(
+      [...this.held].map((handle) => [handle.note, handle.startTick])
+    )
+    const layers = [...this.layers, ...(this.recording ? [this.recording] : [])]
+      .map((layer) =>
+        layer.notes.map(({ midi, tick, length, velocity }, index) => {
+          const start = held.get(layer.notes[index]!)
+          const sounded =
+            start === undefined
+              ? length
+              : Math.round(Math.max(MIN_LENGTH, this.tickAt(frame) - start))
+          return {
+            midi,
+            tick,
+            length: Math.min(this.loopTicks, Math.max(1, sounded)),
+            velocity,
+          }
+        })
+      )
+      .filter((layer) => layer.length > 0)
+    if (layers.length === 0) {
+      return undefined
+    }
+
+    return {
+      tempo: clampTempo(this.tempo),
+      quantize: this.quantize,
+      click: this.metronome,
+      loopTicks: this.loopTicks,
+      layers,
+    }
+  }
+
+  /**
+  Open a kept loop in place of this one, stopped, with its tempo, grid and
+  click. Its notes can be taken back newest first, as if just recorded.
+  */
+  open(loop: KeptLoop): void {
+    this.held.clear()
+    this.history.clear()
+    this.recording = undefined
+    this.stop()
+    this.loopTicks = loop.loopTicks
+    this.layers = loop.layers.map((layer) => ({
+      notes: layer.map((note) => ({ ...note, cycle: -1 })),
+    }))
+    for (const layer of this.layers) {
+      for (const note of layer.notes.toSorted((a, b) => a.tick - b.tick)) {
+        this.history.add(note)
+      }
+    }
+
+    this.quantize = loop.quantize
+    this.metronome = loop.click
+    if (loop.tempo === this.tempo) {
+      this.changed()
+    } else {
+      this.setTempo(loop.tempo)
+    }
   }
 
   /**
@@ -781,8 +867,7 @@ export class Looper {
   }
 
   private snap(tick: number): number {
-    const grid = quantizeTicks(this.quantize)
-    return grid > 0 ? Math.round(tick / grid) * grid : Math.round(tick)
+    return snapTick(tick, this.quantize, PPQ)
   }
 
   /**
@@ -900,11 +985,11 @@ export class Looper {
     }
 
     if (this.metronome || this.state === 'armed') {
-      for (let beat = Math.ceil(fromTick / PPQ); beat * PPQ < toTick; beat++) {
-        this.engine.scheduleClick(
-          Math.round(this.frameAt(beat * PPQ)),
-          wrap(beat, BEATS_PER_BAR) === 0
-        )
+      for (const { beat, accent } of beatsBetween(fromTick, toTick, {
+        beatsPerBar: BEATS_PER_BAR,
+        ticksPerBeat: PPQ,
+      })) {
+        this.engine.scheduleClick(Math.round(this.frameAt(beat * PPQ)), accent)
       }
     }
 

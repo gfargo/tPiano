@@ -5,6 +5,7 @@ import {
   type KeyMap,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
+import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { KEY_OFFSETS } from './notes.js'
 
 /**
@@ -62,6 +63,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   },
   mute: { keys: [{ char: 'm' }], label: 'Mute' },
   roll: { keys: [{ char: 'r' }], label: 'Piano roll layout' },
+  take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
 }
 
@@ -77,6 +79,12 @@ export type HelpRow = {
   also?: readonly SharedAction[]
   text: string
 }
+
+/**
+The help's words for the snap key. With the loop's grid they become
+"snap (now 1/16)".
+*/
+const SNAP_TEXT = 'snap to a grid'
 
 export const HELP_ROWS: readonly HelpRow[] = [
   { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
@@ -101,11 +109,11 @@ export const HELP_ROWS: readonly HelpRow[] = [
   },
   {
     keys: [['click'], ['quantize'], ['exportMidi']],
-    text: 'loop click on / off, snap to a grid, save as MIDI',
+    text: `loop click on / off, ${SNAP_TEXT}, save as MIDI`,
   },
   {
-    keys: 'M  R  V',
-    text: 'mute, piano roll layout, next sound',
+    keys: 'M  R  C  V',
+    text: 'mute, roll layout, record or save a take, next sound',
   },
   { keys: [['silence']], text: 'all notes off, or close this help' },
   { keys: [['help']], text: 'show or hide this help' },
@@ -122,14 +130,17 @@ const firstKey = (action: SharedAction): string => {
 }
 
 /**
-The help screen's rows as text: the keys, and what they do.
+The help screen's rows as text: the keys, and what they do. With the loop's
+grid, the snap key's row says which grid it is on.
 */
-export const helpLines = (): Array<[string, string]> =>
+export const helpLines = (quantize?: Quantize): Array<[string, string]> =>
   HELP_ROWS.map(({ keys, text }) => [
     typeof keys === 'string'
       ? keys
       : keys
           .map((group) => group.map((action) => firstKey(action)).join(' '))
           .join('  '),
-    text,
+    quantize === undefined
+      ? text
+      : text.replace(SNAP_TEXT, () => `snap (now ${quantize})`),
   ])

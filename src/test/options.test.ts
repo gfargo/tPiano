@@ -74,6 +74,41 @@ test('the settings file fills in what was not typed, and flags win', (t) => {
   remove()
 })
 
+test('--quantize takes every grid, 1/32 too, and is kept the usual way', (t) => {
+  const { file, remove } = withFile(undefined)
+  for (const [typed, grid] of [
+    ['off', 'off'],
+    ['1/4', '1/4'],
+    ['1/16', '1/16'],
+    ['1/32', '1/32'],
+    ['32', '1/32'],
+    ['16th', '1/16'],
+  ] as const) {
+    const resolved = resolveOptions({ flags: { quantize: typed }, file })
+    t.deepEqual(resolved.flagProblems, [], `--quantize ${typed}`)
+    t.is(resolved.options.quantize, grid, `--quantize ${typed}`)
+  }
+
+  for (const typed of ['1/3', '64', 'on']) {
+    t.deepEqual(
+      resolveOptions({ flags: { quantize: typed }, file }).flagProblems,
+      ['--quantize must be off, 1/4, 1/8, 1/16 or 1/32']
+    )
+  }
+
+  remove()
+})
+
+test('the grid comes from the file, and --quantize wins', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ quantize: '32' }))
+  t.is(resolveOptions({ flags: {}, file }).options.quantize, '1/32')
+  t.is(
+    resolveOptions({ flags: { quantize: 'off' }, file }).options.quantize,
+    'off'
+  )
+  remove()
+})
+
 test('the roll layout comes from the file, and --roll wins', (t) => {
   const { file, remove } = withFile(JSON.stringify({ roll: 'off' }))
   t.is(resolveOptions({ flags: {}, file }).options.roll, 'off')
@@ -142,7 +177,7 @@ test('a setting the file gets wrong is skipped and named', (t) => {
   t.deepEqual(fileProblems.toSorted(), [
     `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
     `"octave" in ${file} should be a number, so it was skipped`,
-    `"quantize" in ${file} must be off, 1/4, 1/8 or 1/16, so it was skipped`,
+    `"quantize" in ${file} must be off, 1/4, 1/8, 1/16 or 1/32, so it was skipped`,
     `"roll" in ${file} must be auto, below, beside or off, so it was skipped`,
     `"tempo" in ${file} must be a whole number from 40 to 240, so it was skipped`,
   ])

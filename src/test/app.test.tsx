@@ -5,15 +5,16 @@ import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
-import App, { type AppProps } from '../app.js'
+import App, { offerText, type AppProps } from '../app.js'
 import {
   SilentOutput,
   type NoteOutput,
   type OutputEvents,
 } from '../audio/output.js'
 import type { SoundName } from '../audio/sounds.js'
-import type { LoopEngine } from '../looper.js'
-import { FakeLink, LINK_START } from './helpers.js'
+import type { KeptLoop } from '../loop-file.js'
+import { BAR_TICKS, type Looper, type LoopEngine } from '../looper.js'
+import { FakeLink, LINK_START, readMidi } from './helpers.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -298,6 +299,17 @@ const recordingOutput = (
   }
 }
 
+test('keys that arrive in one read all play', async (t) => {
+  const { events, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('adg') // A chord typed in a terminal without key events
+  t.true(await eventually(() => events.length >= 3))
+  t.deepEqual(events.slice(0, 3), ['on 60', 'on 64', 'on 67'])
+  t.true(await eventually(() => lastFrame()?.includes('C major')))
+  unmount()
+})
+
 test('plays a note on key down and releases it on key up', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
@@ -350,10 +362,9 @@ test('clears a ringing note from the screen when the output says it ended', asyn
   await delay(20)
   const playingLine = () =>
     (lastFrame() ?? '').split('\n').some((line) => line.trim() === 'C4')
-  t.true(playingLine())
+  t.true(await eventually(playingLine))
   end(60)
-  await delay(20)
-  t.false(playingLine())
+  t.true(await eventually(() => !playingLine()))
   unmount()
 })
 
@@ -542,6 +553,41 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   unmount()
 })
 
+test('8 moves the snap grid on through 1/32, shows it and keeps the choice', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    loop: { quantize: '1/16' },
+    onQuantizeChange(quantize) {
+      kept.push(quantize)
+      return quantize === 'off'
+        ? "Couldn't save it to settings.json"
+        : undefined
+    },
+  })
+  await reading(stdin)
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/16')))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('Snap to 1/32 notes')))
+  t.true(lastFrame()?.includes('snap 1/32'))
+  stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('snap (now 1/32)')))
+  stdin.write('?')
+  await delay(20)
+  stdin.write('8')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes("Snap off. Couldn't save it to settings.json")
+    )
+  )
+  t.false(lastFrame()?.includes('snap 1/'))
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('snap 1/4')))
+  t.deepEqual(kept, ['1/32', 'off', '1/4'])
+  unmount()
+})
+
 test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const engine = fakeLoopEngine()
@@ -687,6 +733,163 @@ test('9 saves a loop played on the organ with the organ program', async (t) => {
     const file = fs.readFileSync(path.join(directory, 'tpiano-loop.mid'))
     // The program change: Drawbar Organ, on channel 1.
     t.true(file.includes(Buffer.from([0xc0, 16])))
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+/**
+A take's notes as `[tick, note on or off, note, velocity]`.
+*/
+const takeNotes = (file: string) =>
+  readMidi(fs.readFileSync(file))
+    .events.filter((event) => event.bytes[0]! < 0xa0)
+    .map(({ tick, bytes }) => [tick, ...bytes])
+
+test('C records a take from the first note and C again saves it as MIDI', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    t.false(lastFrame()?.includes('take') ?? true)
+    stdin.write('\u{1B}[99u') // C down
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    t.true(lastFrame()?.includes('Your next note starts a take. C saves it'))
+    time.now = 3000
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 3500
+    stdin.write('\u{1B}[100;2u') // Shift+D down
+    time.now = 4000
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[99;1:3u') // C up
+    await delay(20)
+    time.now = 4250
+    stdin.write('\u{1B}[99u') // C down: save, with D still held
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    t.false(lastFrame()?.includes('● take') ?? true)
+    t.deepEqual(fs.readdirSync(directory), ['tpiano-take.mid'])
+    // At 120 bpm a millisecond is 0.96 ticks.
+    t.deepEqual(takeNotes(path.join(directory, 'tpiano-take.mid')), [
+      [0, 0x90, 60, 80],
+      [480, 0x90, 64, 120],
+      [960, 0x80, 60, 0],
+      [1200, 0x80, 64, 0],
+    ])
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[99u') // C down: a second take
+    stdin.write('\u{1B}[97u') // A down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[99u') // C down: save it
+    t.true(await eventually(() => fs.readdirSync(directory).length === 2, 2000))
+    t.deepEqual(fs.readdirSync(directory).toSorted(), [
+      'tpiano-take-2.mid',
+      'tpiano-take.mid',
+    ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('a take keeps a note the pedal holds until the pedal comes up', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[32u') // Pedal down before the first note
+    t.true(await eventually(() => lastFrame()?.includes('sustain on')))
+    stdin.write('\u{1B}[97u') // A down
+    time.now = 250
+    stdin.write('\u{1B}[97;1:3u') // A up: the pedal keeps it ringing
+    await delay(20)
+    time.now = 1000
+    stdin.write('\u{1B}[32;1:3u') // Pedal up
+    t.true(await eventually(() => lastFrame()?.includes('sustain off')))
+    time.now = 1500
+    stdin.write('\u{1B}[99u') // C down: save
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    t.deepEqual(takeNotes(path.join(directory, 'tpiano-take.mid')), [
+      [0, 0x90, 60, 80],
+      [960, 0x80, 60, 0],
+    ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('a take with nothing played saves nothing, and needs no player', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const { lastFrame, stdin, unmount } = renderApp({
+    exportDirectory: directory,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    stdin.write('\u{1B}[99u') // C down
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Nothing was played, so there was no take')
+      )
+    )
+    t.deepEqual(fs.readdirSync(directory), [])
+    // With no player, notes are still taken down.
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[100u') // D down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    stdin.write('\u{1B}[100;1:3u') // D up
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[99u') // C down
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    t.deepEqual(
+      takeNotes(path.join(directory, 'tpiano-take.mid')).map(
+        ([, status, note]) => [status, note]
+      ),
+      [
+        [0x90, 64],
+        [0x80, 64],
+      ]
+    )
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('without key releases, holding C starts a take only once', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const { lastFrame, stdin, unmount } = renderApp({
+    exportDirectory: directory,
+  })
+  try {
+    t.true(await reading(stdin))
+    // A held key without release reports arrives as the letter, over and over.
+    stdin.write('c')
+    stdin.write('c')
+    stdin.write('c')
+    t.true(await eventually(() => lastFrame()?.includes('○ take')))
+    await delay(100)
+    t.true(lastFrame()?.includes('○ take'))
+    t.deepEqual(fs.readdirSync(directory), [])
   } finally {
     unmount()
     fs.rmSync(directory, { recursive: true, force: true })
@@ -983,3 +1186,135 @@ test.serial(
     unmount()
   }
 )
+
+const LAST_LOOP: KeptLoop = {
+  tempo: 110,
+  quantize: 'off',
+  click: false,
+  loopTicks: BAR_TICKS * 2,
+  layers: [
+    [
+      { midi: 60, tick: 0, length: 96, velocity: 80 },
+      { midi: 64, tick: 192, length: 96, velocity: 80 },
+    ],
+    [{ midi: 67, tick: 384, length: 96, velocity: 80 }],
+  ],
+}
+
+test('offers the last loop, and Tab opens and plays it', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  t.true(
+    await shows(
+      lastFrame,
+      'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+    )
+  )
+  t.true(lastFrame()?.includes('Enter records'))
+  await reading(stdin)
+  stdin.write('\u{1B}[9u') // Tab
+  t.true(
+    await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
+  )
+  t.true(lastFrame()?.includes('2 bars  2 layers'))
+  t.true(lastFrame()?.includes('110 bpm'))
+  t.true(lastFrame()?.includes('Enter overdubs'))
+  t.false(lastFrame()?.includes('any other key starts fresh'))
+  unmount()
+})
+
+test('any other key starts fresh, and still plays', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output, events } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  t.true(await shows(lastFrame, 'Tab plays it'))
+  await reading(stdin)
+  // The help leaves the offer open.
+  stdin.write('?')
+  t.true(await shows(lastFrame, '? or Esc closes help'))
+  t.true(lastFrame()?.includes('any other key starts fresh'))
+  stdin.write('?')
+  t.true(await shows(lastFrame, "A–' play"))
+  t.true(lastFrame()?.includes('any other key starts fresh'))
+  stdin.write('\u{1B}[97u') // A down
+  t.true(await shows(lastFrame, 'Starting fresh'))
+  t.true(events.includes('on 60'))
+  stdin.write('\u{1B}[97;1:3u') // A up
+  // Tab is the loop's play key again: with no loop, it counts in.
+  stdin.write('\u{1B}[9u')
+  t.true(await shows(lastFrame, 'counting in'))
+  unmount()
+})
+
+test('with --last-loop the last loop is open from the start', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+    openLastLoop: true,
+  })
+  t.true(
+    await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
+  )
+  t.true(lastFrame()?.includes('loop stopped  2 bars  2 layers'))
+  t.false(lastFrame()?.includes('any other key starts fresh'))
+  unmount()
+})
+
+test('without a stream player there is no loop to offer', async (t) => {
+  const { output } = recordingOutput('file')
+  const { lastFrame, unmount } = renderApp({ output, lastLoop: LAST_LOOP })
+  await delay(20)
+  t.false(lastFrame()?.includes('Tab plays it'))
+  unmount()
+})
+
+test('keeps the loop through keepLoop, and says how it went', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const given: Looper[] = []
+  let closed = 0
+  let report: Parameters<NonNullable<AppProps['keepLoop']>>[1] | undefined
+  const { lastFrame, unmount } = renderApp({
+    output,
+    keepLoop(looper, told) {
+      given.push(looper)
+      report = told
+      return () => {
+        closed++
+      }
+    },
+  })
+  t.true(await eventually(() => report !== undefined))
+  t.is(given.length, 1)
+  report!.note('Your loop is kept for next time (it saves as you go)')
+  t.true(await shows(lastFrame, 'Your loop is kept for next time'))
+  report!.problem("Couldn't keep the loop: disk full")
+  t.true(await shows(lastFrame, "Couldn't keep the loop: disk full"))
+  unmount()
+  t.is(closed, 1)
+})
+
+test('the offer says as much as the window has room for', (t) => {
+  t.is(
+    offerText(LAST_LOOP, 98),
+    'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+  )
+  t.is(
+    offerText(LAST_LOOP, 78),
+    'Last loop (2 bars, 110 bpm): Tab plays it, any other key starts fresh'
+  )
+  t.is(
+    offerText(LAST_LOOP, 58),
+    'Tab plays your last loop, any other key starts fresh'
+  )
+  t.is(offerText(LAST_LOOP, 42), 'Tab: last loop. Other keys: start fresh')
+})

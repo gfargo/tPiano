@@ -12,6 +12,7 @@ import {
   soxProgress,
   streamPlayers,
 } from '@gfargo/tsoundkit/players'
+import { clickSound } from '@gfargo/tsoundkit/click'
 import { AudioStream, type LaunchPlayer } from '@gfargo/tsoundkit/stream'
 import { Mixer } from '../audio/mixer.js'
 import {
@@ -579,6 +580,34 @@ test('the click sounds on its frame', (t) => {
   // The click fades in over half a millisecond from silence.
   const start = firstSound(sink.mono) - output.stream.renderDelay
   t.true(start > 3000 && start < 3005, String(start))
+})
+
+test('the click is the one tDrums and tBand play, higher on the bar', (t) => {
+  for (const accent of [true, false]) {
+    const { sink, output, run } = streamOutput()
+    output.onBlock = (from, to) => {
+      if (from <= 3000 && to > 3000) {
+        output.scheduleClick(3000, accent)
+      }
+    }
+
+    run(0.3)
+    const start = firstSound(sink.mono) - 1
+    const shared = clickSound(SAMPLE_RATE, accent)
+    const heard = sink.mono.slice(start, start + shared.length)
+    // The same shape at any level: their correlation is 1.
+    let both = 0
+    let ours = 0
+    let theirs = 0
+    for (const [index, sample] of shared.entries()) {
+      both += sample * heard[index]!
+      ours += heard[index]! ** 2
+      theirs += sample ** 2
+    }
+
+    const correlation = both / Math.sqrt(ours * theirs)
+    t.true(correlation > 0.999, `${accent}: ${correlation}`)
+  }
 })
 
 test('closing while a note rings fades it to silence instead of cutting it', (t) => {
