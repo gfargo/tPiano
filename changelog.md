@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.8.0](https://github.com/gfargo/tPiano/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### 🌟 New Features
+
+* a piano roll for the loop ([0cf36e4](https://github.com/gfargo/tPiano/commit/0cf36e439604f2d65ae058465d19e48ed4140e7f))
+* draw the loop on a piano roll ([235ab7b](https://github.com/gfargo/tPiano/commit/235ab7b9bb539c1c760a861d8662233627e6b499))
+* keep options in a settings file, and add --latency ([be6876e](https://github.com/gfargo/tPiano/commit/be6876ee47956beec340bbee980df8f3b61857a9))
+* keep the roll layout in the settings file, and add --roll ([57e69f5](https://github.com/gfargo/tPiano/commit/57e69f55365c1c8cd49cac5e49463b9ae1c92467))
+* measure the output latency with --calibrate ([b8c0e80](https://github.com/gfargo/tPiano/commit/b8c0e80257ead6d0948faf0691f6b6c61adc7cf8))
+* name the chord being held on the header ([4156bcd](https://github.com/gfargo/tPiano/commit/4156bcd77f3d60fa53838c57afb9dab6f4c95a52))
+* name the chord being held on the header ([7111d2d](https://github.com/gfargo/tPiano/commit/7111d2dab0e546d8e81d6f040879efcc0ffff0ca))
+* play a note louder with Shift ([7414096](https://github.com/gfargo/tPiano/commit/7414096c7375ed6e064814c3719e35694135f865))
+* play a note louder with Shift ([4393a9d](https://github.com/gfargo/tPiano/commit/4393a9d6481acd9ce0b909858755a1aa2aa072e8))
+* show the piano roll beside or below the keyboard, and switch it with R ([23b5a22](https://github.com/gfargo/tPiano/commit/23b5a22a8cc4618aaf935e5676952c9d322ca67b))
+
+
+### 🐞 Bug Fixes
+
+* record loop notes where they were heard ([8382001](https://github.com/gfargo/tPiano/commit/8382001c426361cd26fc9f31c25100af298af2d2))
+
+
+### 📦 Code Refactoring
+
+* read the shared keys from tSoundKit's key map ([cac9f96](https://github.com/gfargo/tPiano/commit/cac9f96c81a2fce6f8dd0a06b889c24c9e84fb80))
+* tap the tempo with tSoundKit's TapTempo ([a401861](https://github.com/gfargo/tPiano/commit/a40186122b1526ded6c382ce937456a5df8213ed))
+* use the shared tSoundKit tools ([5223868](https://github.com/gfargo/tPiano/commit/522386816de6df68d552577e4f9a78841b33f059))
+* write MIDI files with tSoundKit's encoder ([3e6c035](https://github.com/gfargo/tPiano/commit/3e6c0359bf32edc22505548f95b3d9b8e011d111))
+
+
+### 📝 Documentation
+
+* bring the readme's project layout up to date ([5505c4c](https://github.com/gfargo/tPiano/commit/5505c4c3763cc120d391bedea7a1f7e058279b84))
+* describe the piano roll ([1fac3dc](https://github.com/gfargo/tPiano/commit/1fac3dcc5bf3c2a203336b713b596e2f67553d7c))
+
+
+### ✅ Tests
+
+* wait on the app, not the clock, in the timing tests ([5ae580e](https://github.com/gfargo/tPiano/commit/5ae580ec33acb6a290ba68bb6e4433ce3dc0a20d))
+* wait on the app, not the clock, in the timing tests ([f561156](https://github.com/gfargo/tPiano/commit/f56115684259a71d9dee81e74e8e8c44cf9d2631))
+
 ## [0.7.0](https://github.com/gfargo/tPiano/compare/v0.6.0...v0.7.0) (2026-12-12)
 
 
