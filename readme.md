@@ -82,7 +82,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 3. Press `Enter` at the end of your part. The loop closes on the nearest whole bar (the line under the keyboard shows how many bars that is) and starts repeating, and tPiano keeps recording on top: each pass you play over becomes a new layer.
 4. Press `Enter` to stop recording and just listen, and again to record more.
 
-![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm](docs/screenshots/looper.png)
+![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm, with the loop's lanes for C4 and C3 below it](docs/screenshots/looper.svg)
 
 | Keys        | What they do                                                                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -146,19 +146,19 @@ The file has the sound you played on channel 1 (a piano unless `V` picked anothe
 
 | Holding a chord                                                                 | Sustain pedal                                                                                   |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| ![C, E and G held, lit in blue on two octaves](docs/screenshots/held-chord.png) | ![Released notes ringing in light blue with the pedal down](docs/screenshots/sustain-pedal.png) |
+| ![C, E and G held, lit in blue on two octaves](docs/screenshots/held-chord.svg) | ![Released notes ringing in light blue with the pedal down](docs/screenshots/sustain-pedal.svg) |
 
 | Four octaves                                                     | Estimated releases                                                          |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| ![Four octaves from C2 to C6](docs/screenshots/four-octaves.png) | ![The header reads releases estimated](docs/screenshots/estimated-mode.png) |
+| ![Four octaves from C2 to C6](docs/screenshots/four-octaves.svg) | ![The header reads releases estimated](docs/screenshots/estimated-mode.svg) |
 
 Press `?` for the list of keys:
 
-![The help screen listing every key](docs/screenshots/help-screen.png)
+![The help screen listing every key](docs/screenshots/help-screen.svg)
 
 Run `tpiano --help` for every option and key:
 
-![The output of tpiano --help](docs/screenshots/help.png)
+![The output of tpiano --help](docs/screenshots/help.svg)
 
 ### Options
 
@@ -231,6 +231,8 @@ Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win 
 
 Start tPiano with `--calibrate` to measure the latency on your setup before the piano starts. tPiano clicks for four bars at 90 bpm, about eleven seconds: the first four clicks are to find the beat, then tap `Space` on each click you hear. tPiano works out the typical gap between a click and your tap, leaving out stray taps, and saves it as `latency` in the settings file, keeping everything else there as it was. Then `Enter` starts the piano with it.
 
+![The latency check: tap Space on each click you hear, with a row of dots for the clicks and a count of taps](docs/screenshots/calibrate.svg)
+
 If fewer than eight taps land near a click, or they're too uneven to trust, tPiano says so and saves nothing; press `R` to try again. `Enter` skips the check, and `Ctrl+C` quits without starting the piano. A `--latency` typed on the command line still wins over the saved one next time.
 
 The check runs before the piano rather than from a key on it because every key on the piano is taken, `Space` included, and the sound player has to start again to use the new latency.
@@ -299,6 +301,7 @@ yarn dev             # rebuild on change
 yarn test            # build, then run the tests
 yarn lint            # Prettier and XO
 yarn generate-notes  # rebuild the note samples
+yarn screenshots     # retake the readme's screenshots (needs tmux; ffmpeg for the GIFs)
 ```
 
 Project layout:
@@ -333,6 +336,7 @@ src/
 ├── chords.ts                  Names the chord the held notes make
 └── test/                      Tests (AVA and ink-testing-library)
 scripts/generate-notes.mjs     Note sample generator
+scripts/screenshots.mjs        Retakes the readme's screenshots
 assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
