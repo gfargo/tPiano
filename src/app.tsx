@@ -174,6 +174,28 @@ footer. Below it, a message asks for a bigger window.
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
 
+/**
+The keys that move the octave, by how far: Z and X, and [ and ] as in tBand.
+Shift does the same.
+*/
+const OCTAVE_STEPS: Readonly<Record<string, 1 | -1>> = {
+  z: -1,
+  x: 1,
+  '[': -1,
+  ']': 1,
+}
+
+/**
+The keys that act once a press, by the letter `onePress` knows them by: `
+moves the roll on as R does, as in tBand.
+*/
+const ONE_PRESS_KEYS: Readonly<Record<string, string>> = {
+  r: 'r',
+  '`': 'r',
+  c: 'c',
+  v: 'v',
+}
+
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
 
@@ -703,8 +725,8 @@ export default function App({
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
 
-  // Letters that act once a press: R moves the roll on, C starts or saves a
-  // take, V moves on to the next sound.
+  // Letters that act once a press: R (or `) moves the roll on, C starts or
+  // saves a take, V moves on to the next sound.
   const onePress: Record<string, () => void> = {
     r() {
       changeRoll(nextRollSetting(liveRef.current.roll))
@@ -715,8 +737,12 @@ export default function App({
 
   // Holding one of them where releases are estimated sends a stream of it:
   // one press acts once.
-  const pressOnce = (character: string, type: Key['eventType']) => {
-    const act = onePress[character]!
+  const pressOnce = (
+    letter: string,
+    character: string,
+    type: Key['eventType']
+  ) => {
+    const act = onePress[letter]!
     if (type === undefined) {
       tapFilter.tap(character, act)
     } else {
@@ -858,21 +884,22 @@ export default function App({
       return
     }
 
-    if (character === 'x' || character === 'z') {
-      const step = character === 'x' ? 1 : -1
+    const step = OCTAVE_STEPS[press.char]
+    const letter = ONE_PRESS_KEYS[press.char]
+    if (step !== undefined) {
       const act = () => {
         changeOctave(liveRef.current.octave + step)
       }
 
-      // Holding Z or X where releases are estimated sends a stream of them:
-      // one press moves one octave.
+      // Holding Z, X, [ or ] where releases are estimated sends a stream of
+      // them: one press moves one octave.
       if (type === undefined) {
-        tapFilter.tap(character, act)
+        tapFilter.tap(press.char, act)
       } else {
         act()
       }
-    } else if (Object.hasOwn(onePress, character)) {
-      pressOnce(character, type)
+    } else if (letter !== undefined) {
+      pressOnce(letter, press.char, type)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {

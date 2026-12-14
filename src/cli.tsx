@@ -57,7 +57,7 @@ const cli = readFlags(() =>
     --roll         Where the piano roll of the loop goes: auto, below, beside
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
-                   small one). R changes it and keeps your choice.
+                   small one). R or ${'`'} changes it and keeps your choice.
     --sound        What the keys play: piano, electric-piano, organ or pad
                    (default piano). V changes it and keeps your choice.
                    The other sounds need a player that streams audio.
@@ -115,7 +115,7 @@ const cli = readFlags(() =>
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
     Space                       sustain pedal
-    Z / X, ↓ / ↑                octave down / up
+    Z / X, [ / ], ↓ / ↑         octave down / up
     ← / →                       show fewer / more octaves
     Enter                       loop: count in, close the loop, overdub
     Tab                         loop: play / stop (stopping the first take
@@ -129,7 +129,7 @@ const cli = readFlags(() =>
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid: off,
                                 1/4, 1/8, 1/16 or 1/32
-    R                           piano roll: auto, below, beside or off
+    R or ${'`'}                      piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting

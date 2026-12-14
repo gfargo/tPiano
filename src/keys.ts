@@ -54,7 +54,14 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   },
   pedal: { keys: [{ name: 'space' }], label: 'Sustain pedal' },
   octave: {
-    keys: [{ char: 'z' }, { char: 'x' }, { name: 'down' }, { name: 'up' }],
+    keys: [
+      { char: 'z' },
+      { char: 'x' },
+      { char: '[' },
+      { char: ']' },
+      { name: 'down' },
+      { name: 'up' },
+    ],
     label: 'Octave down / up',
   },
   octaves: {
@@ -62,7 +69,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'Show fewer / more octaves',
   },
   mute: { keys: [{ char: 'm' }], label: 'Mute' },
-  roll: { keys: [{ char: 'r' }], label: 'Piano roll layout' },
+  roll: { keys: [{ char: 'r' }, { char: '`' }], label: 'Piano roll layout' },
   take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
 }
@@ -107,7 +114,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
       { keys: 'W E T Y U O P', text: 'play the sharps' },
       { keys: 'Space', text: PEDAL_TEXT },
-      { keys: 'Z X  or  ↓ ↑', text: 'octave down / up' },
+      { keys: 'Z X  [ ]  or  ↓ ↑', text: 'octave down / up' },
       { keys: '← →', text: 'show fewer / more octaves' },
     ],
   },
@@ -138,9 +145,10 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
   {
     title: 'More',
     rows: [
+      { keys: 'R  or  `', text: 'piano roll: auto, below, beside or off' },
       {
-        keys: 'M  R  C  V',
-        text: 'mute, roll layout, record or save a take, next sound',
+        keys: 'M  C  V',
+        text: 'mute, record or save a take, next sound',
       },
       { keys: [['silence']], text: 'all notes off, or close this help' },
       { keys: [['help']], text: 'show or hide this help' },

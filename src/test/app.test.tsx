@@ -249,6 +249,23 @@ test('changes octave once per key press', async (t) => {
   unmount()
 })
 
+test('[ and ] move the octave as Z and X do, with Shift too', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[93u') // ] down
+  stdin.write('\u{1B}[93;1:3u') // ] up
+  t.true(await eventually(() => lastFrame()?.includes('octave 5')))
+  stdin.write('\u{1B}[91u') // [ down
+  stdin.write('\u{1B}[91;1:3u') // [ up
+  t.true(await eventually(() => lastFrame()?.includes('octave 4')))
+  stdin.write('\u{1B}[91;2u') // Shift+[ down
+  stdin.write('\u{1B}[91;2:3u') // Shift+[ up
+  t.true(await eventually(() => lastFrame()?.includes('octave 3')))
+  stdin.write('}') // Shift+] in a terminal without key events
+  t.true(await eventually(() => lastFrame()?.includes('octave 4')))
+  unmount()
+})
+
 test('estimates releases in terminals without them', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reading(stdin))
@@ -1850,6 +1867,33 @@ test('→ in a narrow window keeps the octaves asked for', async (t) => {
   await delay(40)
   resize(stdout, 160)
   t.true(await eventually(() => lastFrame()?.includes('C8')))
+  unmount()
+})
+
+test('` moves the piano roll on as R does, with Shift too', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onRollChange(roll) {
+      kept.push(roll)
+      return undefined
+    },
+  })
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` down and up
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: below the keyboard')
+    )
+  )
+  stdin.write('\u{1B}[96;2u\u{1B}[96;2:3u') // Shift+` down and up
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: beside the keyboard')
+    )
+  )
+  t.deepEqual(kept, ['below', 'beside'])
   unmount()
 })
 
