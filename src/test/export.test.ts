@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { decodeWav, encodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { SOUNDS } from '../audio/sounds.js'
@@ -18,6 +19,7 @@ import {
   type LoopToExport,
 } from '../export.js'
 import { BAR_TICKS, PPQ } from '../looper.js'
+import { pitchOf, sine } from './helpers.js'
 
 const note = (midi: number, tick: number, length: number, velocity = 96) => ({
   midi,
@@ -112,6 +114,20 @@ test('the file ends with the loop, or once the last note has died away', (t) => 
   t.true(peak(past, past.length / 2 - 8) < 0.01)
 })
 
+/**
+A sample set of one slice, an A3 hum, pitched across the keys.
+*/
+const humSet = (sampleRate: number) =>
+  new SampledInstrument([{ sound: sine(220, 0.5, sampleRate), note: 57 }], {
+    sampleRate,
+  })
+
+/**
+One channel of interleaved stereo.
+*/
+const leftOf = (audio: Float32Array) =>
+  audio.filter((_, index) => index % 2 === 0)
+
 test('every sound plays, within the limiter', (t) => {
   const loop = oneBar([
     note(48, 0, PPQ * 2, 127),
@@ -120,8 +136,9 @@ test('every sound plays, within the limiter', (t) => {
     note(60, 0, PPQ * 2, 127),
     note(64, 0, PPQ * 2, 127),
   ])
+  const sampled = humSet(SAMPLE_RATE)
   for (const sound of SOUNDS) {
-    const audio = renderLoop(loop, sound, BUILT_IN_PIANO)
+    const audio = renderLoop(loop, sound, BUILT_IN_PIANO, { sampled })
     const loudest = peak(audio)
     t.true(loudest > 0.1, sound)
     t.true(loudest <= 1, sound)
@@ -166,6 +183,44 @@ test('the piano plays from the sample files it is given', (t) => {
     sound: () => undefined,
   })
   t.is(peak(missing), 0)
+})
+
+test('the sampled sound plays its set at each key’s pitch', (t) => {
+  const audio = renderLoop(
+    oneBar([note(69, 0, PPQ)]),
+    'sampled',
+    BUILT_IN_PIANO,
+    {
+      sampled: humSet(SAMPLE_RATE),
+    }
+  )
+  const heard = leftOf(audio).slice(200, 2200)
+  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  // Without a set the sampled sound plays nothing.
+  const without = renderLoop(
+    oneBar([note(69, 0, PPQ)]),
+    'sampled',
+    BUILT_IN_PIANO
+  )
+  t.is(peak(without), 0)
+})
+
+test('a set loaded at another rate is played at the render’s', (t) => {
+  const audio = renderLoop(
+    oneBar([note(69, 0, PPQ)]),
+    'sampled',
+    BUILT_IN_PIANO,
+    {
+      sampled: humSet(44_100),
+    }
+  )
+  const heard = leftOf(audio).slice(200, 2200)
+  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  // Still about a quarter of a second, as at its own rate.
+  const sounding = leftOf(audio).findLastIndex(
+    (value) => Math.abs(value) > 1e-3
+  )
+  t.true(Math.abs(sounding / SAMPLE_RATE - 0.25) < 0.03)
 })
 
 test('the WAV file is the render, as 16-bit stereo', (t) => {

@@ -200,11 +200,54 @@ test('a sound tPiano does not have is skipped in the file, and stops --sound', (
   const fromFile = resolveOptions({ flags: {}, file })
   t.is(fromFile.options.sound, 'piano')
   t.deepEqual(fromFile.fileProblems, [
-    `"sound" in ${file} must be piano, electric-piano, organ or pad, so it was skipped`,
+    `"sound" in ${file} must be piano, electric-piano, organ, pad or sampled, so it was skipped`,
   ])
   t.deepEqual(resolveOptions({ flags: { sound: 'harp' }, file }).flagProblems, [
-    '--sound must be piano, electric-piano, organ or pad',
+    '--sound must be piano, electric-piano, organ, pad or sampled',
   ])
+  remove()
+})
+
+test('the sample set and how it plays come from the file or the flags', (t) => {
+  const { file, remove } = withFile(
+    JSON.stringify({ sound: 'sampled', slices: 'hum', sliceMode: 'keys' })
+  )
+  t.is(DEFAULT_OPTIONS.sliceMode, 'pitched')
+  t.is(DEFAULT_OPTIONS.slices, undefined)
+  const fromFile = resolveOptions({ flags: {}, file })
+  t.like(fromFile.options, {
+    sound: 'sampled',
+    slices: 'hum',
+    sliceMode: 'keys',
+  })
+  t.deepEqual(fromFile.fileProblems, [])
+  t.like(
+    resolveOptions({ flags: { slices: 'choir', sliceMode: 'pitched' }, file })
+      .options,
+    { slices: 'choir', sliceMode: 'pitched' }
+  )
+  remove()
+})
+
+test('a sample set named by a path, or a mode tPiano lacks, is refused', (t) => {
+  const { file, remove } = withFile(
+    JSON.stringify({ slices: '../../etc', sliceMode: 'drums' })
+  )
+  const fromFile = resolveOptions({ flags: {}, file })
+  t.is(fromFile.options.slices, undefined)
+  t.is(fromFile.options.sliceMode, 'pitched')
+  t.deepEqual(fromFile.fileProblems, [
+    `"slices" in ${file} must be the name of a sample set, not a path, so it was skipped`,
+    `"sliceMode" in ${file} must be pitched or keys, so it was skipped`,
+  ])
+  t.deepEqual(
+    resolveOptions({ flags: { slices: 'a/b', sliceMode: 'loud' }, file })
+      .flagProblems,
+    [
+      '--slices must be the name of a sample set, not a path',
+      '--slice-mode must be pitched or keys',
+    ]
+  )
   remove()
 })
 

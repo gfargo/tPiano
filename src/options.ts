@@ -10,10 +10,13 @@ import {
   updateSettings,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
   rollProblem,
   secondsProblem,
+  sliceModeProblem,
+  slicesProblem,
   soundProblem,
   wholeNumberProblem,
 } from './flags.js'
@@ -50,6 +53,8 @@ export const SETTINGS = {
   undo: 'number',
   roll: 'string',
   sound: 'string',
+  slices: 'string',
+  sliceMode: 'string',
   mute: 'boolean',
   velocity: 'number',
   accentVelocity: 'number',
@@ -73,6 +78,12 @@ export type Options = {
   What the keys play: the piano, or another sound.
   */
   sound: SoundName
+  /**
+  The sample set the `sampled` sound plays, by its folder name in the
+  slices folder, and how the keys play it.
+  */
+  slices?: string
+  sliceMode: SampleMode
   /**
   Start with sound off.
   */
@@ -108,10 +119,26 @@ export const DEFAULT_OPTIONS: Options = {
   undo: DEFAULT_UNDO_STEPS,
   roll: 'auto',
   sound: 'piano',
+  sliceMode: 'pitched',
   mute: false,
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
 }
+
+/**
+The checks for settings that hold one of a few words or a name.
+*/
+const WORD_CHECKS = {
+  roll: rollProblem,
+  sound: soundProblem,
+  slices: slicesProblem,
+  sliceMode: sliceModeProblem,
+} as const
+
+type WordSetting = keyof typeof WORD_CHECKS
+
+const isWordSetting = (name: keyof Settings): name is WordSetting =>
+  Object.hasOwn(WORD_CHECKS, name)
 
 /**
 Why an option's value can't be used, named after the flag, or nothing when
@@ -123,6 +150,10 @@ export const optionProblem = (
 ): string | undefined => {
   if (value === undefined) {
     return undefined
+  }
+
+  if (isWordSetting(name)) {
+    return WORD_CHECKS[name](value as string)
   }
 
   switch (name) {
@@ -144,14 +175,6 @@ export const optionProblem = (
 
     case 'quantize': {
       return quantizeProblem(value)
-    }
-
-    case 'roll': {
-      return rollProblem(value as string)
-    }
-
-    case 'sound': {
-      return soundProblem(value as string)
     }
 
     case 'velocity':
@@ -181,6 +204,15 @@ export const optionProblem = (
     }
   }
 }
+
+/**
+The flag a problem names a setting by: as it's typed, such as --slice-mode
+for sliceMode, unless the problem names it as the setting is spelt.
+*/
+const flagIn = (problem: string, name: string): string =>
+  problem.includes(`--${name}`)
+    ? `--${name}`
+    : `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)}`
 
 const nonEmpty = (value: string | undefined): string | undefined =>
   value === undefined || value.trim() === '' ? undefined : value
@@ -244,7 +276,7 @@ export const resolveOptions = ({
       Object.assign(fromFile, { [name]: value })
     } else {
       fileProblems.push(
-        `${problem.replace(`--${name}`, () => `"${name}" in ${file}`)}, so it was skipped`
+        `${problem.replace(flagIn(problem, name), () => `"${name}" in ${file}`)}, so it was skipped`
       )
     }
   }

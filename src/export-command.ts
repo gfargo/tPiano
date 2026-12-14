@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { SOUND_LABELS, SOUND_PROGRAMS, type SoundName } from './audio/sounds.js'
 import {
   exportFormat,
@@ -25,6 +26,15 @@ export type ExportRequest = {
   loop?: KeptLoop
   problem?: string
   sound: SoundName
+  /**
+  The sample set the `sampled` sound plays.
+  */
+  sampled?: { readonly name: string; readonly instrument: SampledInstrument }
+  /**
+  Why the piano plays in place of the sample set that was asked for, if it
+  does.
+  */
+  pianoInstead?: string
   samples: PianoSamples
   /**
   Where a file is written when none is named: the export folder.
@@ -37,8 +47,20 @@ export type ExportRequest = {
 }
 
 /**
+What a WAV is played on: the sound, or the sample set by its name.
+*/
+const playedOn = (
+  sound: SoundName,
+  sampled: ExportRequest['sampled']
+): string =>
+  sound === 'sampled' && sampled
+    ? `the sample set "${sampled.name}"`
+    : `the ${SOUND_LABELS[sound]}`
+
+/**
 `tpiano export [file]`: write the kept loop to a .wav or .mid file. Returns
-whether it did, and what to print.
+whether it did, and what to print, and a warning to print first when a WAV
+is played on the piano in place of a sample set.
 */
 export const runExport = ({
   file: named,
@@ -46,10 +68,12 @@ export const runExport = ({
   loop,
   problem,
   sound,
+  sampled,
+  pianoInstead,
   samples,
   directory,
   cwd,
-}: ExportRequest): { ok: boolean; text: string } => {
+}: ExportRequest): { ok: boolean; text: string; warning?: string } => {
   if (problem !== undefined) {
     return { ok: false, text: problem }
   }
@@ -98,7 +122,9 @@ export const runExport = ({
             loop.tempo,
             SOUND_PROGRAMS[sound]
           )
-        : loopToWav(exported, sound, samples)
+        : loopToWav(exported, sound, samples, {
+            sampled: sampled?.instrument,
+          })
     if (file === undefined) {
       written = writeNewFile(directory, 'tpiano-loop', '.wav', bytes)
     } else {
@@ -112,9 +138,18 @@ export const runExport = ({
     }
   }
 
-  const played = format === 'wav' ? ` on the ${SOUND_LABELS[sound]}` : ''
+  if (format === 'mid') {
+    return {
+      ok: true,
+      text: `Wrote the loop (${describeLoop(loop)}) to ${written}`,
+    }
+  }
+
   return {
     ok: true,
-    text: `Wrote the loop (${describeLoop(loop)})${played} to ${written}`,
+    text: `Wrote the loop (${describeLoop(loop)}) on ${playedOn(sound, sampled)} to ${written}`,
+    ...(pianoInstead !== undefined && {
+      warning: `${pianoInstead}, so the WAV is played on the piano`,
+    }),
   }
 }

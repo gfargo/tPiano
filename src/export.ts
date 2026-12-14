@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { Limiter } from '@gfargo/tsoundkit/dsp'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { encodeWav, Pcm16Encoder, resample } from '@gfargo/tsoundkit/wav'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import {
@@ -33,6 +34,15 @@ export type LoopToExport = {
 Where the piano's notes come from: its sample files.
 */
 export type PianoSamples = Pick<NoteSamples, 'sound'>
+
+/**
+How a loop is rendered: the rate, and the sample set the `sampled` sound
+plays, at its own rate (converted when that isn't the render's).
+*/
+export type RenderOptions = {
+  sampleRate?: number
+  sampled?: SampledInstrument
+}
 
 /**
 The built-in piano, made in memory: what the sample files hold, rung out.
@@ -104,7 +114,7 @@ function* renderSlices(
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
-  sampleRate: number
+  { sampleRate = SAMPLE_RATE, sampled }: RenderOptions
 ): Generator<void, Float32Array> {
   const framesPerTick = (sampleRate * 60) / (loop.tempo * PPQ)
   const release = SOUND_RELEASES[sound]
@@ -124,7 +134,7 @@ function* renderSlices(
   const made = new Map<number, ReturnType<typeof soundNote>>()
   for (const { midi, tick, length, velocity } of loop.notes) {
     if (!made.has(midi)) {
-      made.set(midi, soundNote(sound, midi, samples, sampleRate))
+      made.set(midi, soundNote(sound, midi, sampleRate, { samples, sampled }))
       yield
     }
 
@@ -204,9 +214,10 @@ function* wavSlices(
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
-  sampleRate: number
+  options: RenderOptions
 ): Generator<void, Uint8Array> {
-  const rendering = renderSlices(loop, sound, samples, sampleRate)
+  const { sampleRate = SAMPLE_RATE } = options
+  const rendering = renderSlices(loop, sound, samples, options)
   let rendered = rendering.next()
   while (!rendered.done) {
     yield
@@ -265,8 +276,8 @@ export const renderLoop = (
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
-  sampleRate = SAMPLE_RATE
-): Float32Array => finish(renderSlices(loop, sound, samples, sampleRate))
+  options: RenderOptions = {}
+): Float32Array => finish(renderSlices(loop, sound, samples, options))
 
 /**
 One pass of the loop, plus the ring of its last notes, as a 16-bit stereo
@@ -276,8 +287,8 @@ export const loopToWav = (
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
-  sampleRate = SAMPLE_RATE
-): Uint8Array => finish(wavSlices(loop, sound, samples, sampleRate))
+  options: RenderOptions = {}
+): Uint8Array => finish(wavSlices(loop, sound, samples, options))
 
 /**
 `loopToWav` a second of audio at a time, letting the app draw and play in
@@ -288,11 +299,11 @@ export const loopToWavInSlices = async (
   sound: SoundName,
   samples: PianoSamples,
   {
-    sampleRate = SAMPLE_RATE,
     pause = breathe,
-  }: { sampleRate?: number; pause?: () => Promise<void> } = {}
+    ...options
+  }: RenderOptions & { pause?: () => Promise<void> } = {}
 ): Promise<Uint8Array> => {
-  const slices = wavSlices(loop, sound, samples, sampleRate)
+  const slices = wavSlices(loop, sound, samples, options)
   for (;;) {
     const { done, value } = slices.next()
     if (done) {

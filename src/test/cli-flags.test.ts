@@ -28,7 +28,15 @@ test('the yes/no flags are known as typed', (t) => {
     t.true(flags.includes(flag), `${flag} is yes/no`)
   }
 
-  for (const flag of ['--tempo', '-t', '--octave', '--sound', '--stream']) {
+  for (const flag of [
+    '--tempo',
+    '-t',
+    '--octave',
+    '--sound',
+    '--slices',
+    '--slice-mode',
+    '--stream',
+  ]) {
     t.false(flags.includes(flag), `${flag} takes a value`)
   }
 })

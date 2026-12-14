@@ -8,9 +8,17 @@ The electric piano dies away on its own, like the piano. The organ and the
 pad sound for as long as they are held: each note is an attack, then a
 stretch the mixer repeats until the note is let go. Every partial makes a
 whole number of turns in that stretch, so it repeats without a seam.
+
+`sampled` plays a sample set saved in tSampler, which the player picks.
 */
 
-export const SOUNDS = ['piano', 'electric-piano', 'organ', 'pad'] as const
+export const SOUNDS = [
+  'piano',
+  'electric-piano',
+  'organ',
+  'pad',
+  'sampled',
+] as const
 
 export type SoundName = (typeof SOUNDS)[number]
 
@@ -25,6 +33,7 @@ export const SOUND_LABELS: Record<SoundName, string> = {
   'electric-piano': 'electric piano',
   organ: 'organ',
   pad: 'pad',
+  sampled: 'sampled',
 }
 
 /**
@@ -35,6 +44,8 @@ export const SOUND_PROGRAMS: Record<SoundName, number> = {
   'electric-piano': 4, // Electric Piano 1.
   organ: 16, // Drawbar Organ.
   pad: 89, // Pad 2 (warm).
+  // A MIDI file can't carry the samples: the piano stands in for them.
+  sampled: 0,
 }
 
 /**
@@ -45,6 +56,8 @@ export const SOUND_RELEASES: Record<SoundName, number> = {
   'electric-piano': 0.3,
   organ: 0.05,
   pad: 1.2,
+  // A damper's fade, as on the piano: a slice is a one-shot.
+  sampled: 0.15,
 }
 
 /**
@@ -56,6 +69,8 @@ export const RINGS_OUT: Record<SoundName, boolean> = {
   'electric-piano': true,
   organ: false,
   pad: false,
+  // A slice plays once, to its end, with no stretch to repeat.
+  sampled: true,
 }
 
 /**
@@ -67,7 +82,7 @@ export type SoundNote = {
   loopFrom?: number
 }
 
-export type SynthSound = Exclude<SoundName, 'piano'>
+export type SynthSound = Exclude<SoundName, 'piano' | 'sampled'>
 
 const frequencyOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 

@@ -94,6 +94,20 @@ test('a narrow header keeps the octave, pedal, take and sound', (t) => {
   t.deepEqual(headerLayout({ ...state, width: 42, sound: 'piano' }), {
     title: true,
   })
+  // A sample set goes by its name, with "sampled" where it fits.
+  const sampled = {
+    ...state,
+    sound: 'sampled' as const,
+    sampled: { name: 'hum' },
+  }
+  t.deepEqual(headerLayout({ ...sampled, width: 44 }), {
+    title: true,
+    label: 'hum (sampled)',
+  })
+  t.deepEqual(headerLayout({ ...sampled, width: 43 }), {
+    title: true,
+    label: 'hum',
+  })
 })
 
 /**

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
   filePlayers,
   isOnPath,
@@ -20,6 +21,7 @@ import {
   type LaunchPlayer,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
+import { resample } from '@gfargo/tsoundkit/wav'
 import type { LoopEngine } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
 import { CHANNELS, Mixer } from './mixer.js'
@@ -79,19 +81,39 @@ export const panFor = (midi: number): number =>
 export type NoteSamples = Pick<SampleLibrary, 'file' | 'sound'>
 
 /**
-A note of `sound` at `sampleRate`: the piano's from its samples, the others
-rendered. Playing and exporting both take their notes from here, so a WAV
-sounds as the loop does.
+A note of `sound` at `sampleRate`: the piano's from its samples, a sample
+set's from `sampled`, the others rendered. Undefined for a key the sound has
+nothing for, which plays nothing; `sampled` with no set plays nothing at
+all. Playing and exporting both take their notes from here, so a WAV sounds
+as the loop does.
 */
 export const soundNote = (
   sound: SoundName,
   midi: number,
-  samples: Pick<NoteSamples, 'sound'>,
-  sampleRate: number
+  sampleRate: number,
+  {
+    samples,
+    sampled,
+  }: { samples: Pick<NoteSamples, 'sound'>; sampled?: SampledInstrument }
 ): SoundNote | undefined => {
   if (sound === 'piano') {
     const piano = samples.sound(midi, sampleRate)
     return piano ? { samples: piano } : undefined
+  }
+
+  if (sound === 'sampled') {
+    const set = sampled?.soundFor(midi)
+    if (!sampled || !set) {
+      return undefined
+    }
+
+    // A set is loaded at the mixer's rate; one at another rate is converted.
+    return {
+      samples:
+        sampled.sampleRate === sampleRate
+          ? set
+          : resample(set, sampled.sampleRate, sampleRate),
+    }
   }
 
   return synthNote(sound, midi, sampleRate)
@@ -157,6 +179,11 @@ export type NoteOutput = {
   sample files as they are don't have it: they have only the piano.
   */
   setSound?(sound: SoundName): void
+  /**
+  The sample set the `sampled` sound plays, or none. Outputs with `setSound`
+  have it too.
+  */
+  setSampled?(instrument: SampledInstrument | undefined): void
   /**
   Get notes of the sound being played ready before their keys are pressed.
   */
@@ -254,6 +281,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What notes are played with.
   */
   private sound: SoundName = 'piano'
+  /**
+  What the `sampled` sound plays.
+  */
+  private sampled: SampledInstrument | undefined
   private preparing: ReturnType<typeof setImmediate> | undefined
 
   constructor(options: StreamOutputOptions) {
@@ -359,8 +390,16 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   }
 
   /**
-  A synth note is rendered the first time it is played, which can take
-  longer than the lead for a chord. Render these ahead instead, one per turn
+  Play `instrument` for the `sampled` sound, from the next note on. Without
+  one, `sampled` plays nothing.
+  */
+  setSampled(instrument: SampledInstrument | undefined): void {
+    this.sampled = instrument
+  }
+
+  /**
+  A synth note, or a sample set's note pitched from its slice, is made the
+  first time it is played, which can take longer than the lead for a chord. Render these ahead instead, one per turn
   of the event loop so keys pressed meanwhile aren't held up. A new call
   replaces the notes still waiting.
   */
@@ -488,11 +527,15 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   }
 
   /**
-  A note of the sound being played: the piano's from its samples, the
-  others rendered.
+  A note of the sound being played: the piano's from its samples, a sample
+  set's from its slices, the others rendered. Undefined for a key the sound
+  has nothing for, which plays nothing.
   */
   private noteFor(midi: number): SoundNote | undefined {
-    return soundNote(this.sound, midi, this.samples, this.sampleRate)
+    return soundNote(this.sound, midi, this.sampleRate, {
+      samples: this.samples,
+      sampled: this.sampled,
+    })
   }
 
   /**

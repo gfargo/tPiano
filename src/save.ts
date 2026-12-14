@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { SOUND_PROGRAMS, type SoundName } from './audio/sounds.js'
 import {
   freeBase,
@@ -14,7 +15,8 @@ import { takeToMidi, type Take } from './take.js'
 
 /**
 Save one pass of the loop as a MIDI file at once, then as a WAV file played
-with `sound`, rendered a second at a time so playing goes on meanwhile. The
+with `sound` (and `sampled`, the sample set the sampled sound plays),
+rendered a second at a time so playing goes on meanwhile. The
 two share a name that no file in `directory` has yet. Says what it did
 through `say`, for the MIDI and again for the WAV. Returns a promise that
 settles once the WAV is written or has failed, or nothing when no WAV is
@@ -25,11 +27,13 @@ export const saveLoop = (
   {
     directory,
     sound,
+    sampled,
     samples,
     say,
   }: {
     directory: string
     sound: SoundName
+    sampled?: SampledInstrument
     samples: PianoSamples
     say: (text: string) => void
   }
@@ -68,7 +72,7 @@ export const saveLoop = (
   say(`Saved ${base}.mid, writing ${base}.wav`)
   return (async () => {
     try {
-      const wav = await loopToWavInSlices(loop, sound, samples)
+      const wav = await loopToWavInSlices(loop, sound, samples, { sampled })
       await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {
         flag: 'wx',
       })

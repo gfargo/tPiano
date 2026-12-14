@@ -105,7 +105,7 @@ test('the help groups its keys to play, loop and more', (t) => {
     [
       ['Play', 5],
       ['Loop', 6],
-      ['More', 6],
+      ['More', 7],
     ]
   )
 })
@@ -121,6 +121,7 @@ test('the help writes the shared keys as before', (t) => {
     '5  8  9',
     'R  or  `',
     'M  C  V',
+    'I',
     'Esc',
     '?',
     'Ctrl+Z',

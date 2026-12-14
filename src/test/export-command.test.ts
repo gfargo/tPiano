@@ -2,12 +2,14 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { readWavInfo } from '@gfargo/tsoundkit/wav'
+import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { decodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
+import { SAMPLE_RATE } from '../audio/output.js'
 import { BUILT_IN_PIANO } from '../export.js'
 import { runExport, type ExportRequest } from '../export-command.js'
 import type { KeptLoop } from '../loop-file.js'
 import { BAR_TICKS, PPQ } from '../looper.js'
-import { readMidi } from './helpers.js'
+import { readMidi, sine } from './helpers.js'
 
 const LOOP: KeptLoop = {
   tempo: 120,
@@ -130,5 +132,59 @@ test('says what is wrong instead of writing', (t) => {
       )
     )
     t.deepEqual(fs.readdirSync(folder), ['long.mid'])
+  })
+})
+
+test('writes a WAV played on the sample set, and MIDI with the piano for it', (t) => {
+  withFolder((folder, request) => {
+    const sampled = {
+      name: 'hum',
+      instrument: new SampledInstrument(
+        [{ sound: sine(220, 0.5, SAMPLE_RATE), note: 57 }],
+        { sampleRate: SAMPLE_RATE }
+      ),
+    }
+    const wav = runExport({
+      ...request,
+      file: 'hum.wav',
+      sound: 'sampled',
+      sampled,
+    })
+    const file = path.join(folder, 'hum.wav')
+    t.deepEqual(wav, {
+      ok: true,
+      text: `Wrote the loop (1 bar, 2 notes at 120 bpm) on the sample set "hum" to ${file}`,
+    })
+    t.true(decodeWav(fs.readFileSync(file)).data.some((value) => value !== 0))
+    const mid = runExport({
+      ...request,
+      file: 'hum.mid',
+      sound: 'sampled',
+      sampled,
+    })
+    t.true(mid.ok)
+    // A MIDI file can't carry the samples: the piano's program stands in.
+    const { events } = readMidi(fs.readFileSync(path.join(folder, 'hum.mid')))
+    t.deepEqual(
+      events.find((event) => event.bytes[0] === 0xc0)?.bytes,
+      [0xc0, 0]
+    )
+  })
+})
+
+test('says when a WAV is played on the piano in place of a set it could not load', (t) => {
+  withFolder((_folder, request) => {
+    const pianoInstead = 'The sample set "hum" isn\'t there any more'
+    const wav = runExport({ ...request, file: 'mine.wav', pianoInstead })
+    t.true(wav.ok)
+    t.is(
+      wav.warning,
+      'The sample set "hum" isn\'t there any more, so the WAV is played on the piano'
+    )
+    t.true(wav.text.includes('on the piano to'))
+    // A MIDI file sounds the same either way.
+    const mid = runExport({ ...request, file: 'mine.mid', pianoInstead })
+    t.true(mid.ok)
+    t.is(mid.warning, undefined)
   })
 })

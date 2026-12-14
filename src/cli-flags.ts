@@ -13,6 +13,8 @@ export const FLAGS = {
   undo: { type: 'number' },
   roll: { type: 'string' },
   sound: { type: 'string' },
+  slices: { type: 'string' },
+  sliceMode: { type: 'string' },
   output: { type: 'string' },
   stream: { type: 'string' },
   player: { type: 'string' },
