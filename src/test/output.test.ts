@@ -595,6 +595,17 @@ test('the click sounds on its frame', (t) => {
   t.true(start > 3000 && start < 3005, String(start))
 })
 
+test('ending the latency check early stops the clicks still to come', (t) => {
+  const { sink, output, run } = streamOutput()
+  const check = output.calibrationEngine
+  check.clickAt(0.1, true)
+  check.clickAt(0.4, false)
+  run(0.05)
+  check.cancel()
+  run(0.5)
+  t.is(firstSound(sink.mono), -1)
+})
+
 test('the click is the one tDrums and tBand play, higher on the bar', (t) => {
   for (const accent of [true, false]) {
     const { sink, output, run } = streamOutput()

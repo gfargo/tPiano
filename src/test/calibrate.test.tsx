@@ -32,6 +32,7 @@ class FakeClock implements CalibrationEngine {
   }
 
   readonly clicks: Array<{ time: number; accent: boolean }> = []
+  cancelled = 0
 
   now(): number {
     return this.time
@@ -39,6 +40,10 @@ class FakeClock implements CalibrationEngine {
 
   clickAt(time: number, accent: boolean): void {
     this.clicks.push({ time, accent })
+  }
+
+  cancel(): void {
+    this.cancelled++
   }
 }
 
@@ -173,11 +178,14 @@ test('two taps in one read count as two', async (t) => {
 })
 
 test('Enter skips the check, and Ctrl+C quits', async (t) => {
-  const first = setup()
+  const clock = new FakeClock()
+  const first = setup(clock)
   await delay(20)
   first.stdin.write('\r')
   t.true(await eventually(() => first.results.length > 0))
   t.deepEqual(first.results, [{ result: 'skipped' }])
+  // The clicks still to come don't play on into tPiano.
+  t.is(clock.cancelled, 1)
   first.unmount()
   const second = setup()
   await delay(20)
