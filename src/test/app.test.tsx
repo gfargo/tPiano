@@ -1971,7 +1971,7 @@ for (const [columns, rows] of [
 
     t.regex(
       lastFrame() ?? '',
-      /↑ more above \(page (?<page>\d+) of \k<page>\)/v
+      /PgUp more above \(page (?<page>\d+) of \k<page>\)/v
     )
     for (const [keys] of helpSections().flatMap(([, keyRows]) => keyRows)) {
       t.true(seen.includes(keys), keys)
@@ -2004,6 +2004,33 @@ test('Page Up and Down turn the help, and ↑ ↓ still move the octave', async 
   t.true(await eventually(() => lastFrame()?.includes("A–' play")))
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes('page 1 of 3')))
+  unmount()
+})
+
+test('the help names Page Up and Down, the keys that turn it', async (t) => {
+  const { lastFrame, stdin, stdout, unmount } = renderApp()
+  resizeTo(stdout, 60, 20)
+  t.true(await reading(stdin))
+  stdin.write('?')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('PgDn more below (page 1 of 3)')
+    )
+  )
+  stdin.write(PAGE_DOWN)
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('PgUp PgDn more above and below (page 2 of 3)')
+    )
+  )
+  stdin.write(PAGE_DOWN)
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('PgUp more above (page 3 of 3)')
+    )
+  )
+  // ↑ ↓ move the octave here, so the help never offers them for its pages.
+  t.false(lastFrame()?.includes('↑ more above'))
   unmount()
 })
 

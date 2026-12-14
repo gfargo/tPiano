@@ -51,7 +51,7 @@ import {
   type Velocities,
 } from './notes.js'
 import { chordName } from './chords.js'
-import { helpFooter, helpFor, helpPageKey } from './help.js'
+import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
 import { KEYS, LOOP_ACTIONS } from './keys.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { Take, takeToMidi } from './take.js'
@@ -1051,7 +1051,12 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <HelpScreen {...helpProps} keyRelease={mode} page={shownHelpPage} />
+          <HelpScreen
+            {...helpProps}
+            keyRelease={mode}
+            page={shownHelpPage}
+            pageKeys={HELP_PAGE_KEYS}
+          />
         </Box>
       ) : (
         <PlayArea
