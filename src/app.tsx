@@ -44,7 +44,9 @@ import {
   clampOctave,
   DEFAULT_VELOCITIES,
   isInRange,
+  KEY_OFFSETS,
   MAX_OCTAVE,
+  midiFor,
   midiForKey,
   noteLabel,
   velocityFor,
@@ -321,6 +323,13 @@ export default function App({
     liveRef.current.sound = sound
     output.setSound?.(sound)
   }, [output, sound])
+
+  // Get the notes the letter keys play ready before they are pressed.
+  useEffect(() => {
+    output.prepare?.(
+      Object.values(KEY_OFFSETS).map((offset) => midiFor('C', octave) + offset)
+    )
+  }, [output, sound, octave])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
