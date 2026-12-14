@@ -233,7 +233,7 @@ export class Looper {
   private recording: Layer | undefined
   private readonly held = new Set<HeldNote>()
   /**
-  The pass the last block ended in, to notice a new one.
+  The pass last heard, to notice a new one.
   */
   private lastCycle = 0
   private scheduledTo = 0
@@ -619,6 +619,7 @@ export class Looper {
       return undefined
     }
 
+    this.followPass(heard)
     const raw = this.tickAt(heard)
     let tick = this.snap(raw)
     let cycle = 0
@@ -832,8 +833,28 @@ export class Looper {
     this.closeRecording()
     // Keep recording on top: each pass becomes its own layer.
     this.state = 'overdub'
-    this.lastCycle = this.cycleAt(this.engine.frame)
+    this.lastCycle = this.cycleAt(heard)
     this.changed()
+  }
+
+  /**
+  Overdubbing, each pass becomes its own layer once the next one is heard.
+  It goes by what is heard, not what is being mixed, as the notes do: a
+  note played in a pass's last moment, with the next pass already mixed,
+  belongs to the pass the player heard, and Delete takes it back with it.
+  */
+  private followPass(heard: number): void {
+    const cycle = this.cycleAt(heard)
+    if (!this.hasLoop || cycle <= this.lastCycle) {
+      return
+    }
+
+    if (this.state === 'overdub') {
+      // A new pass: what was just recorded becomes its own layer.
+      this.closeRecording()
+    }
+
+    this.lastCycle = cycle
   }
 
   /**
@@ -983,16 +1004,7 @@ export class Looper {
       this.scheduledTick = toTick
     }
 
-    if (this.hasLoop) {
-      const cycle = Math.floor(toTick / this.loopTicks)
-      if (this.state === 'overdub' && cycle > this.lastCycle) {
-        // A new pass: what was just recorded becomes its own layer.
-        this.closeRecording()
-      }
-
-      this.lastCycle = cycle
-    }
-
+    this.followPass(this.heard)
     if (this.muted) {
       return
     }
