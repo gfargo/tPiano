@@ -27,9 +27,17 @@ import {
   StreamOutput,
   type NoteSamples,
 } from '../audio/output.js'
+import { loadSampleSource, type SampleMode } from '../audio/sample-sets.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { ACCENT_VELOCITY, PLAIN_VELOCITY } from '../notes.js'
-import { biggestJump, FakeTime, RecordingSink, sine } from './helpers.js'
+import {
+  biggestJump,
+  FakeTime,
+  pitchOf,
+  RecordingSink,
+  saveTestSet,
+  sine,
+} from './helpers.js'
 
 const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
   file: (midi) => `/samples/${midi}.wav`,
@@ -823,4 +831,70 @@ test('the loop plays its notes with the sound being played', (t) => {
       .some((value) => value > 0.05)
   )
   t.true(sink.mono.slice(off + delay + 2000).every((value) => value === 0))
+})
+
+const sampleSet = (
+  t: { teardown: (function_: () => void) => void },
+  mode: SampleMode
+) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-output-'))
+  t.teardown(() => {
+    fs.rmSync(directory, { recursive: true, force: true })
+  })
+  saveTestSet(directory, 'hum', {
+    frequencies: [220],
+    kind: 'instrument',
+    notes: [57],
+  })
+  return loadSampleSource('hum', mode, { sampleRate: SAMPLE_RATE, directory })
+}
+
+test('the sampled sound plays the set at each key’s pitch, and dies away by itself', (t) => {
+  const { sink, output, run } = streamOutput()
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+  output.setSampled(sampleSet(t, 'pitched').instrument)
+  output.setSound('sampled')
+  output.noteOn(69)
+  run(0.2)
+  const heard = sink.mono.filter((value) => value !== 0)
+  t.true(heard.length > 2000)
+  const pitch = pitchOf(heard.slice(200, 2200), SAMPLE_RATE)
+  t.true(Math.abs(pitch - 440) < 15)
+  // A third of a second at A3 is a sixth of one an octave up: it ends
+  // without a release.
+  run(0.5)
+  t.deepEqual(ended, [69])
+  t.is(output.mixer.activeVoices, 0)
+})
+
+test('a key the set does not reach is silent', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.setSampled(sampleSet(t, 'keys').instrument)
+  output.setSound('sampled')
+  // Keys mode puts the one slice on middle C alone.
+  output.noteOn(61)
+  output.noteOn(59)
+  run(0.2)
+  t.true(sink.mono.every((value) => value === 0))
+  output.noteOn(60)
+  run(0.2)
+  t.true(sink.mono.some((value) => value !== 0))
+})
+
+test('without a set the sampled sound plays nothing, and a set can go', (t) => {
+  const { sink, output, run } = streamOutput()
+  output.setSound('sampled')
+  output.noteOn(60)
+  run(0.2)
+  t.true(sink.mono.every((value) => value === 0))
+  output.setSampled(sampleSet(t, 'pitched').instrument)
+  output.setSampled(undefined)
+  output.noteOn(62)
+  run(0.2)
+  t.true(sink.mono.every((value) => value === 0))
 })

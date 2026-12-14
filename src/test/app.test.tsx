@@ -3,73 +3,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { render } from 'ink-testing-library'
-import React from 'react'
-import App, { MIN_COLUMNS, MIN_ROWS, offerText, type AppProps } from '../app.js'
+import { MIN_COLUMNS, MIN_ROWS, offerText, type AppProps } from '../app.js'
 import { helpSections } from '../keys.js'
-import {
-  SilentOutput,
-  type NoteOutput,
-  type OutputEvents,
-} from '../audio/output.js'
+import { SilentOutput } from '../audio/output.js'
 import type { SoundName } from '../audio/sounds.js'
 import type { KeptLoop } from '../loop-file.js'
 import { BAR_TICKS, type Looper, type LoopEngine } from '../looper.js'
+import {
+  delay,
+  eventually,
+  reading,
+  recordingOutput,
+  renderApp,
+  reportReleases,
+} from './app-helpers.js'
 import { FakeLink, LINK_START, readMidi } from './helpers.js'
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-const POLL_MS = 10
-
-/**
-Whether `check` comes true within `ms`, counted as the time the test's own
-timers asked for rather than by the clock. On a busy machine every timer
-comes late, the app's own timers and renders with them: polls a few hundred
-milliseconds apart can use up seconds of the clock before the app has had
-its turn, so a deadline on the clock runs out first.
-*/
-const eventually = async (check: () => boolean | undefined, ms = 2000) => {
-  for (let waited = 0; !check() && waited < ms; waited += POLL_MS) {
-    // eslint-disable-next-line no-await-in-loop
-    await delay(POLL_MS)
-  }
-
-  return check() === true
-}
-
-/**
-Whether the app is reading its keys yet. Ink listens on stdin once `useInput`
-has started, in the same pass that starts the app's other effects, so a key
-written before then would be lost.
-*/
-const reading = async (stdin: { listenerCount(event: string): number }) =>
-  eventually(() => stdin.listenerCount('readable') > 0)
-
-/**
-Show the app that the terminal reports key releases, as one with key events
-does from its first key up, once it reads keys. Until the app has seen a
-release or a repeat it takes presses as plain characters and lets each key go
-about half a second after it was struck, so a test that holds a key for
-longer than that, as a busy machine can, would see it let go on its own.
-Space is the pedal, which plays nothing by itself.
-*/
-const reportReleases = async (stdin: {
-  listenerCount(event: string): number
-  write(data: string): void
-}) => {
-  if (!(await reading(stdin))) {
-    return false
-  }
-
-  stdin.write('\u{1B}[32u') // Space down
-  stdin.write('\u{1B}[32;1:3u') // Space up
-  return true
-}
-
-const renderApp = (props: AppProps = {}) => render(<App {...props} />)
 
 const PAGE_DOWN = '\u{1B}[6~'
 const PAGE_UP = '\u{1B}[5~'
@@ -307,68 +255,6 @@ const fakeLoopEngine = (): LoopEngine & {
     },
   }
   return engine
-}
-
-const recordingOutput = (
-  kind: NoteOutput['kind'] = 'stream',
-  loopEngine?: LoopEngine
-) => {
-  const events: string[] = []
-  // How hard each note was struck, in the order of its "on" event.
-  const velocities: Array<number | undefined> = []
-  // Every sound the app set, in order.
-  const sounds: SoundName[] = []
-  let listener: OutputEvents = {}
-  let listening = false
-  const output: NoteOutput = {
-    loopEngine,
-    kind,
-    name: kind === 'file' ? 'afplay' : 'sox',
-    canDamp: kind !== 'file',
-    // A file player has only the piano's own files.
-    ...(kind !== 'file' && {
-      setSound(sound: SoundName) {
-        sounds.push(sound)
-      },
-    }),
-    listen(next) {
-      listener = next
-      listening = true
-      return () => undefined
-    },
-    noteOn(midi, velocity) {
-      events.push(`on ${midi}`)
-      velocities.push(velocity)
-    },
-    noteOff(midi) {
-      events.push(`off ${midi}`)
-    },
-    stopAll() {
-      events.push('all off')
-    },
-    close() {
-      // Nothing to close.
-    },
-  }
-  return {
-    events,
-    velocities,
-    sounds,
-    output,
-    /**
-    Whether the app has started listening to the output's events.
-    */
-    listening: () => listening,
-    end(midi: number) {
-      listener.noteEnd?.(midi)
-    },
-    problem(text: string) {
-      listener.problem?.(text)
-    },
-    notice(text: string) {
-      listener.notice?.(text)
-    },
-  }
 }
 
 test('keys that arrive in one read all play', async (t) => {

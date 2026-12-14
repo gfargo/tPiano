@@ -14,7 +14,17 @@ import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
-import { installHint, SilentOutput, type NoteOutput } from './audio/output.js'
+import {
+  installHint,
+  SAMPLE_RATE,
+  SilentOutput,
+  type NoteOutput,
+} from './audio/output.js'
+import {
+  playedText,
+  type SampleMode,
+  type SampleSource,
+} from './audio/sample-sets.js'
 import {
   RINGS_OUT,
   SOUND_LABELS,
@@ -32,6 +42,11 @@ import Keyboard, {
   type KeyState,
 } from './components/keyboard.js'
 import PianoRoll, { rollHeight } from './components/piano-roll.js'
+import SamplePicker, {
+  PICKER_FOOTER,
+  useSamplePicker,
+  type PickerState,
+} from './components/sample-picker.js'
 import {
   BAR_TICKS,
   Looper,
@@ -135,6 +150,24 @@ export type AppProps = {
   */
   readonly onSoundChange?: (sound: SoundName) => string | undefined
   /**
+  The sample set the `sampled` sound plays, loaded at the start from
+  --slices or the settings file. I picks another.
+  */
+  readonly sampled?: SampleSource
+  /**
+  Where I looks for sample sets. Default: the slices folder every app
+  shares.
+  */
+  readonly sampleDirectory?: string
+  /**
+  Keeps a sample set picked with I, and how it plays. Returns why it
+  couldn't, if it couldn't.
+  */
+  readonly onSampledChange?: (choice: {
+    name: string
+    mode: SampleMode
+  }) => string | undefined
+  /**
   Told what to say once the piano has closed: where a take still being
   recorded was saved.
   */
@@ -194,6 +227,7 @@ const ONE_PRESS_KEYS: Readonly<Record<string, string>> = {
   '`': 'r',
   c: 'c',
   v: 'v',
+  i: 'i',
 }
 
 const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
@@ -235,6 +269,9 @@ export default function App({
   // Piano unless another sound is asked for.
   sound: wantedSound,
   onSoundChange,
+  sampled: initialSampled,
+  sampleDirectory,
+  onSampledChange,
   onClosed,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
@@ -265,10 +302,10 @@ export default function App({
   })
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
-  // A player that plays the piano's files as they are has only the piano.
   const [sound, setSound] = useState<SoundName>(() =>
-    output.setSound ? (wantedSound ?? 'piano') : 'piano'
+    startingSound(wantedSound, output, initialSampled)
   )
+  const [sampled, setSampled] = useState(initialSampled)
   // Bumped to redraw when the loop changes or moves on.
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
@@ -308,6 +345,7 @@ export default function App({
     // Whether the key being passed to the tracker was struck with Shift.
     accent: false,
     sound,
+    sampled,
     // The take being recorded with C, if any.
     take: undefined as Take | undefined,
   })
@@ -319,8 +357,9 @@ export default function App({
 
   useEffect(() => {
     liveRef.current.sound = sound
+    output.setSampled?.(sampled?.instrument)
     output.setSound?.(sound)
-  }, [output, sound])
+  }, [output, sound, sampled])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
@@ -716,23 +755,58 @@ export default function App({
       return
     }
 
+    // The sampled sound comes round once a set has been picked.
+    const { sampled: source } = liveRef.current
+    const sounds = SOUNDS.filter(
+      (each) => each !== 'sampled' || source !== undefined
+    )
     const next =
-      SOUNDS[(SOUNDS.indexOf(liveRef.current.sound) + 1) % SOUNDS.length]!
+      sounds[(sounds.indexOf(liveRef.current.sound) + 1) % sounds.length]!
     liveRef.current.sound = next
     setSound(next)
     const problem = onSoundChange?.(next)
-    const text = `Sound: ${SOUND_LABELS[next]}`
+    const text = `Sound: ${soundLabel(next, source)}`
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
 
+  // Play a set picked with I, and keep the choice.
+  const playSet = (source: SampleSource) => {
+    liveRef.current.sampled = source
+    liveRef.current.sound = 'sampled'
+    setSampled(source)
+    setSound('sampled')
+    const problem = onSampledChange?.({ name: source.name, mode: source.mode })
+    const text = `Sound: ${soundLabel('sampled', source)}, ${playedText(source)}`
+    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+  }
+
+  const samplePicker = useSamplePicker({
+    directory: sampleDirectory,
+    sampleRate: SAMPLE_RATE,
+    playing: () => liveRef.current.sampled,
+    onChosen: playSet,
+    say: setMessage,
+  })
+
+  // I opens the sample sets, on the one playing now.
+  const openPicker = () => {
+    if (output.setSound) {
+      setShowHelp(false)
+      samplePicker.open()
+    } else {
+      setMessage(otherSoundsText(output))
+    }
+  }
+
   // Letters that act once a press: R (or `) moves the roll on, C starts or
-  // saves a take, V moves on to the next sound.
+  // saves a take, V moves on to the next sound, I opens the sample sets.
   const onePress: Record<string, () => void> = {
     r() {
       changeRoll(nextRollSetting(liveRef.current.roll))
     },
     c: toggleTake,
     v: nextSound,
+    i: openPicker,
   }
 
   // Holding one of them where releases are estimated sends a stream of it:
@@ -939,7 +1013,15 @@ export default function App({
   useInput((input, key) => {
     for (const [character, characterKey] of splitKeys(input, key)) {
       const step = showHelp ? helpPageKey(characterKey) : 0
-      if (step !== 0) {
+      // The picker takes the presses; releases still let go of notes, and
+      // Ctrl keys still suspend.
+      if (
+        samplePicker.isOpen() &&
+        characterKey.eventType !== 'release' &&
+        !characterKey.ctrl
+      ) {
+        samplePicker.input(character, characterKey)
+      } else if (step !== 0) {
         // Two presses in one read turn two pages. The window may have left
         // the help fewer pages since the last one.
         setHelpPage((previous) =>
@@ -1032,6 +1114,7 @@ export default function App({
               sustain,
               taking,
               sound,
+              sampled,
             })}
             octave={octave}
             sustain={sustain}
@@ -1044,7 +1127,20 @@ export default function App({
         </Text>
         <ChordName notes={playing} />
       </Box>
-      {showHelp ? (
+      {samplePicker.state ? (
+        <Box
+          flexDirection="column"
+          flexGrow={1}
+          marginTop={roomy ? 1 : 0}
+          overflow="hidden"
+        >
+          <SamplePicker
+            state={samplePicker.state}
+            playing={playingSet(sound, sampled)}
+            rows={helpProps.height}
+          />
+        </Box>
+      ) : showHelp ? (
         <Box
           flexDirection="column"
           flexGrow={1}
@@ -1074,7 +1170,12 @@ export default function App({
           notice={sync ? restingWith(syncStatus(sync), notice) : notice}
         />
         <Text dimColor wrap="truncate-end">
-          {showHelp ? helpFooter(helpPages) : footer(width - 2)}
+          {bottomLine({
+            picker: samplePicker.state,
+            showHelp,
+            helpPages,
+            width: width - 2,
+          })}
         </Text>
       </Box>
     </Box>
@@ -1407,6 +1508,57 @@ const soundMissing = (
     : otherSoundsText(output)
 
 /**
+The sound the keys start on: the one asked for, unless the player has only
+the piano, which plays its files as they are, or it's the sampled sound
+with no set to play.
+*/
+const startingSound = (
+  wanted: SoundName | undefined,
+  output: NoteOutput,
+  sampled: SampleSource | undefined
+): SoundName =>
+  wanted === undefined ||
+  output.setSound === undefined ||
+  (wanted === 'sampled' && sampled === undefined)
+    ? 'piano'
+    : wanted
+
+/**
+The sample set playing now, if the sampled sound is.
+*/
+const playingSet = (
+  sound: SoundName,
+  sampled: SampleSource | undefined
+): string | undefined => (sound === 'sampled' ? sampled?.name : undefined)
+
+/**
+The line under everything: the picker's keys, the help's, or the piano's.
+*/
+const bottomLine = ({
+  picker,
+  showHelp,
+  helpPages,
+  width,
+}: {
+  readonly picker: PickerState | undefined
+  readonly showHelp: boolean
+  readonly helpPages: number
+  readonly width: number
+}): string =>
+  picker ? PICKER_FOOTER : showHelp ? helpFooter(helpPages) : footer(width)
+
+/**
+What messages call a sound: a sample set by its name.
+*/
+const soundLabel = (
+  sound: SoundName,
+  sampled: SampleSource | undefined
+): string =>
+  sound === 'sampled' && sampled
+    ? `${sampled.name} (sampled, ${sampled.mode})`
+    : SOUND_LABELS[sound]
+
+/**
 Shorter names for the sounds, for a narrow header.
 */
 const SHORT_LABELS: Record<SoundName, string> = {
@@ -1423,6 +1575,10 @@ type HeaderOptions = {
   readonly sustain: boolean
   readonly taking: Taking
   readonly sound: SoundName
+  /**
+  The sample set the sampled sound plays.
+  */
+  readonly sampled?: { readonly name: string }
 }
 
 /**
@@ -1436,6 +1592,7 @@ export const headerLayout = ({
   sustain,
   taking,
   sound,
+  sampled,
 }: HeaderOptions): { title: boolean; label?: string } => {
   const state = `octave ${octave}  sustain ${sustain ? 'on' : 'off'}${
     taking === 'off' ? '' : '  ● take'
@@ -1446,10 +1603,12 @@ export const headerLayout = ({
     return { title: fits(undefined) }
   }
 
-  const full = SOUND_LABELS[sound]
+  const named = sound === 'sampled' && sampled !== undefined
+  const full = named ? `${sampled.name} (sampled)` : SOUND_LABELS[sound]
+  const short = named ? sampled.name : SHORT_LABELS[sound]
   return fits(full)
     ? { title: true, label: full }
-    : { title: fits(SHORT_LABELS[sound]), label: SHORT_LABELS[sound] }
+    : { title: fits(short), label: short }
 }
 
 type HeaderStateProps = {

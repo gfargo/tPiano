@@ -72,6 +72,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   roll: { keys: [{ char: 'r' }, { char: '`' }], label: 'Piano roll layout' },
   take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
+  samples: { keys: [{ char: 'i' }], label: 'Play a sample set' },
 }
 
 /**
@@ -150,6 +151,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         keys: 'M  C  V',
         text: 'mute, record or save a take, next sound',
       },
+      { keys: 'I', text: 'play a sample set from tSampler' },
       { keys: [['silence']], text: 'all notes off, or close this help' },
       { keys: [['help']], text: 'show or hide this help' },
       { keys: [['suspend']], text: 'suspend (type fg to come back)' },

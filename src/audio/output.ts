@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import { clickSounds } from '@gfargo/tsoundkit/click'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
   filePlayers,
   isOnPath,
@@ -138,6 +139,11 @@ export type NoteOutput = {
   */
   setSound?(sound: SoundName): void
   /**
+  The sample set the `sampled` sound plays, or none. Outputs with `setSound`
+  have it too.
+  */
+  setSampled?(instrument: SampledInstrument | undefined): void
+  /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
@@ -226,6 +232,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What notes are played with.
   */
   private sound: SoundName = 'piano'
+  /**
+  What the `sampled` sound plays.
+  */
+  private sampled: SampledInstrument | undefined
 
   constructor(options: StreamOutputOptions) {
     this.samples = options.samples
@@ -324,6 +334,14 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     // takes a few times as long as the notes after it: do that now, not on
     // the next key press.
     this.noteFor(60)
+  }
+
+  /**
+  Play `instrument` for the `sampled` sound, from the next note on. Without
+  one, `sampled` plays nothing.
+  */
+  setSampled(instrument: SampledInstrument | undefined): void {
+    this.sampled = instrument
   }
 
   scheduleNote(midi: number, on: number, off: number, velocity: number): void {
@@ -427,12 +445,16 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   }
 
   /**
-  A note of the sound being played: the piano's from its samples, the
-  others rendered.
+  A note of the sound being played: the piano's from its samples, a sample
+  set's from its slices, the others rendered. Undefined for a key the sound
+  has nothing for, which plays nothing.
   */
   private noteFor(midi: number): SoundNote | undefined {
-    if (this.sound === 'piano') {
-      const samples = this.samples.sound(midi, this.sampleRate)
+    if (this.sound === 'piano' || this.sound === 'sampled') {
+      const samples =
+        this.sound === 'piano'
+          ? this.samples.sound(midi, this.sampleRate)
+          : this.sampled?.soundFor(midi)
       return samples ? { samples } : undefined
     }
 

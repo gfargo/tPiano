@@ -1,0 +1,232 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'ava'
+import {
+  isSampleMode,
+  isSetName,
+  KEYS_FIRST_NOTE,
+  listSampleSets,
+  loadSampleSource,
+  playedText,
+  setText,
+  sourceText,
+} from '../audio/sample-sets.js'
+import { SAMPLE_RATE } from '../audio/output.js'
+import { RINGS_OUT, SOUND_PROGRAMS, SOUND_RELEASES } from '../audio/sounds.js'
+import { pitchOf, saveTestSet } from './helpers.js'
+
+const folder = (t: { teardown: (function_: () => void) => void }) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-sets-'))
+  t.teardown(() => {
+    fs.rmSync(directory, { recursive: true, force: true })
+  })
+  return directory
+}
+
+const peak = (samples: Float32Array): number => {
+  let loudest = 0
+  for (const value of samples) {
+    loudest = Math.max(loudest, Math.abs(value))
+  }
+
+  return loudest
+}
+
+/**
+Whether a sound is at `hertz`, within 3 %, measured past its fade in.
+*/
+const isAt = (sound: Float32Array | undefined, hertz: number): boolean => {
+  const pitch = sound && pitchOf(sound.subarray(500, 3000), SAMPLE_RATE)
+  return pitch !== undefined && Math.abs(pitch - hertz) < hertz * 0.03
+}
+
+const A3 = 220
+const A4 = 440
+
+test('lists sets made to play as notes first, with their notes', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'drums', { frequencies: [100, 200, 300] })
+  saveTestSet(directory, 'hum', {
+    frequencies: [A3],
+    kind: 'instrument',
+    notes: [57],
+  })
+  saveTestSet(directory, 'choir', {
+    frequencies: [A3, A4],
+    kind: 'instrument',
+    notes: [69, 57],
+  })
+  const sets = listSampleSets(directory)
+  t.deepEqual(
+    sets.map(({ name }) => name).slice(2),
+    ['drums'],
+    'hits come last'
+  )
+  t.deepEqual(
+    sets
+      .slice(0, 2)
+      .map(({ name }) => name)
+      .toSorted(),
+    ['choir', 'hum']
+  )
+  const text = Object.fromEntries(sets.map((set) => [set.name, setText(set)]))
+  t.is(text['hum'], 'instrument, 1 slice, at A3')
+  t.is(text['choir'], 'instrument, 2 slices, A3–A4')
+  t.is(text['drums'], 'hits, 3 slices')
+})
+
+test('a missing slices folder lists nothing', (t) => {
+  const nowhere = path.join(folder(t), 'nowhere')
+  t.deepEqual(listSampleSets(nowhere), [])
+})
+
+test('only a plain folder name is a set name', (t) => {
+  t.true(isSetName('hum'))
+  t.true(isSetName('my hum-2'))
+  for (const name of ['', ' ', '.', '..', '../hum', 'a/b', String.raw`a\b`]) {
+    t.false(isSetName(name), `"${name}"`)
+  }
+
+  t.true(isSampleMode('pitched'))
+  t.true(isSampleMode('keys'))
+  t.false(isSampleMode('drums'))
+})
+
+test('pitched: a slice plays on every key, at the key’s pitch', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'hum', {
+    frequencies: [A3],
+    kind: 'instrument',
+    notes: [57],
+  })
+  const source = loadSampleSource('hum', 'pitched', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(source.mode, 'pitched')
+  t.is(source.kind, 'instrument')
+  // 36 semitones either side of A3.
+  t.is(source.lowest, 21)
+  t.is(source.highest, 93)
+  t.is(sourceText(source), 'pitched from A3, A0–A6')
+  const sound = (midi: number) => source.instrument.soundFor(midi)
+  for (const [midi, hertz] of [
+    [57, A3],
+    [69, A4],
+    [45, 110],
+  ] as const) {
+    t.true(isAt(sound(midi), hertz), `${midi}`)
+  }
+
+  // Past its range a key plays nothing rather than failing.
+  t.is(sound(94), undefined)
+  t.is(sound(127), undefined)
+  t.is(sound(-1), undefined)
+})
+
+test('pitched: slices with notes each cover the keys nearest them', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'two', {
+    frequencies: [A3, 660],
+    kind: 'instrument',
+    notes: [57, 76],
+  })
+  const source = loadSampleSource('two', 'pitched', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.deepEqual(source.instrument.roots, [57, 76])
+  t.is(sourceText(source), 'pitched from A3 E5, A0–C8')
+  // E5 plays its own slice as it is.
+  t.true(isAt(source.instrument.soundFor(76), 660))
+})
+
+test('pitched: a set with no notes plays its first slice from middle C', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'drums', { frequencies: [A3, A4] })
+  const source = loadSampleSource('drums', 'pitched', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(source.kind, 'hits')
+  t.deepEqual(source.instrument.roots, [60])
+  t.true(isAt(source.instrument.soundFor(60), A3))
+})
+
+test('keys: each slice is on a key of its own, from middle C', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'kit', { frequencies: [200, 400, 800] })
+  const source = loadSampleSource('kit', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(KEYS_FIRST_NOTE, 60)
+  t.is(source.lowest, 60)
+  t.is(source.highest, 62)
+  t.is(sourceText(source), '3 slices on C4–D4')
+  for (const [index, hertz] of [200, 400, 800].entries()) {
+    t.true(isAt(source.instrument.soundFor(60 + index), hertz))
+  }
+
+  t.is(source.instrument.soundFor(59), undefined)
+  t.is(source.instrument.soundFor(63), undefined)
+})
+
+test('a set plays about as loud as the piano, however it was recorded', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'loud', { frequencies: [A3], level: 0.99 })
+  saveTestSet(directory, 'quiet', { frequencies: [A3], level: 0.05 })
+  saveTestSet(directory, 'whisper', { frequencies: [A3], level: 0.001 })
+  const level = (name: string) =>
+    peak(
+      loadSampleSource(name, 'keys', {
+        sampleRate: SAMPLE_RATE,
+        directory,
+      }).instrument.soundFor(60)!
+    )
+  t.true(Math.abs(level('loud') - 0.5) < 0.02)
+  t.true(Math.abs(level('quiet') - 0.5) < 0.02)
+  // A near-silent set is turned up only so far.
+  t.true(level('whisper') < 0.02)
+})
+
+test('a set that has gone, or is silent, says why', (t) => {
+  const directory = folder(t)
+  const options = { sampleRate: SAMPLE_RATE, directory }
+  t.throws(() => loadSampleSource('gone', 'pitched', options), {
+    message: 'not a slice set',
+  })
+  t.throws(() => loadSampleSource('../elsewhere', 'pitched', options), {
+    message: 'not a slice set',
+  })
+  saveTestSet(directory, 'silent', { frequencies: [A3], level: 0 })
+  t.throws(() => loadSampleSource('silent', 'pitched', options), {
+    message: 'it is silent',
+  })
+  saveTestSet(directory, 'broken', { frequencies: [A3] })
+  fs.rmSync(path.join(directory, 'broken', '01.wav'))
+  t.throws(() => loadSampleSource('broken', 'pitched', options), {
+    message: /^01\.wav: /v,
+  })
+})
+
+test('slices that cannot be read are named, and the rest still play', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'kit', { frequencies: [200, 400] })
+  fs.writeFileSync(path.join(directory, 'kit', '02.wav'), 'not a wav')
+  const source = loadSampleSource('kit', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(source.problems.length, 1)
+  t.regex(source.problems[0]!, /^02\.wav: /v)
+  t.is(sourceText(source), '1 slice on C4')
+  t.is(playedText(source), "1 slice on C4. 1 slice couldn't be read")
+})
+
+test('the sampled sound rings out like the piano and saves as the piano', (t) => {
+  t.true(RINGS_OUT.sampled)
+  t.is(SOUND_PROGRAMS.sampled, SOUND_PROGRAMS.piano)
+  t.is(SOUND_RELEASES.sampled, SOUND_RELEASES.piano)
+})

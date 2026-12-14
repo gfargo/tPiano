@@ -1,0 +1,264 @@
+import type { Key } from 'ink'
+import React, { useRef, useState } from 'react'
+import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import {
+  listSampleSets,
+  loadSampleSource,
+  setText,
+  type SampleMode,
+  type SampleSetInfo,
+  type SampleSource,
+} from '../audio/sample-sets.js'
+
+/**
+The picker I opens: the saved sample sets, which one is marked, and how
+the keys will play it.
+*/
+export type PickerState = {
+  readonly sets: readonly SampleSetInfo[]
+  readonly index: number
+  readonly mode: SampleMode
+  /**
+  Where the sets were looked for, named when there are none.
+  */
+  readonly directory: string
+}
+
+/**
+What a key does in the picker: move or switch the mode, close it, or play
+a set.
+*/
+export type PickerStep =
+  | { kind: 'move'; state: PickerState }
+  | { kind: 'close' }
+  | { kind: 'choose'; name: string; mode: SampleMode }
+  | { kind: 'none' }
+
+/**
+What the picker says each mode does.
+*/
+export const MODE_TEXT: Record<SampleMode, string> = {
+  pitched: 'pitched: one sound on every key, higher or lower',
+  keys: 'keys: a slice on each key, from middle C up',
+}
+
+/**
+The footer under the picker.
+*/
+export const PICKER_FOOTER =
+  '↑ ↓ choose  Tab pitched / keys  Enter play  Esc close'
+
+/**
+What `input` does in the picker. ↑ and ↓ move, and keep moving while held,
+Tab switches between pitched and keys, Enter plays the marked set, and Esc
+or I closes it.
+*/
+export const pickerKey = (
+  state: PickerState,
+  input: string,
+  key: Key
+): PickerStep => {
+  // Holding I to open the picker mustn't close it again.
+  if (key.eventType === 'repeat' && !key.upArrow && !key.downArrow) {
+    return { kind: 'none' }
+  }
+
+  if (key.escape || input.toLowerCase() === 'i') {
+    return { kind: 'close' }
+  }
+
+  if (key.tab) {
+    return {
+      kind: 'move',
+      state: { ...state, mode: state.mode === 'pitched' ? 'keys' : 'pitched' },
+    }
+  }
+
+  const last = state.sets.length - 1
+  if (key.upArrow || key.downArrow) {
+    const step = key.upArrow ? -1 : 1
+    return {
+      kind: 'move',
+      state: {
+        ...state,
+        index: Math.max(0, Math.min(last, state.index + step)),
+      },
+    }
+  }
+
+  if (key.return) {
+    const set = state.sets[state.index]
+    return set === undefined
+      ? { kind: 'close' }
+      : { kind: 'choose', name: set.name, mode: state.mode }
+  }
+
+  return { kind: 'none' }
+}
+
+export type SamplePickerOptions = {
+  /**
+  Where sets are saved. Default: the folder every app shares.
+  */
+  readonly directory?: string
+  /**
+  The rate a set is loaded at: the mixer's.
+  */
+  readonly sampleRate: number
+  /**
+  The set playing now, which the picker opens on.
+  */
+  readonly playing: () => SampleSource | undefined
+  /**
+  A set was picked and loaded.
+  */
+  readonly onChosen: (source: SampleSource) => void
+  /**
+  A line for the status line, or undefined to clear it.
+  */
+  readonly say: (text: string | undefined) => void
+}
+
+/**
+The picker's state and keys. While it's open it takes the keys given to
+`input`; Enter loads the marked set and closes it, or says why the set
+can't play and stays open for another.
+*/
+export const useSamplePicker = ({
+  directory,
+  sampleRate,
+  playing,
+  onChosen,
+  say,
+}: SamplePickerOptions) => {
+  const [state, setState] = useState<PickerState | undefined>()
+  // Two keys in one read both see the first one's change.
+  const liveRef = useRef<PickerState | undefined>(undefined)
+  const change = (next: PickerState | undefined) => {
+    liveRef.current = next
+    setState(next)
+  }
+
+  const choose = (folder: string, name: string, mode: SampleMode) => {
+    let source: SampleSource
+    try {
+      source = loadSampleSource(name, mode, { sampleRate, directory: folder })
+    } catch (error) {
+      say(`Couldn't play ${name}: ${(error as Error).message}`)
+      return
+    }
+
+    change(undefined)
+    onChosen(source)
+  }
+
+  return {
+    state,
+    isOpen: () => liveRef.current !== undefined,
+    open() {
+      const folder = directory ?? slicesDirectory()
+      const sets = listSampleSets(folder)
+      const current = playing()
+      change({
+        sets,
+        index: Math.max(
+          0,
+          sets.findIndex((set) => set.name === current?.name)
+        ),
+        mode: current?.mode ?? 'pitched',
+        directory: folder,
+      })
+      say(undefined)
+    },
+    input(input: string, key: Key) {
+      const now = liveRef.current
+      if (now === undefined) {
+        return
+      }
+
+      const step = pickerKey(now, input, key)
+      switch (step.kind) {
+        case 'move': {
+          change(step.state)
+          break
+        }
+
+        case 'close': {
+          change(undefined)
+          break
+        }
+
+        case 'choose': {
+          choose(now.directory, step.name, step.mode)
+          break
+        }
+
+        case 'none': {
+          break
+        }
+      }
+    },
+  }
+}
+
+type SamplePickerProps = {
+  readonly state: PickerState
+  /**
+  The set playing now, marked in the list.
+  */
+  readonly playing?: string
+  readonly rows: number
+}
+
+/**
+The sample sets to pick from, with as many rows as fit around the marked
+one.
+*/
+export default function SamplePicker({
+  state,
+  playing,
+  rows,
+}: SamplePickerProps) {
+  const { sets, index, mode, directory } = state
+  if (sets.length === 0) {
+    return (
+      <Box flexDirection="column">
+        <Text bold>Play a sample set</Text>
+        <Text>No sample sets saved in {directory} yet.</Text>
+        <Text dimColor>
+          Record and cut one in tSampler, then press I again.
+        </Text>
+      </Box>
+    )
+  }
+
+  // The title and the mode take two rows.
+  const room = Math.max(1, rows - 2)
+  const first = Math.max(
+    0,
+    Math.min(sets.length - room, index - Math.floor(room / 2))
+  )
+  const shown = sets.slice(first, first + room)
+  return (
+    <Box flexDirection="column">
+      <Text bold>Play a sample set</Text>
+      <Text wrap="truncate-end">
+        <Text color="cyan">{MODE_TEXT[mode]}</Text>
+        <Text dimColor>{'  (Tab switches)'}</Text>
+      </Text>
+      {shown.map((set, place) => {
+        const marked = first + place === index
+        return (
+          <Text key={set.name} wrap="truncate-end">
+            <Text bold={marked} color={marked ? 'cyan' : undefined}>
+              {`${marked ? '›' : ' '} ${set.name}`}
+            </Text>
+            <Text dimColor>{`  ${setText(set)}`}</Text>
+            {set.name === playing ? <Text>{'  ♪ playing'}</Text> : null}
+          </Text>
+        )
+      })}
+    </Box>
+  )
+}

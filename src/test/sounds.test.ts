@@ -45,7 +45,7 @@ const peak = (samples: Float32Array): number => {
 const frequencyOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
 test('the piano comes first, then the other sounds', (t) => {
-  t.deepEqual(SOUNDS, ['piano', 'electric-piano', 'organ', 'pad'])
+  t.deepEqual(SOUNDS, ['piano', 'electric-piano', 'organ', 'pad', 'sampled'])
   t.true(isSound('organ'))
   t.false(isSound('harpsichord'))
   t.is(SOUND_PROGRAMS.piano, 0)

@@ -6,9 +6,15 @@ import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
 import { settingsPath } from '@gfargo/tsoundkit/settings'
+import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
+import {
+  loadSampleSource,
+  type SampleMode,
+  type SampleSource,
+} from './audio/sample-sets.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
@@ -22,6 +28,7 @@ import { SYNC_APP, type BeatLink } from './sync.js'
 
 const settingsFile = settingsPath(APP)
 const loopFile = loopPath(APP)
+const slicesFolder = slicesDirectory()
 
 /**
 Read the flags. A flag typed twice is named in one line, not a stack trace.
@@ -58,9 +65,15 @@ const cli = readFlags(() =>
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
                    small one). R or ${'`'} changes it and keeps your choice.
-    --sound        What the keys play: piano, electric-piano, organ or pad
-                   (default piano). V changes it and keeps your choice.
-                   The other sounds need a player that streams audio.
+    --sound        What the keys play: piano, electric-piano, organ, pad or
+                   sampled (default piano). V changes it and keeps your
+                   choice. The other sounds need a player that streams audio.
+    --slices       Play a sample set saved in tSampler, by its name (the
+                   sampled sound). I picks one and keeps your choice.
+    --slice-mode   How the keys play the set: pitched (default: its sound on
+                   every key, higher or lower; slices with a note each cover
+                   the keys nearest it) or keys (slice 1 on middle C, slice 2
+                   on the key above, and so on)
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
@@ -95,13 +108,22 @@ const cli = readFlags(() =>
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
 
+  Sample sets
+    Sets recorded and cut in tSampler are saved in
+    ${slicesFolder}
+    (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). I lists
+    them, sets made to play as notes first: ↑ ↓ choose, Tab switches between
+    pitched and keys, Enter plays the set. V then goes round to it too.
+    Keys the set can't reach are silent, and loops and takes save as MIDI
+    with the piano in its place.
+
   Settings
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo, roll and sound. Typed options win over the file.
-    A file with a mistake in its JSON is copied to settings.json.bak before
-    R, V, 8 or --calibrate save into it.
+    quantize, click, undo, roll, sound, slices and sliceMode. Typed options
+    win over the file. A file with a mistake in its JSON is copied to
+    settings.json.bak before R, V, I, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -134,6 +156,8 @@ const cli = readFlags(() =>
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
     V                           next sound: piano, electric piano, organ, pad
+                                and a sample set picked with I
+    I                           play a sample set from tSampler
     9                           save the loop as a MIDI file (tpiano-loop.mid,
                                 never over an existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
@@ -170,7 +194,12 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     click: cli.flags.click,
     undo: cli.flags.undo,
     roll: cli.flags.roll,
-    sound: cli.flags.sound,
+    // A set typed with --slices is the sound, unless --sound says otherwise.
+    sound:
+      cli.flags.sound ??
+      (cli.flags.slices === undefined ? undefined : 'sampled'),
+    slices: cli.flags.slices,
+    sliceMode: cli.flags.sliceMode,
     mute: cli.flags.mute,
     output: cli.flags.output,
     stream: cli.flags.stream,
@@ -187,6 +216,40 @@ if (cli.flags.lastLoop && cli.flags.fresh) {
 if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
+}
+
+// The sample set the sampled sound plays: one typed has to play, one kept
+// from last time that has gone leaves the piano playing.
+let sampled: SampleSource | undefined
+let sampleProblem: string | undefined
+if (options.slices !== undefined) {
+  try {
+    sampled = loadSampleSource(options.slices, options.sliceMode, {
+      sampleRate: SAMPLE_RATE,
+      directory: slicesFolder,
+    })
+  } catch (error) {
+    const reason = (error as Error).message
+    if (cli.flags.slices !== undefined) {
+      console.error(
+        reason === 'not a slice set'
+          ? `--slices: there's no sample set called "${options.slices}" in ${slicesFolder}`
+          : `--slices: couldn't play "${options.slices}": ${reason}`
+      )
+      process.exit(1)
+    }
+
+    sampleProblem =
+      reason === 'not a slice set'
+        ? `The sample set "${options.slices}" isn't there any more`
+        : `Couldn't play the sample set "${options.slices}" (${reason})`
+  }
+}
+
+const sound =
+  sampled === undefined && options.sound === 'sampled' ? 'piano' : options.sound
+if (sound !== options.sound) {
+  sampleProblem = `${sampleProblem ?? 'No sample set is picked yet'}, so tPiano plays the piano. I picks a set`
 }
 
 // The loop kept from last time, with the tempo, grid and click typed now
@@ -210,8 +273,10 @@ const samples = new SampleLibrary(
 // takes a few times as long as the notes after it: do that now, not on the
 // first key press.
 samples.sound(60, SAMPLE_RATE)
-if (options.sound !== 'piano') {
-  synthNote(options.sound, 60, SAMPLE_RATE)
+if (sound === 'sampled') {
+  sampled?.instrument.soundFor(60)
+} else if (sound !== 'piano') {
+  synthNote(sound, 60, SAMPLE_RATE)
 }
 
 const prefer = options.output
@@ -297,6 +362,10 @@ if (settingsProblems.length > 0) {
   notice = notice === undefined ? problem : `${problem}. ${notice}`
 }
 
+if (sampleProblem !== undefined) {
+  notice = notice === undefined ? sampleProblem : `${sampleProblem}. ${notice}`
+}
+
 const loopProblem =
   kept.problem ??
   (lastLoop === undefined && cli.flags.lastLoop
@@ -339,6 +408,12 @@ should know about it, if anything.
 const keep = (values: Parameters<typeof keepSettings>[1]) =>
   keepSettings(settingsFile, values).text
 
+/**
+Keep a sample set picked with I, and how it plays, as the sound.
+*/
+const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
+  keep({ sound: 'sampled', slices: name, sliceMode: mode })
+
 // What to say once the piano has closed, such as where a take was saved.
 const closingWords: string[] = []
 // A closed terminal has nobody to say it to.
@@ -362,7 +437,9 @@ const app = render(
     notice={notice}
     sync={sync}
     roll={options.roll}
-    sound={options.sound}
+    sound={sound}
+    sampled={sampled}
+    sampleDirectory={slicesFolder}
     lastLoop={lastLoop}
     openLastLoop={openLastLoop}
     keepLoop={
@@ -394,7 +471,8 @@ const app = render(
     }
     onRollChange={(roll) => keep({ roll })}
     onQuantizeChange={(quantize) => keep({ quantize })}
-    onSoundChange={(sound) => keep({ sound })}
+    onSoundChange={(next) => keep({ sound: next })}
+    onSampledChange={keepSampled}
     onClosed={(text) => {
       closingWords.push(text)
     }}

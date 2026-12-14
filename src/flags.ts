@@ -1,3 +1,4 @@
+import { isSampleMode, isSetName, SAMPLE_MODES } from './audio/sample-sets.js'
 import { isSound, SOUNDS } from './audio/sounds.js'
 import { isRollSetting, ROLL_SETTINGS } from './roll-layout.js'
 
@@ -32,6 +33,26 @@ export const soundProblem = (value: string | undefined): string | undefined =>
   value === undefined || isSound(value)
     ? undefined
     : `--sound must be ${SOUNDS.slice(0, -1).join(', ')} or ${SOUNDS.at(-1)!}`
+
+/**
+Checks --slices, a sample set's name. Returns why it can't be used, or
+nothing when it is fine or not set.
+*/
+export const slicesProblem = (value: string | undefined): string | undefined =>
+  value === undefined || isSetName(value)
+    ? undefined
+    : '--slices must be the name of a sample set, not a path'
+
+/**
+Checks --slice-mode. Returns why it can't be used, or nothing when it is
+fine or not set.
+*/
+export const sliceModeProblem = (
+  value: string | undefined
+): string | undefined =>
+  value === undefined || isSampleMode(value)
+    ? undefined
+    : `--slice-mode must be ${SAMPLE_MODES.join(' or ')}`
 
 /**
 Checks a flag in seconds, such as --latency. Returns why it can't be used,

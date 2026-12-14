@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
 import type { Clock, Sink, Timers } from '@gfargo/tsoundkit/stream'
 import {
   retempo,
@@ -270,4 +271,53 @@ export const readMidi = (data: Uint8Array) => {
   }
 
   return { header, track: buffer.toString('latin1', 14, 18), events }
+}
+
+export type TestSet = {
+  /**
+  Each slice's pitch in Hz, one slice each: a sine a third of a second
+  long.
+  */
+  frequencies: readonly number[]
+  kind?: SliceKind
+  notes?: ReadonlyArray<number | undefined>
+  level?: number
+  sampleRate?: number
+}
+
+/**
+Save a sample set of sines into `directory`, as tSampler would. Returns its
+folder name.
+*/
+export const saveTestSet = (
+  directory: string,
+  name: string,
+  { frequencies, kind, notes, level = 0.8, sampleRate = 22_050 }: TestSet
+): string => {
+  const length = Math.round(sampleRate / 3)
+  const data = new Float32Array(length * frequencies.length)
+  for (const [index, frequency] of frequencies.entries()) {
+    data.set(sine(frequency, 1 / 3, sampleRate, level), index * length)
+  }
+
+  const markers = frequencies.slice(1).map((_, index) => (index + 1) * length)
+  return saveSliceSet(
+    name,
+    { data, sampleRate, trim: { start: 0, end: data.length }, markers },
+    { directory, kind, notes }
+  ).name
+}
+
+/**
+The pitch of a sound from how often it crosses zero, in Hz.
+*/
+export const pitchOf = (samples: ArrayLike<number>, sampleRate: number) => {
+  let crossings = 0
+  for (let index = 1; index < samples.length; index++) {
+    if (samples[index - 1]! < 0 !== samples[index]! < 0) {
+      crossings++
+    }
+  }
+
+  return (crossings / 2 / samples.length) * sampleRate
 }
