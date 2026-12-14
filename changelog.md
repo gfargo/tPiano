@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0](https://github.com/gfargo/tPiano/compare/v0.11.0...v0.12.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* add [ ] for the octave and ` for the piano roll, as in tBand ([b001c93](https://github.com/gfargo/tPiano/commit/b001c93355fdbf91f3ff1f6b2441ce7079ff5d8a))
+
+
+### 🐞 Bug Fixes
+
+* draw the playhead where the loop is heard ([c01d07d](https://github.com/gfargo/tPiano/commit/c01d07d915096826af2257c1183dac3780b3f986))
+* keep a take when it can't be saved, and make the export folder ([9052a80](https://github.com/gfargo/tPiano/commit/9052a80c14b8a596b014594896eef37343446acc))
+* never drop the note just played to make room for it ([575007d](https://github.com/gfargo/tPiano/commit/575007ddb05109e6ce98bc32b2982729115ade12))
+* split overdub layers where the passes are heard ([ee2b0cb](https://github.com/gfargo/tPiano/commit/ee2b0cba6094604f5e7e7129e4d70058bd29b0a8))
+
+
+### 📝 Documentation
+
+* retake help screenshot with the [ ] and backtick keys ([e5ea4e6](https://github.com/gfargo/tPiano/commit/e5ea4e6866f8b0abe5165570e3579f7eb8d4418e))
+* retake the readme screenshots as SVG ([e4c8d37](https://github.com/gfargo/tPiano/commit/e4c8d37ce7a387c37a6a016d2c809fc75223f719))
+
 ## [0.11.0](https://github.com/gfargo/tPiano/compare/v0.10.1...v0.11.0) (2026-12-14)
 
 
