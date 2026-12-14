@@ -113,10 +113,25 @@ How hard a key held with Shift strikes its note: an accent.
 */
 export const ACCENT_VELOCITY = 120
 
-export const velocityFor = (accent: boolean): number =>
-  accent ? ACCENT_VELOCITY : PLAIN_VELOCITY
+export type Velocities = {
+  velocity: number
+  accentVelocity: number
+}
+
+export const DEFAULT_VELOCITIES: Velocities = {
+  velocity: PLAIN_VELOCITY,
+  accentVelocity: ACCENT_VELOCITY,
+}
+
+export const velocityFor = (
+  accent: boolean,
+  { velocity, accentVelocity }: Velocities = DEFAULT_VELOCITIES
+): number => (accent ? accentVelocity : velocity)
 
 /**
 Whether a note was struck harder than a plain key strikes.
 */
-export const isAccent = (velocity: number): boolean => velocity > PLAIN_VELOCITY
+export const isAccent = (
+  velocity: number,
+  plain: number = PLAIN_VELOCITY
+): boolean => velocity > plain

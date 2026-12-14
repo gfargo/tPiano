@@ -49,7 +49,7 @@ const cli = readFlags(() =>
   Options
     --octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
     --octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
-    --mute, -m     Start with sound off
+    --mute, -m     Start with sound off (--no-mute turns a mute setting off)
     --tempo, -t    Loop tempo in BPM, 40-240 (default 96)
     --quantize     Snap loop notes to a grid: off, 1/4, 1/8, 1/16 or 1/32
                    (default off). 8 changes it and keeps your choice.
@@ -171,6 +171,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     undo: cli.flags.undo,
     roll: cli.flags.roll,
     sound: cli.flags.sound,
+    mute: cli.flags.mute,
     output: cli.flags.output,
     stream: cli.flags.stream,
     player: cli.flags.player,
@@ -349,7 +350,9 @@ const app = render(
     initialOctave={options.octave}
     initialOctaves={options.octaves}
     output={output}
-    muted={cli.flags.mute}
+    muted={options.mute}
+    velocities={options}
+    exportDirectory={options.exportFolder}
     loop={{
       tempo: startTempo,
       quantize: options.quantize,

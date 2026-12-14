@@ -204,20 +204,24 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 }
 ```
 
-| Setting    | What it holds                                                           |
-| ---------- | ----------------------------------------------------------------------- |
-| `output`   | The sound output, as for `--output`                                     |
-| `stream`   | A command that plays raw audio, as for `--stream`                       |
-| `player`   | A command that plays a .wav file, as for `--player`                     |
-| `latency`  | How late the sound player plays, in seconds, as for `--latency`         |
-| `octave`   | The octave the A key starts on, 0 to 7                                  |
-| `octaves`  | Octaves to show, 1 to 4                                                 |
-| `tempo`    | The loop tempo, 40 to 240 bpm                                           |
-| `quantize` | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`          |
-| `click`    | `false` for no click while the loop plays, as `--no-click`              |
-| `undo`     | How many recorded notes `Backspace` can take back, 0 to 1000            |
-| `roll`     | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`   |
-| `sound`    | What the keys play: `"piano"`, `"electric-piano"`, `"organ"` or `"pad"` |
+| Setting          | What it holds                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `output`         | The sound output, as for `--output`                                                                |
+| `stream`         | A command that plays raw audio, as for `--stream`                                                  |
+| `player`         | A command that plays a .wav file, as for `--player`                                                |
+| `latency`        | How late the sound player plays, in seconds, as for `--latency`                                    |
+| `octave`         | The octave the A key starts on, 0 to 7                                                             |
+| `octaves`        | Octaves to show, 1 to 4                                                                            |
+| `tempo`          | The loop tempo, 40 to 240 bpm                                                                      |
+| `quantize`       | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`                                     |
+| `click`          | `false` for no click while the loop plays, as `--no-click`                                         |
+| `undo`           | How many recorded notes `Backspace` can take back, 0 to 1000                                       |
+| `roll`           | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`                              |
+| `sound`          | What the keys play: `"piano"`, `"electric-piano"`, `"organ"` or `"pad"`                            |
+| `mute`           | `true` to start with sound off every time, as `--mute`                                             |
+| `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                              |
+| `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)              |
+| `exportFolder`   | Where takes and MIDI exports are saved, as a full path (default: the folder you started tPiano in) |
 
 Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, and `sound`, when you press `V`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 

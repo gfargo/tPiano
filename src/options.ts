@@ -18,7 +18,12 @@ import {
   wholeNumberProblem,
 } from './flags.js'
 import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
-import { MAX_OCTAVE, MIN_OCTAVE } from './notes.js'
+import {
+  ACCENT_VELOCITY,
+  MAX_OCTAVE,
+  MIN_OCTAVE,
+  PLAIN_VELOCITY,
+} from './notes.js'
 import type { RollSetting } from './roll-layout.js'
 
 /**
@@ -45,6 +50,10 @@ export const SETTINGS = {
   undo: 'number',
   roll: 'string',
   sound: 'string',
+  mute: 'boolean',
+  velocity: 'number',
+  accentVelocity: 'number',
+  exportFolder: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -64,6 +73,20 @@ export type Options = {
   What the keys play: the piano, or another sound.
   */
   sound: SoundName
+  /**
+  Start with sound off.
+  */
+  mute: boolean
+  /**
+  How hard a plain key strikes, and one held with Shift, as MIDI velocity.
+  */
+  velocity: number
+  accentVelocity: number
+  /**
+  Where takes and MIDI exports are saved. Default: the folder tPiano was
+  started in.
+  */
+  exportFolder?: string
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -85,6 +108,9 @@ export const DEFAULT_OPTIONS: Options = {
   undo: DEFAULT_UNDO_STEPS,
   roll: 'auto',
   sound: 'piano',
+  mute: false,
+  velocity: PLAIN_VELOCITY,
+  accentVelocity: ACCENT_VELOCITY,
 }
 
 /**
@@ -128,6 +154,17 @@ export const optionProblem = (
       return soundProblem(value as string)
     }
 
+    case 'velocity':
+    case 'accentVelocity': {
+      return wholeNumberProblem(name, value as number, 1, 127)
+    }
+
+    case 'exportFolder': {
+      return path.isAbsolute(value as string)
+        ? undefined
+        : `--${name} must be a full path, starting from the top of the disk`
+    }
+
     case 'latency': {
       return secondsProblem(name, value as number, MAX_LATENCY)
     }
@@ -138,6 +175,7 @@ export const optionProblem = (
     }
 
     case 'output':
+    case 'mute':
     case 'click': {
       return undefined
     }
@@ -235,12 +273,28 @@ export const resolveOptions = ({
   // Each layer holds only values that were checked, and tPiano stops on a
   // flag that failed, so every value here can be used. A grid can be typed
   // as 32 or 1/32th: it is kept as 1/32.
-  const options = mergeOptions<Options>(
+  const merged = mergeOptions<Options>(
     DEFAULT_OPTIONS,
     withGrid(fromFile),
     fromEnvironment as Partial<Options>,
     withGrid(typed)
   )
+  // Shift has to strike harder than a plain key, or accents can't be told
+  // apart on the piano roll.
+  const options =
+    merged.accentVelocity > merged.velocity
+      ? merged
+      : {
+          ...merged,
+          velocity: DEFAULT_OPTIONS.velocity,
+          accentVelocity: DEFAULT_OPTIONS.accentVelocity,
+        }
+  if (options !== merged) {
+    fileProblems.push(
+      `"accentVelocity" in ${file} must be more than "velocity", so both were skipped`
+    )
+  }
+
   return { options, flagProblems, fileProblems, file }
 }
 

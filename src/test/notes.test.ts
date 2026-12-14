@@ -68,3 +68,12 @@ test('Shift strikes harder than a plain key, which leaves room above it', (t) =>
   t.false(isAccent(PLAIN_VELOCITY))
   t.true(isAccent(ACCENT_VELOCITY))
 })
+
+test('the strikes can be set, and accents count from the plain one', (t) => {
+  const velocities = { velocity: 64, accentVelocity: 100 }
+  t.is(velocityFor(false, velocities), 64)
+  t.is(velocityFor(true, velocities), 100)
+  t.true(isAccent(100, 64))
+  t.false(isAccent(64, 64))
+  t.false(isAccent(100, 110))
+})

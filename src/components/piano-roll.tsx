@@ -10,6 +10,7 @@ import {
 import {
   HIGHEST_MIDI,
   isAccent,
+  PLAIN_VELOCITY,
   isBlackKey,
   LOWEST_MIDI,
   noteLabel,
@@ -60,6 +61,10 @@ export type PianoRollProps = {
   A line for an empty roll, such as how to record a loop.
   */
   readonly hint?: string
+  /**
+  How hard a plain key strikes: notes struck harder are drawn as accents.
+  */
+  readonly plainVelocity?: number
 }
 
 type Cell = {
@@ -281,6 +286,10 @@ type Grid = {
   ticksPerCell: number
   playhead: number | undefined
   playColor: string
+  /**
+  Notes struck harder than this are drawn as accents.
+  */
+  plainVelocity: number
 }
 
 /**
@@ -353,7 +362,7 @@ none), and whether the loop is playing that note now.
 const markNotes = (
   notes: readonly RollNote[],
   rows: readonly PitchRow[],
-  { loopTicks, cells, ticksPerCell, playhead }: Grid,
+  { loopTicks, cells, ticksPerCell, playhead, plainVelocity }: Grid,
   position: number | undefined
 ): { marks: number[][]; lit: boolean[][] } => {
   const tick =
@@ -382,7 +391,7 @@ const markNotes = (
         strength(
           index === 0,
           note.newest,
-          note.velocity !== undefined && isAccent(note.velocity)
+          note.velocity !== undefined && isAccent(note.velocity, plainVelocity)
         )
       )
       lit[row]![cell] ||= playing
@@ -421,6 +430,7 @@ export const layoutPianoRoll = ({
   width,
   height,
   hint,
+  plainVelocity = PLAIN_VELOCITY,
 }: PianoRollProps): Cell[][] => {
   const columns = width - ROLL_LABEL_WIDTH
   if (columns < 4 || height < 2) {
@@ -443,6 +453,7 @@ export const layoutPianoRoll = ({
         ? undefined
         : Math.min(cells - 1, Math.max(0, Math.floor(position * cells))),
     playColor: recording ? 'red' : 'green',
+    plainVelocity,
   }
   const grid = Array.from({ length: cells }, (_, cell) =>
     cell === shape.playhead

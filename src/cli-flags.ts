@@ -6,7 +6,7 @@ there either. Kept free of imports: bin.ts loads it before React.
 export const FLAGS = {
   octave: { type: 'number', shortFlag: 'o' },
   octaves: { type: 'number' },
-  mute: { type: 'boolean', shortFlag: 'm', default: false },
+  mute: { type: 'boolean', shortFlag: 'm' },
   tempo: { type: 'number', shortFlag: 't' },
   quantize: { type: 'string' },
   click: { type: 'boolean' },
