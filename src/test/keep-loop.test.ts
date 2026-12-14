@@ -62,7 +62,7 @@ const recordOneBar = (engine: FakeEngine, looper: Looper) => {
   looper.record()
 }
 
-test('writes nothing while nothing is recorded', (t) => {
+test('writes nothing while nothing is recorded', async (t) => {
   const { file, engine, looper } = setUp(t)
   const time = manualTimers()
   const keeper = keepLoop({ looper, file, timers: time.timers })
@@ -70,11 +70,13 @@ test('writes nothing while nothing is recorded', (t) => {
   engine.advance(BEAT * 2)
   looper.toggleMetronome()
   time.fire()
+  // Saves from the timer are written in the background.
+  await keeper.saver.settled()
   t.is(keeper.close(), undefined)
   t.false(fs.existsSync(file))
 })
 
-test('saves a moment after the loop changes, and on close', (t) => {
+test('saves a moment after the loop changes, and on close', async (t) => {
   const { file, engine, looper } = setUp(t)
   const time = manualTimers()
   const saves: number[] = []
@@ -90,6 +92,7 @@ test('saves a moment after the loop changes, and on close', (t) => {
   t.true(time.pending)
   t.false(fs.existsSync(file))
   time.fire()
+  await keeper.saver.settled()
   const first = parseLoop(fs.readFileSync(file, 'utf8'))
   t.is(first.tempo, 60)
   t.is(first.loopTicks, BAR_TICKS)
@@ -109,7 +112,7 @@ test('saves a moment after the loop changes, and on close', (t) => {
   t.deepEqual(saves, [1, 2])
 })
 
-test('opening a kept loop and changing nothing writes nothing', (t) => {
+test('opening a kept loop and changing nothing writes nothing', async (t) => {
   const { file, looper } = setUp(t)
   const loop = {
     tempo: 60,
@@ -128,11 +131,12 @@ test('opening a kept loop and changing nothing writes nothing', (t) => {
   looper.play()
   looper.stop()
   time.fire()
+  await keeper.saver.settled()
   t.is(keeper.close(), undefined)
   t.is(fs.statSync(file).mtimeMs, before)
 })
 
-test('a failed save is reported and tried again on close', (t) => {
+test('a failed save is reported and tried again on close', async (t) => {
   const { file, engine, looper } = setUp(t)
   // A file where the folder should be.
   fs.mkdirSync(path.dirname(path.dirname(file)), { recursive: true })
@@ -149,6 +153,7 @@ test('a failed save is reported and tried again on close', (t) => {
   })
   recordOneBar(engine, looper)
   time.fire()
+  await keeper.saver.settled()
   t.is(errors.length, 1)
   t.is(keeper.close(), undefined)
   t.is(errors.length, 2)
@@ -204,20 +209,21 @@ test('clearing a loop opened with --last-loop keeps an empty one too', (t) => {
   t.is(readLoop(file).loop, undefined)
 })
 
-test('clearing a new loop recorded over the kept one keeps neither', (t) => {
+test('clearing a new loop recorded over the kept one keeps neither', async (t) => {
   const { file, engine, looper } = setUp(t)
   const text = writeKept(file)
   const time = manualTimers()
   const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
   recordOneBar(engine, looper)
   time.fire()
+  await keeper.saver.settled()
   t.is(readLoop(file).loop?.layers.flat()[0]?.midi, 60)
   looper.clear()
   keeper.close()
   t.is(readLoop(file).loop, undefined)
 })
 
-test('starting fresh and clearing a loop not yet closed leaves the kept one', (t) => {
+test('starting fresh and clearing a loop not yet closed leaves the kept one', async (t) => {
   const { file, engine, looper } = setUp(t)
   const text = writeKept(file)
   const time = manualTimers()
@@ -226,11 +232,12 @@ test('starting fresh and clearing a loop not yet closed leaves the kept one', (t
   engine.advance(BEAT * 2)
   looper.clear()
   time.fire()
+  await keeper.saver.settled()
   t.is(keeper.close(), undefined)
   t.is(fs.readFileSync(file, 'utf8'), text)
 })
 
-test('a file that is not a loop is copied aside before the first save', (t) => {
+test('a file that is not a loop is copied aside before the first save', async (t) => {
   const { file, engine, looper } = setUp(t)
   writeKept(file, '{"tempo": 60}')
   const time = manualTimers()
@@ -243,6 +250,7 @@ test('a file that is not a loop is copied aside before the first save', (t) => {
   t.false(fs.existsSync(`${file}.bak`))
   recordOneBar(engine, looper)
   time.fire()
+  await keeper.saver.settled()
   t.is(fs.readFileSync(`${file}.bak`, 'utf8'), '{"tempo": 60}')
   t.truthy(readLoop(file).loop)
   // Only once: the second save leaves the copy as it was.
