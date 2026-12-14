@@ -6,7 +6,6 @@
 ### 🌟 New Features
 
 * settings to start muted, set how hard keys strike, and pick the export folder ([bf2729e](https://github.com/gfargo/tPiano/commit/bf2729ec35a20df12137de552ae63d98bcefc9d4))
-* settings to start muted, set how hard keys strike, and pick the export folder ([d37f048](https://github.com/gfargo/tPiano/commit/d37f04809ba4b1b6c5b1c0e428df7346c6233ecf))
 
 ## [0.10.1](https://github.com/gfargo/tPiano/compare/v0.10.0...v0.10.1) (2026-12-13)
 
