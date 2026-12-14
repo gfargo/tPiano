@@ -166,6 +166,18 @@ test('never writes over a file that is there', (t) => {
   }
 })
 
+test('makes the folder it writes to when it is not there yet', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-midi-'))
+  try {
+    const folder = path.join(directory, 'exports', 'new')
+    const file = writeNewFile(folder, 'tpiano-loop', '.mid', Buffer.from('a'))
+    t.is(file, path.join(folder, 'tpiano-loop.mid'))
+    t.is(fs.readFileSync(file, 'utf8'), 'a')
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test('writes how hard each note was struck as its velocity', (t) => {
   const { events } = readMidi(
     loopToMidi(
