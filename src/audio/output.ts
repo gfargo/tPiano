@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import {
   filePlayers,
@@ -157,6 +158,10 @@ export type NoteOutput = {
   */
   setSound?(sound: SoundName): void
   /**
+  Get notes of the sound being played ready before their keys are pressed.
+  */
+  prepare?(notes: readonly number[]): void
+  /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
@@ -182,6 +187,10 @@ export type CalibrationEngine = {
   */
   now(): number
   clickAt(time: number, accent: boolean): void
+  /**
+  Stop the clicks still to come, when the check ends early.
+  */
+  cancel(): void
   /**
   Seconds the sound spends inside tPiano before the player gets it. Taken
   off the measured gap, which leaves the player's own delay.
@@ -245,6 +254,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What notes are played with.
   */
   private sound: SoundName = 'piano'
+  private preparing: ReturnType<typeof setImmediate> | undefined
 
   constructor(options: StreamOutputOptions) {
     this.samples = options.samples
@@ -323,6 +333,9 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       clickAt: (time, accent) => {
         this.scheduleClick(Math.round(time * this.sampleRate), accent)
       },
+      cancel: () => {
+        this.silenceLoop()
+      },
       delay: this.stream.renderDelay / this.sampleRate,
     }
   }
@@ -343,6 +356,29 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     // takes a few times as long as the notes after it: do that now, not on
     // the next key press.
     this.noteFor(60)
+  }
+
+  /**
+  A synth note is rendered the first time it is played, which can take
+  longer than the lead for a chord. Render these ahead instead, one per turn
+  of the event loop so keys pressed meanwhile aren't held up. A new call
+  replaces the notes still waiting.
+  */
+  prepare(notes: readonly number[]): void {
+    this.stopPreparing()
+    const waiting = [...notes]
+    const next = () => {
+      const midi = waiting.shift()
+      if (midi === undefined) {
+        this.preparing = undefined
+        return
+      }
+
+      this.noteFor(midi)
+      this.preparing = setImmediate(next)
+    }
+
+    this.preparing = setImmediate(next)
   }
 
   scheduleNote(midi: number, on: number, off: number, velocity: number): void {
@@ -442,7 +478,13 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   player plays what it holds, so quitting doesn't click.
   */
   close(): void {
+    this.stopPreparing()
     this.stream.close()
+  }
+
+  private stopPreparing(): void {
+    clearImmediate(this.preparing)
+    this.preparing = undefined
   }
 
   /**
@@ -532,6 +574,8 @@ export class FileOutput implements NoteOutput {
       this.listener.events.problem?.(
         `Could not start ${this.player.name}: ${error.message}`
       )
+      // A player that never started has no exit to wait for.
+      this.finished(entry)
     })
     child.once('exit', () => {
       this.finished(entry)

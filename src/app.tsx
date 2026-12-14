@@ -44,7 +44,9 @@ import {
   clampOctave,
   DEFAULT_VELOCITIES,
   isInRange,
+  KEY_OFFSETS,
   MAX_OCTAVE,
+  midiFor,
   midiForKey,
   noteLabel,
   velocityFor,
@@ -52,7 +54,7 @@ import {
 } from './notes.js'
 import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
-import { helpFooter, helpFor, helpPageKey } from './help.js'
+import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
 import { KEYS, LOOP_ACTIONS } from './keys.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
@@ -330,6 +332,13 @@ export default function App({
     liveRef.current.sound = sound
     output.setSound?.(sound)
   }, [output, sound])
+
+  // Get the notes the letter keys play ready before they are pressed.
+  useEffect(() => {
+    output.prepare?.(
+      Object.values(KEY_OFFSETS).map((offset) => midiFor('C', octave) + offset)
+    )
+  }, [output, sound, octave])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
@@ -1087,7 +1096,12 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <HelpScreen {...helpProps} keyRelease={mode} page={shownHelpPage} />
+          <HelpScreen
+            {...helpProps}
+            keyRelease={mode}
+            page={shownHelpPage}
+            pageKeys={HELP_PAGE_KEYS}
+          />
         </Box>
       ) : (
         <PlayArea

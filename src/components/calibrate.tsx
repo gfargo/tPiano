@@ -158,6 +158,9 @@ export default function Calibrate({
   }, [engine, clicks, measurement.state, save, tick])
 
   const finish = (result: CalibrationResult) => {
+    // Skipped while listening, the clicks still to come would play on
+    // into tPiano.
+    engine?.cancel()
     onDone(result)
     exit()
   }

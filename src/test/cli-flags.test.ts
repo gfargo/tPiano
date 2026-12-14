@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { booleanFlagsOf, launchProblem } from '@gfargo/tsoundkit/launch'
 import { FLAGS, LAUNCH } from '../cli-flags.js'
@@ -62,5 +65,17 @@ test('export writes a file without a terminal, as in a script', (t) => {
     ['--tempo', '120', 'export'],
   ]) {
     t.is(noTerminal(words), undefined, words.join(' '))
+  }
+})
+
+test('--help names every app --sync plays with, tBass too', (t) => {
+  const help = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('../bin.js', import.meta.url)), '--help'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+  const sync = help.slice(help.indexOf('--sync'), help.indexOf('--output'))
+  for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
+    t.true(sync.includes(app), `${app} is named`)
   }
 })

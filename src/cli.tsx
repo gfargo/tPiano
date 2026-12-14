@@ -67,9 +67,9 @@ const cli = readFlags(() =>
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
-    --sync         Play in time with tPiano, tDrums or tBand running with
-                   --sync in another terminal: the loop starts on their bar
-                   and the tempo is shared
+    --sync         Play in time with tPiano, tDrums, tBand or tBass running
+                   with --sync in another terminal: the loop starts on their
+                   bar and the tempo is shared
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.

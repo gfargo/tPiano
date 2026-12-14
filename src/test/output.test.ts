@@ -234,6 +234,32 @@ test('says when a note has died away', (t) => {
   )
 })
 
+test('notes are got ready one at a time, and a new set replaces the rest', async (t) => {
+  const asked: number[] = []
+  const { output } = streamOutput({
+    file: (midi) => `/samples/${midi}.wav`,
+    sound(midi) {
+      asked.push(midi)
+      return sine(440, 0.1, SAMPLE_RATE)
+    },
+  })
+  const turn = async () =>
+    new Promise((resolve) => {
+      setImmediate(resolve)
+    })
+  output.prepare([60, 62, 64])
+  t.deepEqual(asked, [])
+  await turn()
+  t.deepEqual(asked, [60])
+  output.prepare([72, 74])
+  for (let index = 0; index < 4; index++) {
+    // eslint-disable-next-line no-await-in-loop
+    await turn()
+  }
+
+  t.deepEqual(asked, [60, 72, 74])
+})
+
 test('a note without a sample is skipped', (t) => {
   const { sink, output, run } = streamOutput()
   output.noteOn(99)
@@ -320,6 +346,38 @@ test('the file fallback caps how many notes ring at once', (t) => {
   t.false(fake.started[1]!.killed)
   output.stopAll()
   t.true(fake.started.every((record) => record.killed))
+})
+
+test('a file player that cannot start ends its note', async (t) => {
+  const output = new FileOutput(
+    {
+      name: 'gone',
+      command: 'tpiano-no-such-player',
+      args: (file) => [file],
+    },
+    fakeSamples()
+  )
+  const ended: number[] = []
+  const problems: string[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+    problem(text) {
+      problems.push(text)
+    },
+  })
+  output.noteOn(60)
+  const end = Date.now() + 2000
+  while (ended.length === 0 && Date.now() < end) {
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
+  }
+
+  t.deepEqual(ended, [60])
+  t.is(problems.length, 1)
 })
 
 test('prefers a stream player on every platform', (t) => {
@@ -593,6 +651,17 @@ test('the click sounds on its frame', (t) => {
   // The click fades in over half a millisecond from silence.
   const start = firstSound(sink.mono) - output.stream.renderDelay
   t.true(start > 3000 && start < 3005, String(start))
+})
+
+test('ending the latency check early stops the clicks still to come', (t) => {
+  const { sink, output, run } = streamOutput()
+  const check = output.calibrationEngine
+  check.clickAt(0.1, true)
+  check.clickAt(0.4, false)
+  run(0.05)
+  check.cancel()
+  run(0.5)
+  t.is(firstSound(sink.mono), -1)
 })
 
 test('the click is the one tDrums and tBand play, higher on the bar', (t) => {

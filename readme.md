@@ -75,7 +75,7 @@ The loop, tempo, help and quit keys are the ones tDrums and tBand use, except th
 
 ### Looping
 
-Record a short part, then play over it while it repeats. The looper works like [tBand](https://github.com/gfargo/tBand)'s, so a loop lines up with tBand and tDrums at the same tempo; with `--sync` it plays in time with them (see [Playing with tDrums and tBand](#playing-with-tdrums-and-tband)).
+Record a short part, then play over it while it repeats. The looper works like [tBand](https://github.com/gfargo/tBand)'s, so a loop lines up with tBand and tDrums at the same tempo; with `--sync` it plays in time with them and [tBass](https://github.com/gfargo/tBass) (see [Playing with tDrums, tBand and tBass](#playing-with-tdrums-tband-and-tbass)).
 
 1. Press `Enter`. A click counts the beat.
 2. Play. Your first note starts the loop; played close to a click, the loop starts on that click.
@@ -124,9 +124,9 @@ Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or 
 
 Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and copied to `loop.json.bak` before a new loop replaces it.
 
-#### Playing with tDrums and tBand
+#### Playing with tDrums, tBand and tBass
 
-Start tPiano with `--sync`, and tDrums or tBand with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the status line above the footer says which, for example `Sync: following tdrums` or `Sync: leading (tdrums, tband)`.
+Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the status line above the footer says which, for example `Sync: following tdrums` or `Sync: leading (tdrums, tband)`.
 
 - The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
 - `Tab` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close.
@@ -188,7 +188,7 @@ Run `tpiano --help` for every option and key:
 | `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                       |
 | `--sound`        | What the keys play: `piano`, `electric-piano`, `organ` or `pad` (default `piano`)                    |
 | `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
-| `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal                  |
+| `--sync`         | Play in time with tPiano, tDrums, tBand or tBass running with `--sync` in another terminal           |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
 | `--stream`       | Command that plays raw audio from stdin (see [Sound](#sound))                                        |
 | `--player`       | Command that plays a .wav file, for example `"mpv {file}"`                                           |
