@@ -234,6 +234,32 @@ test('says when a note has died away', (t) => {
   )
 })
 
+test('notes are got ready one at a time, and a new set replaces the rest', async (t) => {
+  const asked: number[] = []
+  const { output } = streamOutput({
+    file: (midi) => `/samples/${midi}.wav`,
+    sound(midi) {
+      asked.push(midi)
+      return sine(440, 0.1, SAMPLE_RATE)
+    },
+  })
+  const turn = async () =>
+    new Promise((resolve) => {
+      setImmediate(resolve)
+    })
+  output.prepare([60, 62, 64])
+  t.deepEqual(asked, [])
+  await turn()
+  t.deepEqual(asked, [60])
+  output.prepare([72, 74])
+  for (let index = 0; index < 4; index++) {
+    // eslint-disable-next-line no-await-in-loop
+    await turn()
+  }
+
+  t.deepEqual(asked, [60, 72, 74])
+})
+
 test('a note without a sample is skipped', (t) => {
   const { sink, output, run } = streamOutput()
   output.noteOn(99)

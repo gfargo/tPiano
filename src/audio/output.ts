@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import {
   filePlayers,
@@ -138,6 +139,10 @@ export type NoteOutput = {
   */
   setSound?(sound: SoundName): void
   /**
+  Get notes of the sound being played ready before their keys are pressed.
+  */
+  prepare?(notes: readonly number[]): void
+  /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
@@ -230,6 +235,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What notes are played with.
   */
   private sound: SoundName = 'piano'
+  private preparing: ReturnType<typeof setImmediate> | undefined
 
   constructor(options: StreamOutputOptions) {
     this.samples = options.samples
@@ -333,6 +339,29 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.noteFor(60)
   }
 
+  /**
+  A synth note is rendered the first time it is played, which can take
+  longer than the lead for a chord. Render these ahead instead, one per turn
+  of the event loop so keys pressed meanwhile aren't held up. A new call
+  replaces the notes still waiting.
+  */
+  prepare(notes: readonly number[]): void {
+    this.stopPreparing()
+    const waiting = [...notes]
+    const next = () => {
+      const midi = waiting.shift()
+      if (midi === undefined) {
+        this.preparing = undefined
+        return
+      }
+
+      this.noteFor(midi)
+      this.preparing = setImmediate(next)
+    }
+
+    this.preparing = setImmediate(next)
+  }
+
   scheduleNote(midi: number, on: number, off: number, velocity: number): void {
     const note = this.noteFor(midi)
     if (!note) {
@@ -430,7 +459,13 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   player plays what it holds, so quitting doesn't click.
   */
   close(): void {
+    this.stopPreparing()
     this.stream.close()
+  }
+
+  private stopPreparing(): void {
+    clearImmediate(this.preparing)
+    this.preparing = undefined
   }
 
   /**
