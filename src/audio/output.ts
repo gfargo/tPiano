@@ -77,6 +77,25 @@ export const panFor = (midi: number): number =>
 
 export type NoteSamples = Pick<SampleLibrary, 'file' | 'sound'>
 
+/**
+A note of `sound` at `sampleRate`: the piano's from its samples, the others
+rendered. Playing and exporting both take their notes from here, so a WAV
+sounds as the loop does.
+*/
+export const soundNote = (
+  sound: SoundName,
+  midi: number,
+  samples: Pick<NoteSamples, 'sound'>,
+  sampleRate: number
+): SoundNote | undefined => {
+  if (sound === 'piano') {
+    const piano = samples.sound(midi, sampleRate)
+    return piano ? { samples: piano } : undefined
+  }
+
+  return synthNote(sound, midi, sampleRate)
+}
+
 export type OutputEvents = {
   /**
   A note has died away, by itself or after its release.
@@ -431,12 +450,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   others rendered.
   */
   private noteFor(midi: number): SoundNote | undefined {
-    if (this.sound === 'piano') {
-      const samples = this.samples.sound(midi, this.sampleRate)
-      return samples ? { samples } : undefined
-    }
-
-    return synthNote(this.sound, midi, this.sampleRate)
+    return soundNote(this.sound, midi, this.samples, this.sampleRate)
   }
 
   /**

@@ -95,9 +95,24 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                       |
 | `5`         | Click on / off while the loop plays (it always counts in)                                                              |
 | `8`         | Snap new notes to a grid: off, 1/4, 1/8, 1/16 or 1/32 (default off), kept in the [settings file](#settings)            |
-| `9`         | Save the loop as a MIDI file: one pass, piano on channel 1, at the loop's tempo                                        |
+| `9`         | Save the loop as MIDI and WAV files: one pass at the loop's tempo, with the sound you're playing                       |
 
-`9` writes `tpiano-loop.mid` in the folder you started tPiano from, or `tpiano-loop-2.mid` and so on if that name is taken, so it never replaces a file. The file is one pass long, so a DAW can loop it as it is, and the message line shows where it went. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
+`9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file. The MIDI file is one pass long, so a DAW can loop it as it is. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
+
+The WAV file is the loop as you hear it: one pass on the sound you're playing, with each note's level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later while you keep playing; the message line then names both and where they went. A loop over 20 minutes long gets the MIDI file only.
+
+#### Exporting from the command line
+
+`tpiano export` writes the kept loop (see below) to a file without opening the piano, so it works in a script too:
+
+```sh
+tpiano export                # tpiano-loop.wav in the export folder, never over a file
+tpiano export idea.wav       # a WAV of the loop, as 9 writes it
+tpiano export idea.mid       # one pass as MIDI
+tpiano export idea.wav --sound organ --tempo 110
+```
+
+The WAV is played with `--sound`, or the sound `V` keeps in the settings file, and the MIDI file is set to that sound's program. A `--tempo` you type wins over the loop's own. A file you name is never replaced unless you add `--force`.
 
 #### Your loop is kept
 
@@ -181,6 +196,7 @@ Run `tpiano --help` for every option and key:
 | `--calibrate`    | Measure the latency by tapping along to a click, and save it, before the piano starts                |
 | `--last-loop`    | Open the loop kept from last time straight away                                                      |
 | `--fresh`        | Start without offering the loop kept from last time                                                  |
+| `--force`        | With `export`: replace the file if it's already there                                                |
 
 ### Settings
 
@@ -221,7 +237,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `mute`           | `true` to start with sound off every time, as `--mute`                                             |
 | `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                              |
 | `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)              |
-| `exportFolder`   | Where takes and MIDI exports are saved, as a full path (default: the folder you started tPiano in) |
+| `exportFolder`   | Where takes and loop exports are saved, as a full path (default: the folder you started tPiano in) |
 
 Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, and `sound`, when you press `V`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
@@ -288,7 +304,7 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
 - **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
 
-Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2), and its WAV file with the sound itself. The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
 
 ## Development
 
@@ -317,6 +333,9 @@ src/
 ├── help.ts                    Lays the help out for the window, and turns its pages
 ├── tap-filter.ts              Tells taps from auto-repeat without key releases
 ├── midi.ts                    Saves the loop as a MIDI file
+├── export.ts                  Renders the loop to a WAV file
+├── export-command.ts          tpiano export
+├── save.ts                    What 9 and C save
 ├── components/keyboard.tsx    Draws the piano
 ├── components/loop-line.tsx   Shows where the loop is
 ├── components/loop-lanes.tsx  Draws the loop's notes under the loop line

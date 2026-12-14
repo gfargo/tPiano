@@ -21,4 +21,18 @@ export const FLAGS = {
   sync: { type: 'boolean', default: false },
   lastLoop: { type: 'boolean', default: false },
   fresh: { type: 'boolean', default: false },
+  force: { type: 'boolean', default: false },
+} as const
+
+/**
+What the launch check in bin.ts needs to know: `export` writes a file and
+exits, so it works in a script, and --help and --version print only alone.
+*/
+export const LAUNCH = {
+  name: 'tpiano',
+  plainCommands: ['export'],
+  // Yes/no flags such as --sync never take the next word as a value.
+  flags: FLAGS,
+  // The CLI reads --help and --version only when they come alone.
+  printFlagsAlone: true,
 } as const
