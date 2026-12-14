@@ -59,17 +59,20 @@ import {
   clampOctave,
   DEFAULT_VELOCITIES,
   isInRange,
+  KEY_OFFSETS,
   MAX_OCTAVE,
+  midiFor,
   midiForKey,
   noteLabel,
   velocityFor,
   type Velocities,
 } from './notes.js'
 import { chordName } from './chords.js'
-import { helpFooter, helpFor, helpPageKey } from './help.js'
+import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
+import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
 import { KEYS, LOOP_ACTIONS } from './keys.js'
-import { loopToMidi, writeNewFile } from './midi.js'
-import { Take, takeToMidi } from './take.js'
+import { saveLoop, saveTake } from './save.js'
+import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 import {
@@ -92,10 +95,15 @@ export type AppProps = {
   */
   readonly loop?: LoopSettings
   /**
-  Where the 9 key saves the loop and C saves a take, as MIDI. Defaults to the
-  current directory.
+  Where the 9 key saves the loop, as MIDI and WAV, and C saves a take, as
+  MIDI. Defaults to the current directory.
   */
   readonly exportDirectory?: string
+  /**
+  The piano's sample files, which the 9 key's WAV is played with. Defaults
+  to the built-in piano.
+  */
+  readonly samples?: PianoSamples
   /**
   How hard a plain key and a key held with Shift strike.
   */
@@ -255,6 +263,7 @@ export default function App({
   muted: initiallyMuted = false,
   loop: loopSettings,
   exportDirectory,
+  samples,
   velocities = DEFAULT_VELOCITIES,
   // A blank line keeps the footer still when there is nothing to say.
   notice = ' ',
@@ -348,6 +357,8 @@ export default function App({
     sampled,
     // The take being recorded with C, if any.
     take: undefined as Take | undefined,
+    // Whether 9 is still writing a WAV of the loop.
+    savingWav: false,
   })
   useEffect(() => {
     liveRef.current.octave = octave
@@ -360,6 +371,13 @@ export default function App({
     output.setSampled?.(sampled?.instrument)
     output.setSound?.(sound)
   }, [output, sound, sampled])
+
+  // Get the notes the letter keys play ready before they are pressed.
+  useEffect(() => {
+    output.prepare?.(
+      Object.values(KEY_OFFSETS).map((offset) => midiFor('C', octave) + offset)
+    )
+  }, [output, sound, sampled, octave])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
@@ -843,6 +861,30 @@ export default function App({
     liveRef.current.confirmClear = next
   }
 
+  // 9 saves the loop as MIDI at once, then as a WAV while playing goes on.
+  const saveLoopNow = (playing: Looper) => {
+    if (liveRef.current.savingWav) {
+      setMessage('Still writing the last WAV of the loop')
+      return
+    }
+
+    const saving = saveLoop(playing, {
+      directory: exportDirectory ?? process.cwd(),
+      sound: liveRef.current.sound,
+      sampled: liveRef.current.sampled?.instrument,
+      samples: samples ?? BUILT_IN_PIANO,
+      say: setMessage,
+    })
+    if (!saving) {
+      return
+    }
+
+    liveRef.current.savingWav = true
+    void saving.finally(() => {
+      liveRef.current.savingWav = false
+    })
+  }
+
   /**
   The loop's keys. Returns whether `action` was one of them.
   */
@@ -871,11 +913,15 @@ export default function App({
       return true
     }
 
+    if (action === 'exportMidi') {
+      changeConfirmClear(false)
+      saveLoopNow(looper)
+      return true
+    }
+
     const result = actOnLoop(looper, action, {
       bigStep: normalizeKey(input, key).shift,
       confirmingClear: liveRef.current.confirmClear,
-      exportDirectory: exportDirectory ?? process.cwd(),
-      program: SOUND_PROGRAMS[sound],
       keepQuantize: onQuantizeChange,
     })
     if (result.cleared) {
@@ -1147,7 +1193,12 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <HelpScreen {...helpProps} keyRelease={mode} page={shownHelpPage} />
+          <HelpScreen
+            {...helpProps}
+            keyRelease={mode}
+            page={shownHelpPage}
+            pageKeys={HELP_PAGE_KEYS}
+          />
         </Box>
       ) : (
         <PlayArea
@@ -1747,70 +1798,6 @@ export const offerText = (loop: KeptLoop, width: number): string => {
 }
 
 /**
-Save one pass of the loop as a MIDI file. Returns what to tell the player.
-*/
-const saveLoop = (
-  looper: Looper,
-  directory: string,
-  program: number
-): string => {
-  if (!looper.hasLoop) {
-    return 'Record a loop first, then 9 saves it as MIDI'
-  }
-
-  try {
-    const file = writeNewFile(
-      directory,
-      'tpiano-loop',
-      '.mid',
-      loopToMidi(looper.notes(), looper.loopTicks, looper.tempo, program)
-    )
-    return `Saved the loop to ${file}`
-  } catch (error) {
-    return `Couldn't save the loop: ${(error as Error).message}`
-  }
-}
-
-/**
-Save a take as a MIDI file next to the loop's, each sound on a channel set
-to its General MIDI program; `program` is for notes that don't say which
-sound they were played on. Returns what to tell the player, and whether the
-take is done with: saved, or with nothing in it to save. A take that
-couldn't be written is not, so it can be saved again; `problem` says why.
-*/
-const saveTake = (
-  take: Take,
-  directory: string,
-  tempo: number | undefined,
-  program: number
-): { done: boolean; message: string; problem?: string } => {
-  const notes = take.finish()
-  if (notes.length === 0) {
-    return {
-      done: true,
-      message: 'Nothing was played, so there was no take to save',
-    }
-  }
-
-  try {
-    const file = writeNewFile(
-      directory,
-      'tpiano-take',
-      '.mid',
-      takeToMidi(notes, tempo, program)
-    )
-    return { done: true, message: `Saved the take to ${file}` }
-  } catch (error) {
-    const problem = (error as Error).message
-    return {
-      done: false,
-      message: `Couldn't save the take: ${problem}`,
-      problem,
-    }
-  }
-}
-
-/**
 Keys other than notes and the pedal act when pressed. Backspace also acts as
 it repeats.
 */
@@ -1858,11 +1845,6 @@ type LoopKeyOptions = {
   */
   bigStep: boolean
   confirmingClear: boolean
-  exportDirectory: string
-  /**
-  The General MIDI program the loop is saved with.
-  */
-  program: number
   /**
   Keeps the grid 8 moved on to. Returns why it couldn't, if it couldn't.
   */
@@ -1872,19 +1854,13 @@ type LoopKeyOptions = {
 /**
 Do what a loop key asks: Enter records, Tab plays or stops, Backspace takes
 back the last note, Delete or Alt+Backspace the last layer, - and = change
-the tempo, 0 taps it, 5 the click, 8 the grid, 9 saves the loop as MIDI,
-\\ twice clears.
+the tempo, 0 taps it, 5 the click, 8 the grid, \\ twice clears. The app
+handles 9, which saves the loop, itself.
 */
 const actOnLoop = (
   looper: Looper,
   action: SharedAction,
-  {
-    bigStep,
-    confirmingClear,
-    exportDirectory,
-    program,
-    keepQuantize,
-  }: LoopKeyOptions
+  { bigStep, confirmingClear, keepQuantize }: LoopKeyOptions
 ): LoopResult => {
   switch (action) {
     case 'record': {
@@ -1926,13 +1902,6 @@ const actOnLoop = (
       }
     }
 
-    case 'exportMidi': {
-      return {
-        message: saveLoop(looper, exportDirectory, program),
-        confirmClear: false,
-      }
-    }
-
     case 'click': {
       looper.toggleMetronome()
       break
@@ -1964,6 +1933,7 @@ const actOnLoop = (
       break
     }
 
+    case 'exportMidi':
     case 'help':
     case 'silence':
     case 'suspend':

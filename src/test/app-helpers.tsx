@@ -80,6 +80,9 @@ export const recordingOutput = (
   const sounds: SoundName[] = []
   // Every sample set the app gave it, by its lowest key, in order.
   const sampled: Array<number | undefined> = []
+  // For each time the app got notes ready, the lowest key of the sample set
+  // the output had then.
+  const prepared: Array<number | undefined> = []
   let listener: OutputEvents = {}
   let listening = false
   const output: NoteOutput = {
@@ -94,6 +97,9 @@ export const recordingOutput = (
       },
       setSampled(instrument: SampledInstrument | undefined) {
         sampled.push(instrument?.lowest)
+      },
+      prepare() {
+        prepared.push(sampled.at(-1))
       },
     }),
     listen(next) {
@@ -120,6 +126,7 @@ export const recordingOutput = (
     velocities,
     sounds,
     sampled,
+    prepared,
     output,
     /**
     Whether the app has started listening to the output's events.

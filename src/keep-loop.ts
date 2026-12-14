@@ -50,8 +50,9 @@ const emptied = (looper: Looper): string => {
 Keep the loop between sessions: save it a moment after each change, and
 once more on `close()`. Nothing is written until a loop is closed and has
 notes, so starting and quitting without recording leaves the last loop as
-it was. Once there has been a loop, clearing it keeps an empty one, so the
-old loop isn't offered again.
+it was. A first take still being recorded on `close()` is closed to whole
+bars and kept, as Tab keeps it. Once there has been a loop, clearing it
+keeps an empty one, so the old loop isn't offered again.
 */
 export const keepLoop = ({
   looper,
@@ -99,6 +100,11 @@ export const keepLoop = ({
   return {
     close() {
       stopListening()
+      // Quitting keeps a first take still being recorded, as Tab does.
+      if (looper.state === 'first') {
+        looper.stopKeepingTake()
+      }
+
       return saver.close()
     },
     saver,

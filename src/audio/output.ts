@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
+import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
@@ -20,6 +21,7 @@ import {
   type LaunchPlayer,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
+import { resample } from '@gfargo/tsoundkit/wav'
 import type { LoopEngine } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
 import { CHANNELS, Mixer } from './mixer.js'
@@ -77,6 +79,45 @@ export const panFor = (midi: number): number =>
   Math.max(-0.35, Math.min(0.35, ((midi - 64) / 44) * 0.35))
 
 export type NoteSamples = Pick<SampleLibrary, 'file' | 'sound'>
+
+/**
+A note of `sound` at `sampleRate`: the piano's from its samples, a sample
+set's from `sampled`, the others rendered. Undefined for a key the sound has
+nothing for, which plays nothing; `sampled` with no set plays nothing at
+all. Playing and exporting both take their notes from here, so a WAV sounds
+as the loop does.
+*/
+export const soundNote = (
+  sound: SoundName,
+  midi: number,
+  sampleRate: number,
+  {
+    samples,
+    sampled,
+  }: { samples: Pick<NoteSamples, 'sound'>; sampled?: SampledInstrument }
+): SoundNote | undefined => {
+  if (sound === 'piano') {
+    const piano = samples.sound(midi, sampleRate)
+    return piano ? { samples: piano } : undefined
+  }
+
+  if (sound === 'sampled') {
+    const set = sampled?.soundFor(midi)
+    if (!sampled || !set) {
+      return undefined
+    }
+
+    // A set is loaded at the mixer's rate; one at another rate is converted.
+    return {
+      samples:
+        sampled.sampleRate === sampleRate
+          ? set
+          : resample(set, sampled.sampleRate, sampleRate),
+    }
+  }
+
+  return synthNote(sound, midi, sampleRate)
+}
 
 export type OutputEvents = {
   /**
@@ -144,6 +185,10 @@ export type NoteOutput = {
   */
   setSampled?(instrument: SampledInstrument | undefined): void
   /**
+  Get notes of the sound being played ready before their keys are pressed.
+  */
+  prepare?(notes: readonly number[]): void
+  /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
   readonly loopEngine?: LoopEngine
@@ -169,6 +214,10 @@ export type CalibrationEngine = {
   */
   now(): number
   clickAt(time: number, accent: boolean): void
+  /**
+  Stop the clicks still to come, when the check ends early.
+  */
+  cancel(): void
   /**
   Seconds the sound spends inside tPiano before the player gets it. Taken
   off the measured gap, which leaves the player's own delay.
@@ -236,6 +285,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What the `sampled` sound plays.
   */
   private sampled: SampledInstrument | undefined
+  private preparing: ReturnType<typeof setImmediate> | undefined
 
   constructor(options: StreamOutputOptions) {
     this.samples = options.samples
@@ -314,6 +364,9 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       clickAt: (time, accent) => {
         this.scheduleClick(Math.round(time * this.sampleRate), accent)
       },
+      cancel: () => {
+        this.silenceLoop()
+      },
       delay: this.stream.renderDelay / this.sampleRate,
     }
   }
@@ -342,6 +395,29 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   setSampled(instrument: SampledInstrument | undefined): void {
     this.sampled = instrument
+  }
+
+  /**
+  A synth note, or a sample set's note pitched from its slice, is made the
+  first time it is played, which can take longer than the lead for a chord. Render these ahead instead, one per turn
+  of the event loop so keys pressed meanwhile aren't held up. A new call
+  replaces the notes still waiting.
+  */
+  prepare(notes: readonly number[]): void {
+    this.stopPreparing()
+    const waiting = [...notes]
+    const next = () => {
+      const midi = waiting.shift()
+      if (midi === undefined) {
+        this.preparing = undefined
+        return
+      }
+
+      this.noteFor(midi)
+      this.preparing = setImmediate(next)
+    }
+
+    this.preparing = setImmediate(next)
   }
 
   scheduleNote(midi: number, on: number, off: number, velocity: number): void {
@@ -441,7 +517,13 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   player plays what it holds, so quitting doesn't click.
   */
   close(): void {
+    this.stopPreparing()
     this.stream.close()
+  }
+
+  private stopPreparing(): void {
+    clearImmediate(this.preparing)
+    this.preparing = undefined
   }
 
   /**
@@ -450,15 +532,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   has nothing for, which plays nothing.
   */
   private noteFor(midi: number): SoundNote | undefined {
-    if (this.sound === 'piano' || this.sound === 'sampled') {
-      const samples =
-        this.sound === 'piano'
-          ? this.samples.sound(midi, this.sampleRate)
-          : this.sampled?.soundFor(midi)
-      return samples ? { samples } : undefined
-    }
-
-    return synthNote(this.sound, midi, this.sampleRate)
+    return soundNote(this.sound, midi, this.sampleRate, {
+      samples: this.samples,
+      sampled: this.sampled,
+    })
   }
 
   /**
@@ -540,6 +617,8 @@ export class FileOutput implements NoteOutput {
       this.listener.events.problem?.(
         `Could not start ${this.player.name}: ${error.message}`
       )
+      // A player that never started has no exit to wait for.
+      this.finished(entry)
     })
     child.once('exit', () => {
       this.finished(entry)

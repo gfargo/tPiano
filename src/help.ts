@@ -1,5 +1,9 @@
 import type { Key } from 'ink'
-import { KEY_RELEASE_TEXT, layoutHelp } from '@gfargo/tsoundkit/ink'
+import {
+  KEY_RELEASE_TEXT,
+  layoutHelp,
+  type HelpPageKeys,
+} from '@gfargo/tsoundkit/ink'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { helpSections } from './keys.js'
@@ -21,6 +25,12 @@ The footer when the help runs to more than one page. ↑ ↓ still move the
 octave while the help is open, so its pages turn on Page Up and Page Down.
 */
 const HELP_PAGES_FOOTER = 'PgDn PgUp turn pages  ? or Esc closes help'
+
+/**
+The keys the help's page line names, back then on: the ones that turn its
+pages, not the ↑ ↓ it would name by default.
+*/
+export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
 
 /**
 In time with other apps, under the help's keys.

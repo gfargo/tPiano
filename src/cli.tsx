@@ -17,6 +17,7 @@ import {
 } from './audio/sample-sets.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
+import { runExport } from './export-command.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
@@ -51,7 +52,9 @@ const cli = readFlags(() =>
   meow(
     String.raw`
   Usage
-    $ tpiano
+    $ tpiano                    Play
+    $ tpiano export [file]      Write the loop kept from last time to a .wav
+                                or .mid file, with the sound you play
 
   Options
     --octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
@@ -77,9 +80,9 @@ const cli = readFlags(() =>
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
-    --sync         Play in time with tPiano, tDrums or tBand running with
-                   --sync in another terminal: the loop starts on their bar
-                   and the tempo is shared
+    --sync         Play in time with tPiano, tDrums, tBand or tBass running
+                   with --sync in another terminal: the loop starts on their
+                   bar and the tempo is shared
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -97,6 +100,7 @@ const cli = readFlags(() =>
                    Space along to a click, and save it in the settings file
     --last-loop    Open the loop kept from last time straight away
     --fresh        Start without offering the loop kept from last time
+    --force        With export: replace the file if it's already there
 
   Your loop
     Once you record a loop it is saved as you go, and when you quit, in
@@ -108,14 +112,19 @@ const cli = readFlags(() =>
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
 
+    tpiano export writes that loop to a file without opening the piano: a
+    .wav played with --sound (or the sound V keeps), or a .mid set to it.
+    With no file named it writes tpiano-loop.wav in the exportFolder
+    setting's folder, or here, never over an existing file.
+
   Sample sets
     Sets recorded and cut in tSampler are saved in
     ${slicesFolder}
     (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). I lists
     them, sets made to play as notes first: ↑ ↓ choose, Tab switches between
     pitched and keys, Enter plays the set. V then goes round to it too.
-    Keys the set can't reach are silent, and loops and takes save as MIDI
-    with the piano in its place.
+    Keys the set can't reach are silent. WAV files play the set; MIDI files
+    of loops and takes have the piano in its place.
 
   Settings
     Options can also be kept in ${settingsFile}
@@ -158,8 +167,9 @@ const cli = readFlags(() =>
     V                           next sound: piano, electric piano, organ, pad
                                 and a sample set picked with I
     I                           play a sample set from tSampler
-    9                           save the loop as a MIDI file (tpiano-loop.mid,
-                                never over an existing file)
+    9                           save the loop as MIDI and WAV files
+                                (tpiano-loop.mid and .wav, never over an
+                                existing file)
     M                           mute,  Esc  all notes off,  ?  toggle help
     PgDn / PgUp                 turn the help's pages in a small window
     Ctrl+Z                      suspend (type fg to come back)
@@ -213,6 +223,13 @@ if (cli.flags.lastLoop && cli.flags.fresh) {
   flagProblems.push('Use --last-loop or --fresh, not both')
 }
 
+const command = cli.input[0]
+if (command !== undefined && command !== 'export') {
+  flagProblems.push(`Unknown command "${command}". Run tpiano --help`)
+} else if (command === undefined && cli.flags.force) {
+  flagProblems.push('--force goes with export: tpiano export file.wav --force')
+}
+
 if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
@@ -221,7 +238,7 @@ if (flagProblems.length > 0) {
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.
 let sampled: SampleSource | undefined
-let sampleProblem: string | undefined
+let unplayableSet: string | undefined
 if (options.slices !== undefined) {
   try {
     sampled = loadSampleSource(options.slices, options.sliceMode, {
@@ -239,7 +256,7 @@ if (options.slices !== undefined) {
       process.exit(1)
     }
 
-    sampleProblem =
+    unplayableSet =
       reason === 'not a slice set'
         ? `The sample set "${options.slices}" isn't there any more`
         : `Couldn't play the sample set "${options.slices}" (${reason})`
@@ -248,9 +265,51 @@ if (options.slices !== undefined) {
 
 const sound =
   sampled === undefined && options.sound === 'sampled' ? 'piano' : options.sound
-if (sound !== options.sound) {
-  sampleProblem = `${sampleProblem ?? 'No sample set is picked yet'}, so tPiano plays the piano. I picks a set`
+const pianoInstead =
+  sound === options.sound
+    ? undefined
+    : (unplayableSet ?? 'No sample set is picked yet')
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const samples = new SampleLibrary(
+  path.resolve(here, '..', 'assets', 'piano-sounds')
+)
+
+if (command === 'export') {
+  const saved = readLoop(loopFile)
+  const { ok, text, warning } = runExport({
+    file: cli.input[1],
+    force: cli.flags.force,
+    // A tempo typed now wins over the loop's own, as when it's played.
+    loop: saved.loop && {
+      ...saved.loop,
+      ...(cli.flags.tempo !== undefined && { tempo: options.tempo }),
+    },
+    problem: saved.problem,
+    sound,
+    sampled,
+    pianoInstead,
+    samples,
+    directory: options.exportFolder ?? process.cwd(),
+    cwd: process.cwd(),
+  })
+  if (warning !== undefined) {
+    console.error(warning)
+  }
+
+  if (ok) {
+    console.log(text)
+  } else {
+    console.error(text)
+  }
+
+  process.exit(ok ? 0 : 1)
 }
+
+const sampleProblem =
+  pianoInstead === undefined
+    ? unplayableSet
+    : `${pianoInstead}, so tPiano plays the piano. I picks a set`
 
 // The loop kept from last time, with the tempo, grid and click typed now
 // in place of its own.
@@ -265,10 +324,6 @@ const openLastLoop = cli.flags.lastLoop && lastLoop !== undefined
 // Opened straight away, the loop's tempo is the one other apps are offered.
 const startTempo = openLastLoop ? lastLoop.tempo : options.tempo
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const samples = new SampleLibrary(
-  path.resolve(here, '..', 'assets', 'piano-sounds')
-)
 // The first note made also sets up the piano and warms up its code, which
 // takes a few times as long as the notes after it: do that now, not on the
 // first key press.
@@ -428,6 +483,7 @@ const app = render(
     muted={options.mute}
     velocities={options}
     exportDirectory={options.exportFolder}
+    samples={samples}
     loop={{
       tempo: startTempo,
       quantize: options.quantize,

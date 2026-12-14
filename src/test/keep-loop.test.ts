@@ -112,6 +112,27 @@ test('saves a moment after the loop changes, and on close', async (t) => {
   t.deepEqual(saves, [1, 2])
 })
 
+test('quitting while the first take is recorded keeps it', (t) => {
+  const { file, engine, looper } = setUp(t)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, timers: time.timers })
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  const handle = looper.noteStart(60)
+  engine.advance(1000)
+  looper.noteEnd(handle)
+  engine.advanceTo(firstBeat + BEAT + BAR - 500)
+  t.is(looper.state, 'first')
+  t.is(keeper.close(), file)
+  const kept = parseLoop(fs.readFileSync(file, 'utf8'))
+  t.is(kept.loopTicks, BAR_TICKS)
+  t.deepEqual(
+    kept.layers.flat().map(({ midi }) => midi),
+    [60]
+  )
+})
+
 test('opening a kept loop and changing nothing writes nothing', async (t) => {
   const { file, looper } = setUp(t)
   const loop = {

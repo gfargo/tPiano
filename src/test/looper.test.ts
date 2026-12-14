@@ -600,6 +600,31 @@ test('a first note played just before the click is caught up too', (t) => {
   )
 })
 
+test('closing the loop just before the bar line, as heard, keeps the downbeat', (t) => {
+  const late = 960
+  const engine = lateEngine(late)
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  looper.record()
+  const loopStart = engine.frame + 96 + BEAT
+  engine.advanceTo(loopStart + late)
+  const handle = looper.noteStart(60)
+  engine.advance(1000)
+  looper.noteEnd(handle)
+  // Enter 5 ticks before the bar line is heard: it has already been mixed.
+  engine.advanceTo(loopStart + BAR - 5 * TICK + late)
+  const close = engine.frame
+  looper.record()
+  t.is(looper.loopTicks, BAR_TICKS)
+  engine.advanceTo(loopStart + 3 * BAR + late)
+  t.deepEqual(engine.notesFor(60), [
+    // Started at once, ending where it would have.
+    { midi: 60, on: close, off: loopStart + BAR + 1000 },
+    { midi: 60, on: loopStart + 2 * BAR, off: loopStart + 2 * BAR + 1000 },
+    { midi: 60, on: loopStart + 3 * BAR, off: loopStart + 3 * BAR + 1000 },
+  ])
+})
+
 test('tapping sets the tempo from the average of the last taps', (t) => {
   const { engine, looper } = newLooper()
   t.is(looper.tap(), undefined)

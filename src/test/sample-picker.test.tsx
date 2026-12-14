@@ -161,6 +161,31 @@ test('I lists the sample sets, and Enter plays one and keeps it', async (t) => {
   unmount()
 })
 
+test('a set picked over another gets its notes ready', async (t) => {
+  const directory = withSets(t)
+  const { output, prepared } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: directory,
+    sound: 'sampled',
+    sampled: loadSampleSource('hum', 'pitched', {
+      sampleRate: SAMPLE_RATE,
+      directory,
+    }),
+  })
+  t.true(await reading(stdin))
+  // Pitched from A3 down to A0.
+  t.true(await eventually(() => prepared.at(-1) === 21))
+  stdin.write('i')
+  t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
+  stdin.write(TAB)
+  await delay(20)
+  stdin.write(ENTER)
+  // A slice to a key, from middle C: still the sampled sound, a new set.
+  t.true(await eventually(() => prepared.at(-1) === 60))
+  unmount()
+})
+
 test('Tab plays a set a slice to a key, and a choice that cannot be saved says so', async (t) => {
   const directory = withSets(t)
   const { output, sampled } = recordingOutput()
