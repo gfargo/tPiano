@@ -1,7 +1,22 @@
-import { encodeMidi } from '@gfargo/tsoundkit/midi'
+import fs from 'node:fs'
+import { encodeMidi, writeNewFile as writeFile } from '@gfargo/tsoundkit/midi'
 import { PPQ, type LoopNote } from './looper.js'
 
-export { writeNewFile } from '@gfargo/tsoundkit/midi'
+/**
+Write a file that doesn't exist yet in `directory`: `name.ext`, or
+`name-2.ext` and so on when it does. The folder is made first if it isn't
+there yet, so a new export folder doesn't lose what was played. Returns the
+path it wrote.
+*/
+export const writeNewFile = (
+  directory: string,
+  name: string,
+  extension: string,
+  bytes: Uint8Array
+): string => {
+  fs.mkdirSync(directory, { recursive: true })
+  return writeFile(directory, name, extension, bytes)
+}
 
 /**
 One pass of the loop as a type-0 Standard MIDI File: a piano on channel 1,

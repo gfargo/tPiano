@@ -1,3 +1,4 @@
+import os from 'node:os'
 import process from 'node:process'
 import { useApp, useInput, useWindowSize, type Key } from 'ink'
 import React, {
@@ -634,16 +635,24 @@ export default function App({
     return () => {
       const { take } = live
       live.take = undefined
-      if (take?.started) {
-        onClosed?.(
-          saveTake(
-            take,
-            exportDirectory ?? process.cwd(),
-            looper ? Math.round(looper.tempo) : undefined,
-            SOUND_PROGRAMS[live.sound]
-          )
-        )
+      if (!take?.started) {
+        return
       }
+
+      const directory = exportDirectory ?? process.cwd()
+      const tempo = looper ? Math.round(looper.tempo) : undefined
+      const program = SOUND_PROGRAMS[live.sound]
+      const saved = saveTake(take, directory, tempo, program)
+      if (saved.done) {
+        onClosed?.(saved.message)
+        return
+      }
+
+      // There's no next C to try again with, so a take that couldn't be
+      // saved where it was asked goes to the temporary folder instead.
+      const fallback = saveTake(take, os.tmpdir(), tempo, program)
+      const instead = fallback.done ? `. ${fallback.message} instead` : ''
+      onClosed?.(`${saved.message}${instead}`)
     }
     // Only when the piano closes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -659,15 +668,22 @@ export default function App({
       return
     }
 
-    liveRef.current.take = undefined
-    setTaking('off')
+    const saved = saveTake(
+      take,
+      exportDirectory ?? process.cwd(),
+      looper ? Math.round(looper.tempo) : undefined,
+      SOUND_PROGRAMS[liveRef.current.sound]
+    )
+    if (saved.done) {
+      liveRef.current.take = undefined
+      setTaking('off')
+      setMessage(saved.message)
+      return
+    }
+
+    // The take goes on, so nothing played is lost: C tries again.
     setMessage(
-      saveTake(
-        take,
-        exportDirectory ?? process.cwd(),
-        looper ? Math.round(looper.tempo) : undefined,
-        SOUND_PROGRAMS[liveRef.current.sound]
-      )
+      `Couldn't save the take, so it goes on and C tries again: ${saved.problem}`
     )
   }
 
@@ -1572,17 +1588,22 @@ const saveLoop = (
 /**
 Save a take as a MIDI file next to the loop's, each sound on a channel set
 to its General MIDI program; `program` is for notes that don't say which
-sound they were played on. Returns what to tell the player.
+sound they were played on. Returns what to tell the player, and whether the
+take is done with: saved, or with nothing in it to save. A take that
+couldn't be written is not, so it can be saved again; `problem` says why.
 */
 const saveTake = (
   take: Take,
   directory: string,
   tempo: number | undefined,
   program: number
-): string => {
+): { done: boolean; message: string; problem?: string } => {
   const notes = take.finish()
   if (notes.length === 0) {
-    return 'Nothing was played, so there was no take to save'
+    return {
+      done: true,
+      message: 'Nothing was played, so there was no take to save',
+    }
   }
 
   try {
@@ -1592,9 +1613,14 @@ const saveTake = (
       '.mid',
       takeToMidi(notes, tempo, program)
     )
-    return `Saved the take to ${file}`
+    return { done: true, message: `Saved the take to ${file}` }
   } catch (error) {
-    return `Couldn't save the take: ${(error as Error).message}`
+    const problem = (error as Error).message
+    return {
+      done: false,
+      message: `Couldn't save the take: ${problem}`,
+      problem,
+    }
   }
 }
 
