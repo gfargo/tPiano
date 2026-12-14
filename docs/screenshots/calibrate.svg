@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="756" height="256" viewBox="0 0 756 256" role="img" aria-label="tpiano">
+<rect width="756" height="256" rx="10" fill="#1e1e2e"/>
+<circle cx="24" cy="19" r="6" fill="#f38ba8"/><circle cx="44" cy="19" r="6" fill="#f9e2af"/><circle cx="64" cy="19" r="6" fill="#a6e3a1"/>
+<text x="378" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="13" fill="#6c7086">tpiano</text>
+<g shape-rendering="crispEdges">
+</g>
+<g fill="none"></g>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="15" xml:space="preserve">
+<text y="62.06"><tspan x="27" fill="#74c7ec" font-weight="bold">tPiano</tspan><tspan x="99" fill="#cdd6f4">latency</tspan><tspan x="171" fill="#cdd6f4">check</tspan></text>
+<text y="100.06"><tspan x="27" fill="#cdd6f4">Tap</tspan><tspan x="63" fill="#cdd6f4">Space</tspan><tspan x="117" fill="#cdd6f4">on</tspan><tspan x="144" fill="#cdd6f4">each</tspan><tspan x="189" fill="#cdd6f4">click</tspan><tspan x="243" fill="#cdd6f4">you</tspan><tspan x="279" fill="#cdd6f4">hear.</tspan></text>
+<text y="119.06"><tspan x="27" fill="#7e839b">The</tspan><tspan x="63" fill="#7e839b">first</tspan><tspan x="117" fill="#7e839b">4</tspan><tspan x="135" fill="#7e839b">clicks</tspan><tspan x="198" fill="#7e839b">are</tspan><tspan x="234" fill="#7e839b">to</tspan><tspan x="261" fill="#7e839b">find</tspan><tspan x="306" fill="#7e839b">the</tspan><tspan x="342" fill="#7e839b">beat.</tspan></text>
+<text y="157.06"><tspan x="27" fill="#cdd6f4">●</tspan><tspan x="45" fill="#cdd6f4">●</tspan><tspan x="63" fill="#cdd6f4">●</tspan><tspan x="81" fill="#cdd6f4">●</tspan><tspan x="99" fill="#cdd6f4">●</tspan><tspan x="117" fill="#cdd6f4">●</tspan><tspan x="135" fill="#cdd6f4">●</tspan><tspan x="153" fill="#cdd6f4">○</tspan><tspan x="171" fill="#cdd6f4">○</tspan><tspan x="189" fill="#cdd6f4">○</tspan><tspan x="207" fill="#cdd6f4">○</tspan><tspan x="225" fill="#cdd6f4">○</tspan><tspan x="243" fill="#cdd6f4">○</tspan><tspan x="261" fill="#cdd6f4">○</tspan><tspan x="279" fill="#cdd6f4">○</tspan><tspan x="297" fill="#cdd6f4">○</tspan></text>
+<text y="176.06"><tspan x="27" fill="#7e839b">Click</tspan><tspan x="81" fill="#7e839b">3</tspan><tspan x="99" fill="#7e839b">of</tspan><tspan x="126" fill="#7e839b">12</tspan><tspan x="162" fill="#7e839b">3</tspan><tspan x="180" fill="#7e839b">taps</tspan></text>
+<text y="214.06"><tspan x="27" fill="#7e839b">Space</tspan><tspan x="81" fill="#7e839b">taps</tspan><tspan x="135" fill="#7e839b">Enter</tspan><tspan x="189" fill="#7e839b">skips</tspan><tspan x="252" fill="#7e839b">Ctrl+C</tspan><tspan x="315" fill="#7e839b">quits</tspan></text>
+</g>
+</svg>
