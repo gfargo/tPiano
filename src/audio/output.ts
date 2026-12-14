@@ -164,6 +164,10 @@ export type CalibrationEngine = {
   now(): number
   clickAt(time: number, accent: boolean): void
   /**
+  Stop the clicks still to come, when the check ends early.
+  */
+  cancel(): void
+  /**
   Seconds the sound spends inside tPiano before the player gets it. Taken
   off the measured gap, which leaves the player's own delay.
   */
@@ -303,6 +307,9 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       now: () => this.stream.now(),
       clickAt: (time, accent) => {
         this.scheduleClick(Math.round(time * this.sampleRate), accent)
+      },
+      cancel: () => {
+        this.silenceLoop()
       },
       delay: this.stream.renderDelay / this.sampleRate,
     }
