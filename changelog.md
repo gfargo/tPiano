@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/gfargo/tPiano/compare/v0.13.0...v0.14.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* play a tSampler set on the keys ([9d61a1b](https://github.com/gfargo/tPiano/commit/9d61a1b3fa9ec682ede302b7e11f19401e4eb016))
+
 ## [0.13.0](https://github.com/gfargo/tPiano/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
