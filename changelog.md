@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.13.0](https://github.com/gfargo/tPiano/compare/v0.12.0...v0.13.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* name the keys that turn the help pages ([efd52e0](https://github.com/gfargo/tPiano/commit/efd52e05414ddbb68f76c7be8b049a59eb339fae))
+* save the loop as a WAV with 9, and add tpiano export ([799b73a](https://github.com/gfargo/tPiano/commit/799b73a55f2fa0b1f07094dca52c9f0382424598))
+
+
+### 🐞 Bug Fixes
+
+* keep a first loop still being recorded when you quit ([e6826b1](https://github.com/gfargo/tPiano/commit/e6826b13e40477af090f072731f1566b3ce34df0))
+* keep the downbeat when Enter is pressed a little early ([5a7f2c8](https://github.com/gfargo/tPiano/commit/5a7f2c80e31d6c3fdc77afc57e042ffb33a36f87))
+* let a key stop ringing when its file player fails to start ([01b61d9](https://github.com/gfargo/tPiano/commit/01b61d91dfbff631f3faa754d608fa6b45181364))
+* stop the latency check's clicks when you skip it ([dfecb2d](https://github.com/gfargo/tPiano/commit/dfecb2dc14597dbe912fd7331508f097eee13d3c))
+
+
+### 📝 Documentation
+
+* name tBass alongside the other apps ([f508d0e](https://github.com/gfargo/tPiano/commit/f508d0e5dcf84acc488f6ab8737879f70fc2db67))
+* retake help screenshots with the page keys and export command ([eaac949](https://github.com/gfargo/tPiano/commit/eaac9493f2c64feeb77ee56e8e61d563fa2e22be))
+
+
+### 🚀 Performance Improvements
+
+* get the octave's notes ready before the keys are pressed ([2549d39](https://github.com/gfargo/tPiano/commit/2549d39aee703ad199a0897362cdadf36f6eab95))
+
 ## [0.12.0](https://github.com/gfargo/tPiano/compare/v0.11.0...v0.12.0) (2026-12-14)
 
 
