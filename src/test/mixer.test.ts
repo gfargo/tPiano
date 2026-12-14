@@ -169,3 +169,53 @@ test('a repeat that starts outside the sound is ignored', (t) => {
   mixer.render(200)
   t.is(mixer.activeVoices, 0)
 })
+
+test('a new note is never the one dropped to make room', (t) => {
+  const mixer = new Mixer(RATE, 3)
+  const tone = sine(440, 2, RATE)
+  // Loop notes are let go ahead of time, at the end of their length.
+  const looped = [RATE, RATE / 2, RATE * 1.5].map((end, index) => {
+    const voice = mixer.play(tone, 0, { group: `loop${index}` })!
+    mixer.releaseVoice(voice, end, 0.15)
+    return voice
+  })
+  const played = mixer.play(tone, 100, { group: '60' })!
+  t.is(played.stopAt, undefined)
+  // The loop note ending soonest makes room, the others ring on.
+  t.is(looped[1]!.stopAt, 100)
+  t.is(looped[1]!.fade, Math.round(RATE * 0.02))
+  t.is(looped[0]!.stopAt, RATE)
+  t.is(looped[2]!.stopAt, RATE * 1.5)
+})
+
+test('a sound already fading makes room before a held one', (t) => {
+  const mixer = new Mixer(RATE, 3)
+  const tone = sine(440, 2, RATE)
+  const held = mixer.play(tone, 0, { group: '60' })!
+  const later = mixer.play(tone, 0, { group: '62' })!
+  const sooner = mixer.play(tone, 0, { group: '64' })!
+  mixer.releaseVoice(later, 0, 1)
+  mixer.releaseVoice(sooner, 0, 0.5)
+  mixer.render(100)
+  mixer.play(tone, 100, { group: '65' })
+  t.is(held.stopAt, undefined)
+  t.is(later.stopAt, 0)
+  // Cut in on where its fade has got to.
+  t.is(sooner.stopAt, 100)
+  t.true(sooner.fadeFrom < 1)
+})
+
+test('with nothing fading, the oldest note makes room, one for each new note', (t) => {
+  const mixer = new Mixer(RATE, 3)
+  const tone = sine(440, 2, RATE)
+  const first = mixer.play(tone, 0, { group: '60' })!
+  const second = mixer.play(tone, 10, { group: '62' })!
+  const third = mixer.play(tone, 20, { group: '64' })!
+  mixer.play(tone, 30, { group: '65' })
+  t.is(first.stopAt, 30)
+  t.is(second.stopAt, undefined)
+  // The first is already on its way out, so the next goes too.
+  mixer.play(tone, 30, { group: '67' })
+  t.is(second.stopAt, 30)
+  t.is(third.stopAt, undefined)
+})

@@ -50,28 +50,28 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
 
-| Keys                   | What they do                           |
-| ---------------------- | -------------------------------------- |
-| `A`–`K` `L` `;` `'`    | Play notes (white keys)                |
-| `W E T Y U O P`        | Play the sharps (black keys)           |
-| `Shift` + a note key   | Play the note louder                   |
-| `Space`                | Sustain pedal                          |
-| `Z` / `X` or `↓` / `↑` | Octave down / up                       |
-| `←` / `→`              | Show fewer / more octaves              |
-| `Enter`                | Loop: record, close, overdub           |
-| `Tab`                  | Loop: play / stop                      |
-| `Backspace`            | Loop: take back the last note          |
-| `R`                    | Piano roll: auto, below, beside or off |
-| `C`                    | Record a take as MIDI, `C` again saves |
-| `V`                    | Next sound: electric piano, organ, pad |
-| `M`                    | Mute                                   |
-| `Esc`                  | All notes off, or close help           |
-| `?`                    | Show or hide the help                  |
-| `PgDn` / `PgUp`        | Turn the help's pages                  |
-| `Ctrl+Z`               | Suspend (`fg` brings it back)          |
-| `Ctrl+C`               | Quit                                   |
+| Keys                              | What they do                           |
+| --------------------------------- | -------------------------------------- |
+| `A`–`K` `L` `;` `'`               | Play notes (white keys)                |
+| `W E T Y U O P`                   | Play the sharps (black keys)           |
+| `Shift` + a note key              | Play the note louder                   |
+| `Space`                           | Sustain pedal                          |
+| `Z` / `X`, `[` / `]` or `↓` / `↑` | Octave down / up                       |
+| `←` / `→`                         | Show fewer / more octaves              |
+| `Enter`                           | Loop: record, close, overdub           |
+| `Tab`                             | Loop: play / stop                      |
+| `Backspace`                       | Loop: take back the last note          |
+| `R` or `` ` ``                    | Piano roll: auto, below, beside or off |
+| `C`                               | Record a take as MIDI, `C` again saves |
+| `V`                               | Next sound: electric piano, organ, pad |
+| `M`                               | Mute                                   |
+| `Esc`                             | All notes off, or close help           |
+| `?`                               | Show or hide the help                  |
+| `PgDn` / `PgUp`                   | Turn the help's pages                  |
+| `Ctrl+Z`                          | Suspend (`fg` brings it back)          |
+| `Ctrl+C`                          | Quit                                   |
 
-The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. `[` and `]` move the octave and `` ` `` moves the piano roll on, as they do in tBand. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Looping
 
@@ -127,7 +127,7 @@ Notes keep the length you played them, the sustain pedal included, and each one 
 
 The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. With a grid on, the roll's columns line up with it, so notes on the grid sit evenly apart, at 1/32 too. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
 
-`R` moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
+`R` (or `` ` ``) moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
 
 - **auto** (the default): beside the keyboard when the window is wide enough for both (113 columns with two octaves, 78 with one), below it when the window is tall enough (21 rows), and otherwise the loop's lanes, a tiny roll of one row per octave
 - **below**: under the loop line, as tall as the loop needs and the window allows

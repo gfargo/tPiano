@@ -111,6 +111,98 @@ test('notes played along to the loop land where they were heard', (t) => {
   t.is(note?.length, PPQ)
 })
 
+/**
+An engine whose output is heard `late` frames after a frame is mixed.
+*/
+const lateEngine = (late: number) =>
+  Object.assign(new FakeEngine(), {
+    heardFrame(this: FakeEngine) {
+      return this.frame - late
+    },
+  })
+
+test('the playhead is where the loop is heard, not where it is mixed', (t) => {
+  const late = 960
+  const engine = lateEngine(late)
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  const loopStart = recordOneBar(engine, looper)
+  t.is(looper.loopTicks, BAR_TICKS)
+  // Beat 2 of the second pass is being heard, and mixed 960 frames on.
+  engine.advanceTo(loopStart + BAR + BEAT + late)
+  t.is(looper.position(), 0.25)
+  t.deepEqual(looper.beatAt(), { bar: 1, beat: 2 })
+  // Asked about a frame, it answers for that frame.
+  t.true(Math.abs(looper.position(engine.frame) - (BEAT + late) / BAR) < 1e-9)
+})
+
+test('Enter closes the first loop at the length the loop line names', (t) => {
+  // Half a beat between a frame being mixed and being heard.
+  const late = BEAT / 2
+  const engine = lateEngine(late)
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  looper.record()
+  const firstBeat = engine.frame + 96
+  const loopStart = firstBeat + BEAT
+  engine.advanceTo(loopStart + late)
+  const handle = looper.noteStart(60)
+  engine.advance(1000)
+  looper.noteEnd(handle)
+  // A tick short of a bar and a half is heard; the mix is past it.
+  engine.advanceTo(loopStart + 1.5 * BAR - TICK + late)
+  t.is(looper.recordedBars(), 2)
+  t.is(looper.closingBars(), 1)
+  looper.record()
+  t.is(looper.bars, 1)
+})
+
+test("a note played as a pass ends is in that pass's layer, as it was heard", (t) => {
+  const late = BEAT / 2
+  const engine = lateEngine(late)
+  const looper = new Looper(engine)
+  looper.setTempo(60)
+  // Mix until `frame` is heard.
+  const hear = (frame: number) => {
+    engine.advanceTo(frame + late)
+  }
+
+  const tap = (midi: number) => {
+    const handle = looper.noteStart(midi)
+    engine.advance(10 * TICK)
+    looper.noteEnd(handle)
+  }
+
+  looper.record()
+  const loopStart = engine.frame + 96 + BEAT
+  hear(loopStart)
+  tap(60)
+  hear(loopStart + BAR - 500)
+  looper.record()
+  t.is(looper.loopTicks, BAR_TICKS)
+  // The second pass: a note on beat 2, and one in its last moment, heard
+  // while the third pass is already being mixed.
+  hear(loopStart + BAR + BEAT)
+  tap(62)
+  hear(loopStart + 2 * BAR - 2 * TICK)
+  tap(64)
+  // The third pass.
+  hear(loopStart + 2 * BAR + BEAT)
+  tap(65)
+  hear(loopStart + 2 * BAR + 2 * BEAT)
+  t.deepEqual(
+    looper.layers.map((layer) => layer.notes.map((note) => note.midi)),
+    [[60], [62, 64]]
+  )
+  t.is(looper.layerCount, 3)
+  // Delete takes back the third pass alone.
+  looper.undoLayer()
+  t.deepEqual(
+    looper.notes().map((note) => note.midi),
+    [60, 62, 64]
+  )
+})
+
 test('a note played well away from a click starts the loop on the note', (t) => {
   const { engine, looper } = newLooper()
   looper.record()

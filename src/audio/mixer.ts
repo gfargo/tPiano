@@ -143,15 +143,40 @@ export class Mixer {
     this.voices.push(voice)
 
     if (this.voices.length > this.maxVoices) {
-      // Too many sounds at once: fade out the oldest, which on a piano has
-      // died away the most.
-      const oldest = this.voices.find((other) => other.stopAt === undefined)
-      if (oldest) {
-        cut(oldest, start, this.stealFade)
+      const steal = this.toSteal(voice, start)
+      if (steal) {
+        cut(steal, start, this.stealFade)
       }
     }
 
     return voice
+  }
+
+  /**
+  Which sound to drop when there are too many at once to start `added` at
+  `start`: never `added` itself, nor one that is gone by the end of the
+  steal's fade anyway. A sound already let go is the one least missed, the
+  one ending soonest first; failing that, the oldest, which on a piano has
+  died away the most.
+  */
+  private toSteal(added: Voice, start: number): Voice | undefined {
+    let released: Voice | undefined
+    let oldest: Voice | undefined
+    for (const voice of this.voices) {
+      if (voice === added || endOf(voice) <= start + this.stealFade) {
+        continue
+      }
+
+      if (voice.stopAt === undefined) {
+        if (!oldest || voice.start < oldest.start) {
+          oldest = voice
+        }
+      } else if (!released || endOf(voice) < endOf(released)) {
+        released = voice
+      }
+    }
+
+    return released ?? oldest
   }
 
   /**
@@ -310,6 +335,15 @@ The frame after a voice's last sample: never, for one that repeats.
 */
 const lastFrame = (voice: Voice): number =>
   voice.loopFrom === undefined ? voice.start + voice.sound.length : Infinity
+
+/**
+The frame after a voice is last heard: where its fade or its sound ends.
+*/
+const endOf = (voice: Voice): number =>
+  Math.min(
+    lastFrame(voice),
+    voice.stopAt === undefined ? Infinity : voice.stopAt + voice.fade
+  )
 
 /**
 The sample a voice plays `offset` frames after it starts, going round its

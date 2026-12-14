@@ -233,7 +233,7 @@ export class Looper {
   private recording: Layer | undefined
   private readonly held = new Set<HeldNote>()
   /**
-  The pass the last block ended in, to notice a new one.
+  The pass last heard, to notice a new one.
   */
   private lastCycle = 0
   private scheduledTo = 0
@@ -348,18 +348,20 @@ export class Looper {
   }
 
   /**
-  Where the loop is, 0-1.
+  Where the loop is, 0-1: where it is heard, unless a frame is given, so the
+  playhead is with the sound and not ahead of it by the output's delay.
   */
-  position(frame = this.engine.frame): number {
+  position(frame = this.heard): number {
     return this.hasLoop
       ? wrap(this.tickAt(frame), this.loopTicks) / this.loopTicks
       : 0
   }
 
   /**
-  Bar and beat at a frame, counted from the loop start (1-based).
+  Bar and beat at a frame, counted from the loop start (1-based). Without
+  a frame, the one being heard.
   */
-  beatAt(frame = this.engine.frame): { bar: number; beat: number } {
+  beatAt(frame = this.heard): { bar: number; beat: number } {
     let tick = this.tickAt(frame)
     if (this.hasLoop) {
       tick = wrap(tick, this.loopTicks)
@@ -373,17 +375,18 @@ export class Looper {
   }
 
   /**
-  Length of the first loop so far, in bars, rounded up.
+  Length of the first loop so far, in bars, rounded up, as it is heard.
   */
-  recordedBars(frame = this.engine.frame): number {
+  recordedBars(frame = this.heard): number {
     return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
   }
 
   /**
   Length the first loop would get if it closed now: the bars recorded so
-  far, rounded to the nearest whole bar, at least one.
+  far, rounded to the nearest whole bar, at least one. Enter closes it where
+  it is heard, so that is where this counts to.
   */
-  closingBars(frame = this.engine.frame): number {
+  closingBars(frame = this.heard): number {
     return Math.max(1, Math.round(this.tickAt(frame) / BAR_TICKS))
   }
 
@@ -616,6 +619,7 @@ export class Looper {
       return undefined
     }
 
+    this.followPass(heard)
     const raw = this.tickAt(heard)
     let tick = this.snap(raw)
     let cycle = 0
@@ -829,8 +833,28 @@ export class Looper {
     this.closeRecording()
     // Keep recording on top: each pass becomes its own layer.
     this.state = 'overdub'
-    this.lastCycle = this.cycleAt(this.engine.frame)
+    this.lastCycle = this.cycleAt(heard)
     this.changed()
+  }
+
+  /**
+  Overdubbing, each pass becomes its own layer once the next one is heard.
+  It goes by what is heard, not what is being mixed, as the notes do: a
+  note played in a pass's last moment, with the next pass already mixed,
+  belongs to the pass the player heard, and Delete takes it back with it.
+  */
+  private followPass(heard: number): void {
+    const cycle = this.cycleAt(heard)
+    if (!this.hasLoop || cycle <= this.lastCycle) {
+      return
+    }
+
+    if (this.state === 'overdub') {
+      // A new pass: what was just recorded becomes its own layer.
+      this.closeRecording()
+    }
+
+    this.lastCycle = cycle
   }
 
   /**
@@ -980,16 +1004,7 @@ export class Looper {
       this.scheduledTick = toTick
     }
 
-    if (this.hasLoop) {
-      const cycle = Math.floor(toTick / this.loopTicks)
-      if (this.state === 'overdub' && cycle > this.lastCycle) {
-        // A new pass: what was just recorded becomes its own layer.
-        this.closeRecording()
-      }
-
-      this.lastCycle = cycle
-    }
-
+    this.followPass(this.heard)
     if (this.muted) {
       return
     }

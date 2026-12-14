@@ -249,6 +249,23 @@ test('changes octave once per key press', async (t) => {
   unmount()
 })
 
+test('[ and ] move the octave as Z and X do, with Shift too', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[93u') // ] down
+  stdin.write('\u{1B}[93;1:3u') // ] up
+  t.true(await eventually(() => lastFrame()?.includes('octave 5')))
+  stdin.write('\u{1B}[91u') // [ down
+  stdin.write('\u{1B}[91;1:3u') // [ up
+  t.true(await eventually(() => lastFrame()?.includes('octave 4')))
+  stdin.write('\u{1B}[91;2u') // Shift+[ down
+  stdin.write('\u{1B}[91;2:3u') // Shift+[ up
+  t.true(await eventually(() => lastFrame()?.includes('octave 3')))
+  stdin.write('}') // Shift+] in a terminal without key events
+  t.true(await eventually(() => lastFrame()?.includes('octave 4')))
+  unmount()
+})
+
 test('estimates releases in terminals without them', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reading(stdin))
@@ -1052,6 +1069,119 @@ test('quitting saves a take still being recorded, and says where', async (t) => 
   }
 })
 
+test('C saves a take into an export folder that is not there yet', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const folder = path.join(directory, 'takes', 'new')
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: folder,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 500
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[99u') // C down: save
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    t.deepEqual(fs.readdirSync(folder), ['tpiano-take.mid'])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('a take that could not be saved goes on, and C saves it once it can', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  // A file where the export folder's parent should be: no folder can be made.
+  const blocker = path.join(directory, 'exports')
+  fs.writeFileSync(blocker, '')
+  const folder = path.join(blocker, 'takes')
+  const time = { now: 0 }
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: folder,
+    takeClock: () => time.now,
+  })
+  try {
+    t.true(await reportReleases(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 500
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[99u') // C down: can't save
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes(
+          "Couldn't save the take, so it goes on and C tries again"
+        )
+      )
+    )
+    t.true(lastFrame()?.includes('● take'))
+    stdin.write('\u{1B}[99;1:3u') // C up
+    fs.rmSync(blocker)
+    stdin.write('\u{1B}[99u') // C down: try again
+    t.true(await eventually(() => lastFrame()?.includes('Saved the take to')))
+    t.false(lastFrame()?.includes('● take') ?? true)
+    t.deepEqual(takeNotes(path.join(folder, 'tpiano-take.mid')), [
+      [0, 0x90, 60, 80],
+      [480, 0x80, 60, 0],
+    ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('quitting with a take that cannot be saved there saves it to the temporary folder', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const blocker = path.join(directory, 'exports')
+  fs.writeFileSync(blocker, '')
+  const time = { now: 0 }
+  const said: string[] = []
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: path.join(blocker, 'takes'),
+    takeClock: () => time.now,
+    onClosed(text) {
+      said.push(text)
+    },
+  })
+  let saved: string | undefined
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[99u') // C down
+    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write('\u{1B}[97u') // A down
+    t.true(await eventually(() => lastFrame()?.includes('● take')))
+    time.now = 750
+    unmount()
+    t.is(said.length, 1)
+    t.true(said[0]!.startsWith("Couldn't save the take: "))
+    const where = /Saved the take to (?<file>.+) instead$/v.exec(said[0]!)
+    saved = where?.groups?.['file']
+    t.is(path.dirname(saved ?? ''), os.tmpdir())
+    t.deepEqual(takeNotes(saved!), [
+      [0, 0x90, 60, 80],
+      [720, 0x80, 60, 0],
+    ])
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+    if (saved !== undefined) {
+      fs.rmSync(saved, { force: true })
+    }
+  }
+})
+
 test('quitting before a take has a note saves nothing and says nothing', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const said: string[] = []
@@ -1737,6 +1867,33 @@ test('→ in a narrow window keeps the octaves asked for', async (t) => {
   await delay(40)
   resize(stdout, 160)
   t.true(await eventually(() => lastFrame()?.includes('C8')))
+  unmount()
+})
+
+test('` moves the piano roll on as R does, with Shift too', async (t) => {
+  const kept: string[] = []
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onRollChange(roll) {
+      kept.push(roll)
+      return undefined
+    },
+  })
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` down and up
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: below the keyboard')
+    )
+  )
+  stdin.write('\u{1B}[96;2u\u{1B}[96;2:3u') // Shift+` down and up
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Piano roll: beside the keyboard')
+    )
+  )
+  t.deepEqual(kept, ['below', 'beside'])
   unmount()
 })
 
