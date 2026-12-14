@@ -348,18 +348,20 @@ export class Looper {
   }
 
   /**
-  Where the loop is, 0-1.
+  Where the loop is, 0-1: where it is heard, unless a frame is given, so the
+  playhead is with the sound and not ahead of it by the output's delay.
   */
-  position(frame = this.engine.frame): number {
+  position(frame = this.heard): number {
     return this.hasLoop
       ? wrap(this.tickAt(frame), this.loopTicks) / this.loopTicks
       : 0
   }
 
   /**
-  Bar and beat at a frame, counted from the loop start (1-based).
+  Bar and beat at a frame, counted from the loop start (1-based). Without
+  a frame, the one being heard.
   */
-  beatAt(frame = this.engine.frame): { bar: number; beat: number } {
+  beatAt(frame = this.heard): { bar: number; beat: number } {
     let tick = this.tickAt(frame)
     if (this.hasLoop) {
       tick = wrap(tick, this.loopTicks)
@@ -373,17 +375,18 @@ export class Looper {
   }
 
   /**
-  Length of the first loop so far, in bars, rounded up.
+  Length of the first loop so far, in bars, rounded up, as it is heard.
   */
-  recordedBars(frame = this.engine.frame): number {
+  recordedBars(frame = this.heard): number {
     return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
   }
 
   /**
   Length the first loop would get if it closed now: the bars recorded so
-  far, rounded to the nearest whole bar, at least one.
+  far, rounded to the nearest whole bar, at least one. Enter closes it where
+  it is heard, so that is where this counts to.
   */
-  closingBars(frame = this.engine.frame): number {
+  closingBars(frame = this.heard): number {
     return Math.max(1, Math.round(this.tickAt(frame) / BAR_TICKS))
   }
 
