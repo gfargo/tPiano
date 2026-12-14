@@ -862,6 +862,11 @@ export class Looper {
   notes due just before Enter went by before there was a loop to play them:
   often the loop's very first note. Play those now, a little late, rather
   than leave a gap, unless something was played live in that moment.
+
+  Enter pressed a moment early, as heard, can still come after the bar line
+  was mixed: the sound is behind the mix by the output's latency. Notes due
+  from the heard end up to where the mix is were never scheduled either, so
+  they start now, which is about when the player hears the bar line.
   */
   private catchUp(end: number): void {
     if (this.muted) {
@@ -870,14 +875,16 @@ export class Looper {
 
     const loop = this.loopTicks
     const from = end - CATCH_UP_TICKS
+    const mixed = this.scheduledTick ?? this.tickAt(this.engine.frame)
     const notes = this.recording?.notes ?? []
-    if (notes.some((note) => note.cycle * loop + note.tick >= from)) {
-      return
-    }
-
+    const playedLive = notes.some(
+      (note) => note.cycle * loop + note.tick >= from
+    )
     for (const note of notes) {
       const due = (note.cycle + 1) * loop + note.tick
-      if (due < from || due >= end) {
+      const missed = !playedLive && due >= from && due < end
+      const unheard = due >= end && due < mixed
+      if (!missed && !unheard) {
         continue
       }
 
