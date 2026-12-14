@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/gfargo/tPiano/compare/v0.10.1...v0.11.0) (2026-12-14)
+
+
+### 🌟 New Features
+
+* settings to start muted, set how hard keys strike, and pick the export folder ([bf2729e](https://github.com/gfargo/tPiano/commit/bf2729ec35a20df12137de552ae63d98bcefc9d4))
+
 ## [0.10.1](https://github.com/gfargo/tPiano/compare/v0.10.0...v0.10.1) (2026-12-13)
 
 
