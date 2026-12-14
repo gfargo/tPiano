@@ -71,6 +71,25 @@ test('keys players already use keep doing what they did', (t) => {
 const helpLines = (options?: Parameters<typeof helpSections>[0]) =>
   helpSections(options).flatMap(([, rows]) => rows)
 
+test('[ ] and ` are tPiano’s own, as in tBand, with Shift too', (t) => {
+  for (const input of ['[', ']', '{', '}', '`', '~']) {
+    t.is(press(input), undefined, `${input} is no shared key`)
+  }
+
+  const has = (action: string, char: string) =>
+    APP_KEYS[action]!.keys.some((binding) => binding.char === char)
+  t.true(has('octave', '['))
+  t.true(has('octave', ']'))
+  t.true(has('roll', '`'))
+  t.true(has('roll', 'r'))
+})
+
+test('the help names the octave and roll keys tBand uses', (t) => {
+  const keys = new Set(helpLines().map(([written]) => written))
+  t.true(keys.has('Z X  [ ]  or  ↓ ↑'))
+  t.true(keys.has('R  or  `'))
+})
+
 test('the help names every shared action', (t) => {
   const named = new Set<SharedAction>(
     HELP_GROUPS.flatMap(({ rows }) => rows).flatMap(({ keys, also = [] }) =>
@@ -86,7 +105,7 @@ test('the help groups its keys to play, loop and more', (t) => {
     [
       ['Play', 5],
       ['Loop', 6],
-      ['More', 5],
+      ['More', 6],
     ]
   )
 })
@@ -100,7 +119,8 @@ test('the help writes the shared keys as before', (t) => {
     '\\',
     '- =  0',
     '5  8  9',
-    'M  R  C  V',
+    'R  or  `',
+    'M  C  V',
     'Esc',
     '?',
     'Ctrl+Z',
