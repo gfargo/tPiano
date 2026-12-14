@@ -64,6 +64,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `R` or `` ` ``                    | Piano roll: auto, below, beside or off |
 | `C`                               | Record a take as MIDI, `C` again saves |
 | `V`                               | Next sound: electric piano, organ, pad |
+| `I`                               | Play a sample set from tSampler        |
 | `M`                               | Mute                                   |
 | `Esc`                             | All notes off, or close help           |
 | `?`                               | Show or hide the help                  |
@@ -171,7 +172,9 @@ Run `tpiano --help` for every option and key:
 | `--quantize`     | Snap loop notes to a grid: `off`, `1/4`, `1/8`, `1/16` or `1/32`, also typed as `32` (default `off`) |
 | `--no-click`     | No click while the loop plays (it still counts in)                                                   |
 | `--roll`         | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                       |
-| `--sound`        | What the keys play: `piano`, `electric-piano`, `organ` or `pad` (default `piano`)                    |
+| `--sound`        | What the keys play: `piano`, `electric-piano`, `organ`, `pad` or `sampled` (default `piano`)         |
+| `--slices`       | Play a sample set saved in tSampler, by its name (see [Sample sets](#sample-sets))                   |
+| `--slice-mode`   | How the keys play the set: `pitched` (default) or `keys`                                             |
 | `--undo`         | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
 | `--sync`         | Play in time with tPiano, tDrums or tBand running with `--sync` in another terminal                  |
 | `--output`       | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
@@ -217,13 +220,15 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `click`          | `false` for no click while the loop plays, as `--no-click`                                         |
 | `undo`           | How many recorded notes `Backspace` can take back, 0 to 1000                                       |
 | `roll`           | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`                              |
-| `sound`          | What the keys play: `"piano"`, `"electric-piano"`, `"organ"` or `"pad"`                            |
+| `sound`          | What the keys play: `"piano"`, `"electric-piano"`, `"organ"`, `"pad"` or `"sampled"`               |
+| `slices`         | The sample set `"sampled"` plays, by its name, as for `--slices`                                   |
+| `sliceMode`      | How the keys play the set: `"pitched"` or `"keys"`                                                 |
 | `mute`           | `true` to start with sound off every time, as `--mute`                                             |
 | `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                              |
 | `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)              |
 | `exportFolder`   | Where takes and MIDI exports are saved, as a full path (default: the folder you started tPiano in) |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, and `sound`, when you press `V`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `I`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -290,6 +295,15 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 
 Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2). The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
 
+### Sample sets
+
+Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) can be played on the keys. Press `I` for the sets saved in tSoundKit's shared slices folder (`~/.config/tsoundkit/slices` on Linux; set `TSOUNDKIT_SLICES_DIR` to a full path to use another). Sets made to play as notes come first, then sets of hits, newest first, each with how many slices it has and the notes they sound at where tSampler found them. `↑` and `↓` choose, `Tab` switches between the two ways to play it, `Enter` plays it and `Esc` or `I` closes the list. A set plays in one of two ways:
+
+- **Pitched** (the default): one sound on every key, higher or lower, the way a sampler plays it. Each slice that has a note covers the keys nearest it, so a set of a few notes spreads across the keyboard; a set without notes plays its first slice, taken to be middle C. Keys more than three octaves from a slice are silent.
+- **Keys**: each slice on a key of its own, at its own pitch: slice 1 on middle C (the `A` key at the starting octave), slice 2 on the key above, and so on. The keys past the last slice are silent.
+
+The header names the set, as in `hum (sampled)`, and `V` goes round to it after the pad. tPiano keeps the set and the way it plays in the [settings file](#settings), so it's there at the next start; `--slices hum` plays a set straight away and `--slice-mode keys` plays it a slice to a key. If a kept set has gone, tPiano says so and starts on the piano. A slice plays once, like a piano note: it dies away on its own and fades out quickly when you let go of its key and the pedal. Sets are turned up or down so the loudest slice plays about as loud as the piano. A MIDI file can't hold the samples, so the loop (`9`) and takes (`C`) played on a set save with the piano's program in their place. Like the other sounds, sample sets need a player that streams audio.
+
 ## Development
 
 ```bash
@@ -323,6 +337,7 @@ src/
 ├── components/piano-roll.tsx  Draws the loop on a piano roll
 ├── roll-layout.ts             Puts the roll beside or below the keyboard
 ├── components/calibrate.tsx   The latency check (--calibrate)
+├── components/sample-picker.tsx  Picks a sample set to play (I)
 ├── looper.ts                  Records and plays back the loop
 ├── loop-file.ts               Reads and writes the loop kept between sessions
 ├── keep-loop.ts               Saves the loop as it changes and on quit
@@ -331,7 +346,9 @@ src/
 │   ├── output.ts              Finds a player; streams the mix, or plays files
 │   ├── mixer.ts               Mixes notes and fades them out on release
 │   ├── piano.ts               Synthesizes notes that ring out past the samples
-│   └── samples.ts             Loads the note samples on first use
+│   ├── samples.ts             Loads the note samples on first use
+│   ├── sounds.ts              The electric piano, organ and pad
+│   └── sample-sets.ts         Plays sample sets saved in tSampler
 ├── notes.ts                   Note names, MIDI numbers and the key map
 ├── chords.ts                  Names the chord the held notes make
 └── test/                      Tests (AVA and ink-testing-library)
@@ -341,7 +358,7 @@ assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
 
-The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the keys read from the terminal, the check for a terminal at launch, the sound players and the beat grid of `--sync`.
+The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the keys read from the terminal, the check for a terminal at launch, the sound players, the beat grid of `--sync`, and the sample sets and the sampler that plays them.
 
 ## Releasing
 
