@@ -525,6 +525,8 @@ export class FileOutput implements NoteOutput {
       this.listener.events.problem?.(
         `Could not start ${this.player.name}: ${error.message}`
       )
+      // A player that never started has no exit to wait for.
+      this.finished(entry)
     })
     child.once('exit', () => {
       this.finished(entry)

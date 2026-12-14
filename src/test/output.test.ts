@@ -322,6 +322,38 @@ test('the file fallback caps how many notes ring at once', (t) => {
   t.true(fake.started.every((record) => record.killed))
 })
 
+test('a file player that cannot start ends its note', async (t) => {
+  const output = new FileOutput(
+    {
+      name: 'gone',
+      command: 'tpiano-no-such-player',
+      args: (file) => [file],
+    },
+    fakeSamples()
+  )
+  const ended: number[] = []
+  const problems: string[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+    problem(text) {
+      problems.push(text)
+    },
+  })
+  output.noteOn(60)
+  const end = Date.now() + 2000
+  while (ended.length === 0 && Date.now() < end) {
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
+  }
+
+  t.deepEqual(ended, [60])
+  t.is(problems.length, 1)
+})
+
 test('prefers a stream player on every platform', (t) => {
   t.deepEqual(
     streamPlayers('darwin').map((player) => player.name),
