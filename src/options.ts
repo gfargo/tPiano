@@ -83,8 +83,8 @@ export type Options = {
   velocity: number
   accentVelocity: number
   /**
-  Where takes and MIDI exports are saved. Default: the folder tPiano was
-  started in.
+  Where takes and the loop's MIDI and WAV files are saved. Default: the
+  folder tPiano was started in.
   */
   exportFolder?: string
   output?: string

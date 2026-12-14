@@ -138,7 +138,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       },
       {
         keys: [['click'], ['quantize'], ['exportMidi']],
-        text: `click on / off, ${SNAP_TEXT}, save as MIDI`,
+        text: `click on / off, ${SNAP_TEXT}, save as MIDI and WAV`,
       },
     ],
   },

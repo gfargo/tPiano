@@ -1,0 +1,121 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { SOUND_PROGRAMS, type SoundName } from './audio/sounds.js'
+import {
+  freeBase,
+  loopToWavInSlices,
+  MAX_WAV_SECONDS,
+  wavLengthProblem,
+  type PianoSamples,
+} from './export.js'
+import type { Looper } from './looper.js'
+import { loopToMidi, writeNewFile } from './midi.js'
+import { takeToMidi, type Take } from './take.js'
+
+/**
+Save one pass of the loop as a MIDI file at once, then as a WAV file played
+with `sound`, rendered a second at a time so playing goes on meanwhile. The
+two share a name that no file in `directory` has yet. Says what it did
+through `say`, for the MIDI and again for the WAV. Returns a promise that
+settles once the WAV is written or has failed, or nothing when no WAV is
+being written.
+*/
+export const saveLoop = (
+  looper: Looper,
+  {
+    directory,
+    sound,
+    samples,
+    say,
+  }: {
+    directory: string
+    sound: SoundName
+    samples: PianoSamples
+    say: (text: string) => void
+  }
+): Promise<void> | undefined => {
+  if (!looper.hasLoop) {
+    say('Record a loop first, then 9 saves it as MIDI and WAV')
+    return undefined
+  }
+
+  const loop = {
+    notes: looper.notes(),
+    loopTicks: looper.loopTicks,
+    tempo: looper.tempo,
+  }
+  let base: string
+  try {
+    fs.mkdirSync(directory, { recursive: true })
+    base = freeBase(directory, 'tpiano-loop', ['.mid', '.wav'])
+    fs.writeFileSync(
+      path.join(directory, `${base}.mid`),
+      loopToMidi(loop.notes, loop.loopTicks, loop.tempo, SOUND_PROGRAMS[sound]),
+      { flag: 'wx' }
+    )
+  } catch (error) {
+    say(`Couldn't save the loop: ${(error as Error).message}`)
+    return undefined
+  }
+
+  if (wavLengthProblem(loop) !== undefined) {
+    say(
+      `Saved ${base}.mid but no WAV (the loop is over ${MAX_WAV_SECONDS / 60} minutes) in ${directory}`
+    )
+    return undefined
+  }
+
+  say(`Saved ${base}.mid, writing ${base}.wav`)
+  return (async () => {
+    try {
+      const wav = await loopToWavInSlices(loop, sound, samples)
+      await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {
+        flag: 'wx',
+      })
+      say(`Saved ${base}.mid and .wav in ${directory}`)
+    } catch (error) {
+      say(
+        `Saved ${base}.mid but couldn't write ${base}.wav: ${(error as Error).message}`
+      )
+    }
+  })()
+}
+
+/**
+Save a take as a MIDI file next to the loop's, each sound on a channel set
+to its General MIDI program; `program` is for notes that don't say which
+sound they were played on. Returns what to tell the player, and whether the
+take is done with: saved, or with nothing in it to save. A take that
+couldn't be written is not, so it can be saved again; `problem` says why.
+*/
+export const saveTake = (
+  take: Take,
+  directory: string,
+  tempo: number | undefined,
+  program: number
+): { done: boolean; message: string; problem?: string } => {
+  const notes = take.finish()
+  if (notes.length === 0) {
+    return {
+      done: true,
+      message: 'Nothing was played, so there was no take to save',
+    }
+  }
+
+  try {
+    const file = writeNewFile(
+      directory,
+      'tpiano-take',
+      '.mid',
+      takeToMidi(notes, tempo, program)
+    )
+    return { done: true, message: `Saved the take to ${file}` }
+  } catch (error) {
+    const problem = (error as Error).message
+    return {
+      done: false,
+      message: `Couldn't save the take: ${problem}`,
+      problem,
+    }
+  }
+}

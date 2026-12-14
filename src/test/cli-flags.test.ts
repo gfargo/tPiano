@@ -3,16 +3,14 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { booleanFlagsOf, launchProblem } from '@gfargo/tsoundkit/launch'
-import { FLAGS } from '../cli-flags.js'
+import { FLAGS, LAUNCH } from '../cli-flags.js'
 
 const noTerminal = (words: string[]) =>
   launchProblem({
-    name: 'tpiano',
+    ...LAUNCH,
     words,
     stdinIsTerminal: false,
     stdoutIsTerminal: true,
-    flags: FLAGS,
-    printFlagsAlone: true,
   })
 
 test('the yes/no flags are known as typed', (t) => {
@@ -25,6 +23,7 @@ test('the yes/no flags are known as typed', (t) => {
     '--sync',
     '--last-loop',
     '--fresh',
+    '--force',
   ]) {
     t.true(flags.includes(flag), `${flag} is yes/no`)
   }
@@ -54,6 +53,19 @@ test('without a terminal the piano says it needs one, whatever the flags', (t) =
 test('--help and --version alone print without a terminal', (t) => {
   t.is(noTerminal(['--help']), undefined)
   t.is(noTerminal(['--version']), undefined)
+})
+
+test('export writes a file without a terminal, as in a script', (t) => {
+  for (const words of [
+    ['export'],
+    ['export', 'loop.wav'],
+    ['export', 'loop.mid', '--force'],
+    ['--force', 'export', 'loop.wav'],
+    ['--sound', 'organ', 'export', 'loop.wav'],
+    ['--tempo', '120', 'export'],
+  ]) {
+    t.is(noTerminal(words), undefined, words.join(' '))
+  }
 })
 
 test('--help names every app --sync plays with, tBass too', (t) => {

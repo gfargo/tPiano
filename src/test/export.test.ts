@@ -1,0 +1,227 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'ava'
+import { decodeWav, encodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
+import { SAMPLE_RATE } from '../audio/output.js'
+import { SOUNDS } from '../audio/sounds.js'
+import {
+  BUILT_IN_PIANO,
+  exportFormat,
+  freeBase,
+  loopSeconds,
+  loopToWav,
+  loopToWavInSlices,
+  MAX_WAV_SECONDS,
+  renderLoop,
+  wavLengthProblem,
+  type LoopToExport,
+} from '../export.js'
+import { BAR_TICKS, PPQ } from '../looper.js'
+
+const note = (midi: number, tick: number, length: number, velocity = 96) => ({
+  midi,
+  tick,
+  length,
+  velocity,
+})
+
+/**
+One bar at 120 bpm: two seconds.
+*/
+const oneBar = (notes: LoopToExport['notes']): LoopToExport => ({
+  notes,
+  loopTicks: BAR_TICKS,
+  tempo: 120,
+})
+
+const framesPerTick = (SAMPLE_RATE * 60) / (120 * PPQ)
+
+/**
+The first frame either channel isn't silent from `from` on, or -1.
+*/
+const firstSound = (audio: Float32Array, from = 0) => {
+  for (let frame = from; frame < audio.length / 2; frame++) {
+    if (audio[frame * 2] !== 0 || audio[frame * 2 + 1] !== 0) {
+      return frame
+    }
+  }
+
+  return -1
+}
+
+const peak = (audio: Float32Array, from = 0, to = audio.length / 2) => {
+  let loudest = 0
+  for (let frame = from; frame < to; frame++) {
+    loudest = Math.max(
+      loudest,
+      Math.abs(audio[frame * 2]!),
+      Math.abs(audio[frame * 2 + 1]!)
+    )
+  }
+
+  return loudest
+}
+
+test('a loop lasts its bars at its tempo', (t) => {
+  t.is(loopSeconds(oneBar([])), 2)
+  t.is(loopSeconds({ loopTicks: BAR_TICKS * 4, tempo: 60 }), 16)
+})
+
+test('a WAV may be up to twenty minutes long', (t) => {
+  const bars = ((MAX_WAV_SECONDS / 60) * 40) / 4
+  t.is(wavLengthProblem({ loopTicks: BAR_TICKS * bars, tempo: 40 }), undefined)
+  t.is(
+    wavLengthProblem({ loopTicks: BAR_TICKS * (bars + 1), tempo: 40 }),
+    'Too long for a WAV file: 21 minutes, and the most is 20'
+  )
+})
+
+test('an empty loop is the loop of silence', (t) => {
+  const audio = renderLoop(oneBar([]), 'piano', BUILT_IN_PIANO)
+  t.is(audio.length, 2 * SAMPLE_RATE * 2)
+  t.is(peak(audio), 0)
+})
+
+test('a note starts on its own frame, from the very first', (t) => {
+  const first = renderLoop(oneBar([note(60, 0, PPQ)]), 'piano', BUILT_IN_PIANO)
+  t.true(firstSound(first) <= 1)
+  const later = renderLoop(
+    oneBar([note(60, PPQ, PPQ)]),
+    'piano',
+    BUILT_IN_PIANO
+  )
+  const start = Math.round(PPQ * framesPerTick)
+  t.true(Math.abs(firstSound(later) - start) <= 1)
+})
+
+test('the file ends with the loop, or once the last note has died away', (t) => {
+  const loopFrames = 2 * SAMPLE_RATE
+  // A short organ note let go well inside the bar.
+  const inside = renderLoop(oneBar([note(60, 0, PPQ)]), 'organ', BUILT_IN_PIANO)
+  t.is(inside.length / 2, loopFrames)
+  // A pad note held to the end of the bar swells away after it.
+  const past = renderLoop(
+    oneBar([note(60, PPQ * 3, PPQ)]),
+    'pad',
+    BUILT_IN_PIANO
+  )
+  t.true(past.length / 2 > loopFrames)
+  t.true(peak(past, loopFrames) > 0.01)
+  // And is let go by its very end.
+  t.true(peak(past, past.length / 2 - 8) < 0.01)
+})
+
+test('every sound plays, within the limiter', (t) => {
+  const loop = oneBar([
+    note(48, 0, PPQ * 2, 127),
+    note(52, 0, PPQ * 2, 127),
+    note(55, 0, PPQ * 2, 127),
+    note(60, 0, PPQ * 2, 127),
+    note(64, 0, PPQ * 2, 127),
+  ])
+  for (const sound of SOUNDS) {
+    const audio = renderLoop(loop, sound, BUILT_IN_PIANO)
+    const loudest = peak(audio)
+    t.true(loudest > 0.1, sound)
+    t.true(loudest <= 1, sound)
+  }
+})
+
+test('a harder note is louder, and a low note sits to the left', (t) => {
+  const soft = renderLoop(
+    oneBar([note(40, 0, PPQ, 40)]),
+    'piano',
+    BUILT_IN_PIANO
+  )
+  const hard = renderLoop(
+    oneBar([note(40, 0, PPQ, 120)]),
+    'piano',
+    BUILT_IN_PIANO
+  )
+  t.true(peak(hard) > peak(soft) * 2)
+  let left = 0
+  let right = 0
+  for (let frame = 0; frame < hard.length / 2; frame++) {
+    left += Math.abs(hard[frame * 2]!)
+    right += Math.abs(hard[frame * 2 + 1]!)
+  }
+
+  t.true(left > right)
+})
+
+test('the piano plays from the sample files it is given', (t) => {
+  const asked: number[] = []
+  const audio = renderLoop(oneBar([note(60, 0, PPQ)]), 'piano', {
+    sound(midi, sampleRate) {
+      asked.push(midi)
+      t.is(sampleRate, SAMPLE_RATE)
+      return new Float32Array(100).fill(0.5)
+    },
+  })
+  t.deepEqual(asked, [60])
+  t.true(peak(audio) > 0.2)
+  // A note whose file is missing is left out.
+  const missing = renderLoop(oneBar([note(60, 0, PPQ)]), 'piano', {
+    sound: () => undefined,
+  })
+  t.is(peak(missing), 0)
+})
+
+test('the WAV file is the render, as 16-bit stereo', (t) => {
+  // Longer than a second, so it's written in more than one slice.
+  const loop: LoopToExport = {
+    notes: [note(60, 0, PPQ), note(67, PPQ * 5, PPQ * 2)],
+    loopTicks: BAR_TICKS * 2,
+    tempo: 120,
+  }
+  const wav = loopToWav(loop, 'electric-piano', BUILT_IN_PIANO)
+  const audio = renderLoop(loop, 'electric-piano', BUILT_IN_PIANO)
+  t.deepEqual(wav, encodeWav(audio, SAMPLE_RATE, 2))
+  const info = readWavInfo(wav)
+  t.is(info.sampleRate, SAMPLE_RATE)
+  t.is(info.channels, 2)
+  t.is(info.bitsPerSample, 16)
+  t.true(info.seconds >= 4)
+  t.true(decodeWav(wav).data.some((value) => value !== 0))
+})
+
+test('written in slices, the WAV is the same, and other work goes on between', async (t) => {
+  const loop: LoopToExport = {
+    notes: [note(60, 0, PPQ), note(64, PPQ * 4, PPQ)],
+    loopTicks: BAR_TICKS * 2,
+    tempo: 120,
+  }
+  let pauses = 0
+  const sliced = await loopToWavInSlices(loop, 'organ', BUILT_IN_PIANO, {
+    async pause() {
+      pauses++
+    },
+  })
+  t.deepEqual(sliced, loopToWav(loop, 'organ', BUILT_IN_PIANO))
+  t.true(pauses > 4)
+})
+
+test('only .wav and .mid files are written', (t) => {
+  t.is(exportFormat('loop.wav'), 'wav')
+  t.is(exportFormat('Loop.WAV'), 'wav')
+  t.is(exportFormat('/a/b/loop.mid'), 'mid')
+  t.is(exportFormat('loop.midi'), undefined)
+  t.is(exportFormat('loop.mp3'), undefined)
+  t.is(exportFormat('loop'), undefined)
+  t.is(exportFormat('wav'), undefined)
+})
+
+test('a free name has neither a MIDI nor a WAV file yet', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-export-'))
+  try {
+    const extensions = ['.mid', '.wav']
+    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop')
+    fs.writeFileSync(path.join(directory, 'tpiano-loop.wav'), '')
+    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop-2')
+    fs.writeFileSync(path.join(directory, 'tpiano-loop-2.mid'), '')
+    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop-3')
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})

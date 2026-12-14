@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'ava'
 import { render } from 'ink-testing-library'
 import React from 'react'
+import { readWavInfo } from '@gfargo/tsoundkit/wav'
 import App, { MIN_COLUMNS, MIN_ROWS, offerText, type AppProps } from '../app.js'
 import { helpSections } from '../keys.js'
 import {
@@ -680,7 +681,7 @@ test('8 moves the snap grid on through 1/32, shows it and keeps the choice', asy
   unmount()
 })
 
-test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => {
+test('9 saves the loop as MIDI and WAV files, and asks for a loop first', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
@@ -692,7 +693,13 @@ test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => 
     await delay(20)
     stdin.write('9')
     await delay(20)
-    t.true(await eventually(() => lastFrame()?.includes('Record a loop first')))
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes(
+          'Record a loop first, then 9 saves it as MIDI and WAV'
+        )
+      )
+    )
     stdin.write('\u{1B}[13u') // Enter: count in
     await delay(20)
     engine.advance(9600)
@@ -702,16 +709,75 @@ test('9 saves the loop as a MIDI file, and asks for a loop first', async (t) => 
     engine.advance(9600 * 3)
     stdin.write('\u{1B}[13u') // Enter: close the loop
     await delay(20)
+    // Pressed twice: the WAV is still being written the second time.
     stdin.write('9')
-    await delay(20)
-    t.true(await eventually(() => lastFrame()?.includes('Saved the loop to')))
-    t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
+    await delay(5)
     stdin.write('9')
-    await delay(20)
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Still writing the last WAV of the loop')
+      )
+    )
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Saved tpiano-loop.mid and .wav in')
+      )
+    )
+    t.deepEqual(fs.readdirSync(directory).toSorted(), [
+      'tpiano-loop.mid',
+      'tpiano-loop.wav',
+    ])
+    const wav = readWavInfo(
+      fs.readFileSync(path.join(directory, 'tpiano-loop.wav'))
+    )
+    t.is(wav.channels, 2)
+    // The loop is one bar at 96 bpm: 2.5 seconds, and the note's release.
+    t.true(wav.seconds >= 2.5 && wav.seconds < 3)
+    stdin.write('9')
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Saved tpiano-loop-2.mid and .wav')
+      )
+    )
     t.deepEqual(fs.readdirSync(directory).toSorted(), [
       'tpiano-loop-2.mid',
+      'tpiano-loop-2.wav',
       'tpiano-loop.mid',
+      'tpiano-loop.wav',
     ])
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('9 says when the loop is too long for a WAV, and still saves the MIDI', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    exportDirectory: directory,
+    lastLoop: {
+      tempo: 40,
+      quantize: 'off',
+      click: false,
+      loopTicks: BAR_TICKS * 201,
+      layers: [[{ midi: 60, tick: 0, length: 96, velocity: 96 }]],
+    },
+    openLastLoop: true,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('9')
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes(
+          'Saved tpiano-loop.mid but no WAV (the loop is over 20 minutes) in'
+        )
+      )
+    )
+    t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
   } finally {
     unmount()
     fs.rmSync(directory, { recursive: true, force: true })
@@ -878,7 +944,11 @@ test('9 saves a loop played on the organ with the organ program', async (t) => {
     stdin.write('\u{1B}[13u') // Enter: close the loop
     await delay(20)
     stdin.write('9')
-    t.true(await eventually(() => lastFrame()?.includes('Saved the loop to')))
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Saved tpiano-loop.mid and .wav')
+      )
+    )
     const file = fs.readFileSync(path.join(directory, 'tpiano-loop.mid'))
     // The program change: Drawbar Organ, on channel 1.
     t.true(file.includes(Buffer.from([0xc0, 16])))

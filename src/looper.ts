@@ -191,7 +191,7 @@ export type HeldNote = {
 /**
 Shortest a played-back note can be: enough to hear it.
 */
-const MIN_LENGTH = 6
+export const MIN_LENGTH = 6
 
 /**
 How late a note can be played when Enter closes the first loop just after

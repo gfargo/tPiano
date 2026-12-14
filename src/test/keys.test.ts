@@ -131,14 +131,14 @@ test('the help writes the shared keys as before', (t) => {
 test('the help says which grid the snap key is on', (t) => {
   const row = (lines: Array<[string, string]>) =>
     lines.find(([keys]) => keys.includes('8'))![1]
-  t.is(row(helpLines()), 'click on / off, snap to a grid, save as MIDI')
+  t.is(row(helpLines()), 'click on / off, snap to a grid, save as MIDI and WAV')
   t.is(
     row(helpLines({ quantize: '1/32' })),
-    'click on / off, snap (now 1/32), save as MIDI'
+    'click on / off, snap (now 1/32), save as MIDI and WAV'
   )
   t.is(
     row(helpLines({ quantize: 'off' })),
-    'click on / off, snap (now off), save as MIDI'
+    'click on / off, snap (now off), save as MIDI and WAV'
   )
 })
 
