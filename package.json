@@ -23,6 +23,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "generate-notes": "node scripts/generate-notes.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
     "prepack": "yarn build",
     "lint": "prettier --check . && xo",
     "lint:fix": "prettier --write . && xo --fix",
