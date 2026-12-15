@@ -70,7 +70,7 @@ import {
 import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
-import { KEYS, LOOP_ACTIONS } from './keys.js'
+import { isSnapLoopKey, KEYS, LOOP_ACTIONS } from './keys.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -1030,6 +1030,12 @@ export default function App({
       return
     }
 
+    if (isSnapLoopKey(input, key)) {
+      changeConfirmClear(false)
+      setMessage(looper ? snapLoopNow(looper) : 'Nothing to snap yet')
+      return
+    }
+
     const step = OCTAVE_STEPS[press.char]
     const letter = ONE_PRESS_KEYS[press.char]
     if (step !== undefined) {
@@ -1951,12 +1957,45 @@ const undoLast = (looper: Looper): string | undefined => {
       return `Took back ${noteLabel(undone.note.midi)}`
     }
 
+    case 'unsnapped': {
+      return `Put ${notesText(undone.moved)} back where you played them`
+    }
+
     case 'used-up': {
       return `Backspace takes back the last ${looper.undoNotes} notes; Delete takes back a whole layer`
     }
 
     case 'nothing': {
       return 'Nothing to undo'
+    }
+  }
+}
+
+const notesText = (count: number): string =>
+  count === 1 ? '1 note' : `${count} notes`
+
+/**
+Snap the notes already in the loop to its grid. Returns what to tell the
+player.
+*/
+export const snapLoopNow = (looper: Looper): string => {
+  const snapped = looper.snapLoop()
+  switch (snapped.result) {
+    case 'snapped': {
+      const undo = looper.undoNotes > 0 ? '; Backspace puts them back' : ''
+      return `Snapped ${notesText(snapped.moved)} to ${snapped.quantize}${undo}`
+    }
+
+    case 'on-grid': {
+      return `Every note is on the ${looper.quantize} grid already`
+    }
+
+    case 'grid-off': {
+      return 'Pick a grid with 8 first, then * snaps the loop to it'
+    }
+
+    case 'no-loop': {
+      return 'Nothing to snap yet'
     }
   }
 }
@@ -1974,6 +2013,10 @@ const bringBackLast = (looper: Looper): string => {
 
     case 'layer': {
       return 'Brought back a layer'
+    }
+
+    case 'snapped': {
+      return `Snapped ${notesText(back.moved)} again`
     }
 
     case 'nothing': {
