@@ -820,6 +820,9 @@ export default function App({
     playing: () => liveRef.current.sampled,
     onChosen: playSet,
     say: setMessage,
+    preview(heard) {
+      output.preview?.(heard)
+    },
   })
 
   // I opens the sample sets, on the one playing now.

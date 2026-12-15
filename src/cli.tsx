@@ -121,8 +121,9 @@ const cli = readFlags(() =>
     Sets recorded and cut in tSampler are saved in
     ${slicesFolder}
     (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). I lists
-    them, sets made to play as notes first: ↑ ↓ choose, Tab switches between
-    pitched and keys, Enter plays the set. V then goes round to it too.
+    them, sets made to play as notes first: ↑ ↓ choose and play a bit of
+    each, Tab switches between pitched and keys, Enter plays the set. V then
+    goes round to it too.
     Keys the set can't reach are silent. WAV files play the set; MIDI files
     of loops and takes have the piano in its place.
 
