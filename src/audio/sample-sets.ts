@@ -189,7 +189,7 @@ export const loadSampleSource = (
     maxSeconds: MAX_SECONDS,
   })
   return {
-    name: set.name,
+    name,
     kind: set.kind,
     mode,
     instrument,

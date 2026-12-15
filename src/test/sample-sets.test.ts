@@ -173,6 +173,19 @@ test('keys: each slice is on a key of its own, from middle C', (t) => {
   t.is(source.instrument.soundFor(63), undefined)
 })
 
+test('a copied set is named for its folder, not what its slices.json says', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'hum', { frequencies: [A3] })
+  fs.cpSync(path.join(directory, 'hum'), path.join(directory, 'hum copy'), {
+    recursive: true,
+  })
+  const source = loadSampleSource('hum copy', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(source.name, 'hum copy')
+})
+
 test('a set plays about as loud as the piano, however it was recorded', (t) => {
   const directory = folder(t)
   saveTestSet(directory, 'loud', { frequencies: [A3], level: 0.99 })
