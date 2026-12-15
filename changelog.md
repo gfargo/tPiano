@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.0](https://github.com/gfargo/tPiano/compare/v0.16.0...v0.17.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* Space plays and stops the loop, the pedal moves to N ([0056762](https://github.com/gfargo/tPiano/commit/005676208515b23fd388406527e11ae1189d79c3))
+
+
+### 📝 Documentation
+
+* retake the screenshots with Space and N ([20159f4](https://github.com/gfargo/tPiano/commit/20159f46225661d828c50bc9f61fe07ba0b274b7))
+
 ## [0.16.0](https://github.com/gfargo/tPiano/compare/v0.15.0...v0.16.0) (2026-12-15)
 
 
