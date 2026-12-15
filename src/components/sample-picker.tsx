@@ -2,6 +2,7 @@ import type { Key } from 'ink'
 import React, { useRef, useState } from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import { firstFitting } from '../fit.js'
 import {
   listSampleSets,
   loadSampleSource,
@@ -44,10 +45,58 @@ export const MODE_TEXT: Record<SampleMode, string> = {
 }
 
 /**
+The mode in a narrow window.
+*/
+const SHORT_MODE_TEXT: Record<SampleMode, string> = {
+  pitched: 'pitched: one sound on every key',
+  keys: 'keys: a slice on each key',
+}
+
+/**
 The footer under the picker.
 */
 export const PICKER_FOOTER =
   '↑ ↓ choose  Tab pitched / keys  Enter play  Esc close'
+
+/**
+The footer under the picker, for its window: shorter where it must be, and
+only Esc when there are no sets to choose or play.
+*/
+export const pickerFooter = (
+  state: Pick<PickerState, 'sets'>,
+  width: number
+): string =>
+  state.sets.length === 0
+    ? 'Esc close'
+    : firstFitting(
+        [
+          PICKER_FOOTER,
+          '↑ ↓ choose  Tab mode  Enter play  Esc close',
+          'Tab mode  Enter play  Esc close',
+        ],
+        width,
+        (text) => text
+      )
+
+const TAB_TEXT = '  (Tab switches)'
+
+/**
+The line under the title: the mode the set plays in, and that Tab switches
+it where there's room. The footer names Tab too.
+*/
+export const modeLine = (
+  mode: SampleMode,
+  width: number
+): { mode: string; tab: boolean } =>
+  firstFitting<{ mode: string; tab: boolean }>(
+    [
+      { mode: MODE_TEXT[mode], tab: true },
+      { mode: MODE_TEXT[mode], tab: false },
+      { mode: SHORT_MODE_TEXT[mode], tab: false },
+    ],
+    width,
+    (line) => `${line.mode}${line.tab ? TAB_TEXT : ''}`
+  )
 
 /**
 What `input` does in the picker. ↑ and ↓ move, and keep moving while held,
@@ -209,6 +258,10 @@ type SamplePickerProps = {
   */
   readonly playing?: string
   readonly rows: number
+  /**
+  Columns the picker has.
+  */
+  readonly width: number
 }
 
 /**
@@ -219,6 +272,7 @@ export default function SamplePicker({
   state,
   playing,
   rows,
+  width,
 }: SamplePickerProps) {
   const { sets, index, mode, directory } = state
   if (sets.length === 0) {
@@ -233,6 +287,8 @@ export default function SamplePicker({
     )
   }
 
+  const line = modeLine(mode, width)
+
   // The title and the mode take two rows.
   const room = Math.max(1, rows - 2)
   const first = Math.max(
@@ -244,8 +300,8 @@ export default function SamplePicker({
     <Box flexDirection="column">
       <Text bold>Play a sample set</Text>
       <Text wrap="truncate-end">
-        <Text color="cyan">{MODE_TEXT[mode]}</Text>
-        <Text dimColor>{'  (Tab switches)'}</Text>
+        <Text color="cyan">{line.mode}</Text>
+        {line.tab ? <Text dimColor>{TAB_TEXT}</Text> : null}
       </Text>
       {shown.map((set, place) => {
         const marked = first + place === index

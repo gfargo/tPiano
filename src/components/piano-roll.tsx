@@ -1,5 +1,6 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { textWidth } from '../fit.js'
 import {
   BAR_TICKS,
   PPQ,
@@ -58,9 +59,11 @@ export type PianoRollProps = {
   */
   readonly height: number
   /**
-  A line for an empty roll, such as how to record a loop.
+  A line for an empty roll, such as how to record a loop, or ways to say it
+  from longest to shortest: the longest that fits is drawn, and none when
+  none fits, rather than one cut off mid-word.
   */
-  readonly hint?: string
+  readonly hint?: string | readonly string[]
   /**
   How hard a plain key strikes: notes struck harder are drawn as accents.
   */
@@ -338,16 +341,19 @@ Rows of empty grid, with the hint along the middle one.
 const emptyRows = (
   grid: readonly Cell[],
   rows: number,
-  hint: string | undefined
+  hint: string | readonly string[] | undefined
 ): Cell[][] => {
   const empty = Array.from({ length: rows }, (): Cell[] => [
     { char: ' '.repeat(ROLL_LABEL_WIDTH) },
     ...grid.map((cell) => ({ ...cell })),
   ])
-  if (hint !== undefined && hint !== '') {
+  const hints = typeof hint === 'string' ? [hint] : (hint ?? [])
+  const shown = hints.find(
+    (text) => text !== '' && textWidth(` ${text} `) <= grid.length
+  )
+  if (shown !== undefined) {
     const row = empty[Math.floor((rows - 1) / 2)]!
-    const text = ` ${hint} `.slice(0, grid.length)
-    for (const [offset, char] of [...text].entries()) {
+    for (const [offset, char] of [...` ${shown} `].entries()) {
       row[1 + offset] = { char }
     }
   }

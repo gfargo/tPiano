@@ -43,7 +43,7 @@ import Keyboard, {
 } from './components/keyboard.js'
 import PianoRoll, { rollHeight } from './components/piano-roll.js'
 import SamplePicker, {
-  PICKER_FOOTER,
+  pickerFooter,
   useSamplePicker,
   type PickerState,
 } from './components/sample-picker.js'
@@ -75,6 +75,7 @@ import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
+import { cutAtWord, firstFitting } from './fit.js'
 import {
   KEYBOARD_ROWS,
   nextRollSetting,
@@ -1082,6 +1083,18 @@ export default function App({
     }
   })
 
+  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+    return (
+      <Box flexDirection="column">
+        <Text bold>tPiano needs a bigger window</Text>
+        <Text>
+          It&apos;s {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
+        </Text>
+        <Text dimColor>Ctrl+C quits.</Text>
+      </Box>
+    )
+  }
+
   const heldNotes = new Set(down.values())
   const stateOf = (midi: number): KeyState => {
     if (heldNotes.has(midi)) {
@@ -1099,28 +1112,7 @@ export default function App({
     ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
   ].toSorted((a, b) => a - b)
 
-  let soundText = `sound: ${output.name}`
-  if (!hasSound) {
-    soundText =
-      output.name === 'off'
-        ? 'sound: off'
-        : 'sound: no player found (see --help)'
-  } else if (muted) {
-    soundText = 'sound: muted'
-  }
-
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
-    return (
-      <Box flexDirection="column">
-        <Text bold>tPiano needs a bigger window</Text>
-        <Text>
-          It&apos;s {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>Ctrl+C quits.</Text>
-      </Box>
-    )
-  }
-
+  const soundText = playerText({ hasSound, muted, name: output.name })
   // Short windows lose the blank rows first.
   const roomy = height >= ROOMY_ROWS
   // The keys, what's playing and the loop line, which a roll beside the
@@ -1139,7 +1131,17 @@ export default function App({
         notes={playing}
         pastEdge={notesPastEdge(drawnStart, drawnOctaves, octave)}
       />
-      {looper ? <LoopLine view={loopView(looper)} /> : null}
+      {looper ? (
+        <LoopLine
+          view={loopView(looper)}
+          // Beside a roll the line stays under the keyboard.
+          width={
+            placement.kind === 'beside'
+              ? keyboardWidth(drawnOctaves) + 1
+              : width - 2
+          }
+        />
+      ) : null}
     </>
   )
 
@@ -1161,15 +1163,14 @@ export default function App({
               taking,
               sound,
               sampled,
+              output: soundText,
+              estimated: mode === 'estimated',
             })}
             octave={octave}
             sustain={sustain}
             taking={taking}
+            quiet={muted || !hasSound}
           />
-          <Text dimColor={muted || !hasSound}>{`  ${soundText}`}</Text>
-          {mode === 'estimated' ? (
-            <Text dimColor>{'  releases estimated'}</Text>
-          ) : null}
         </Text>
         <ChordName notes={playing} />
       </Box>
@@ -1184,6 +1185,7 @@ export default function App({
             state={samplePicker.state}
             playing={playingSet(sound, sampled)}
             rows={helpProps.height}
+            width={width - 2}
           />
         </Box>
       ) : showHelp ? (
@@ -1254,10 +1256,6 @@ type PlayingLineProps = {
 }
 
 /**
-The notes sounding now. Notes past the right edge are marked, so a narrow
-window doesn't leave the player guessing what L, ; and ' just played.
-*/
-/**
 What the held notes make, at the right of the header, where it never moves
 the rest of the line. Nothing for one note.
 */
@@ -1270,6 +1268,10 @@ function ChordName({ notes }: { readonly notes: readonly number[] }) {
   )
 }
 
+/**
+The notes sounding now. Notes past the right edge are marked, so a narrow
+window doesn't leave the player guessing what L, ; and ' just played.
+*/
 function PlayingLine({ notes, pastEdge }: PlayingLineProps) {
   const offScreen = notes.filter((midi) => pastEdge.includes(midi))
   const labels = notes.map(
@@ -1422,16 +1424,19 @@ type RollProps = {
 }
 
 /**
-What an empty roll says.
+What an empty roll says, from the longest way to say it to the shortest.
 */
-const rollHint = (looper: Looper): string => {
+const rollHint = (looper: Looper): readonly string[] => {
   if (looper.hasLoop) {
-    return 'No notes in the loop yet'
+    return ['No notes in the loop yet', 'No notes yet']
   }
 
   return looper.running
-    ? 'The roll fills in when the loop closes'
-    : 'No loop yet. Enter records one'
+    ? [
+        'The roll fills in when the loop closes',
+        'Fills in when the loop closes',
+      ]
+    : ['No loop yet. Enter records one', 'Enter records a loop']
 }
 
 /**
@@ -1486,14 +1491,14 @@ function StatusLine({ offer, width, error, message, notice }: StatusLineProps) {
   if (error !== undefined && message === undefined) {
     return (
       <Text color="red" wrap="truncate-end">
-        {error}
+        {cutAtWord(error, width)}
       </Text>
     )
   }
 
   return (
     <Text dimColor wrap="truncate-end">
-      {message ?? notice}
+      {cutAtWord(message ?? notice, width)}
     </Text>
   )
 }
@@ -1596,7 +1601,11 @@ const bottomLine = ({
   readonly helpPages: number
   readonly width: number
 }): string =>
-  picker ? PICKER_FOOTER : showHelp ? helpFooter(helpPages) : footer(width)
+  picker
+    ? pickerFooter(picker, width)
+    : showHelp
+      ? helpFooter(helpPages)
+      : footer(width)
 
 /**
 What messages call a sound: a sample set by its name.
@@ -1617,6 +1626,30 @@ const SHORT_LABELS: Record<SoundName, string> = {
   'electric-piano': 'e-piano',
 }
 
+/**
+What the header says of the player, and the shorter way a narrow window
+says it: a player's name can go, but not that there's no sound.
+*/
+export const playerText = ({
+  hasSound,
+  muted,
+  name,
+}: {
+  readonly hasSound: boolean
+  readonly muted: boolean
+  readonly name: string
+}): { full: string; short?: string } => {
+  if (!hasSound) {
+    return name === 'off'
+      ? { full: 'sound: off', short: 'sound: off' }
+      : { full: 'sound: no player found (see --help)', short: 'no player' }
+  }
+
+  return muted
+    ? { full: 'sound: muted', short: 'muted' }
+    : { full: `sound: ${name}` }
+}
+
 type HeaderOptions = {
   /**
   Columns the header has, not counting a chord name at its right.
@@ -1630,12 +1663,31 @@ type HeaderOptions = {
   The sample set the sampled sound plays.
   */
   readonly sampled?: { readonly name: string }
+  /**
+  What the header says of the player, and a shorter way to say it, or
+  nothing, for a narrow window.
+  */
+  readonly output?: { readonly full: string; readonly short?: string }
+  /**
+  Whether key releases are estimated, which the header notes where there's
+  room.
+  */
+  readonly estimated?: boolean
+}
+
+export type HeaderLayout = {
+  readonly title: boolean
+  readonly label?: string
+  readonly output?: string
+  readonly estimated?: boolean
 }
 
 /**
 What the header shows of itself: the octave, the pedal, a take and the sound
-always come first, then the player. Where they don't all fit, the sound gets
-its short name, then the title goes. The piano needs no label.
+always come first, then the player, then a note that key releases are
+estimated. Where they don't all fit, the note goes, then the sound gets its
+short name, then the title goes, then the player's name. The piano needs no
+label.
 */
 export const headerLayout = ({
   width,
@@ -1644,42 +1696,75 @@ export const headerLayout = ({
   taking,
   sound,
   sampled,
-}: HeaderOptions): { title: boolean; label?: string } => {
+  output,
+  estimated = false,
+}: HeaderOptions): HeaderLayout => {
   const state = `octave ${octave}  sustain ${sustain ? 'on' : 'off'}${
     taking === 'off' ? '' : '  ● take'
   }`
-  const fits = (label: string | undefined) =>
-    `tPiano  ${state}${label === undefined ? '' : `  ${label}`}`.length <= width
-  if (sound === 'piano') {
-    return { title: fits(undefined) }
-  }
-
   const named = sound === 'sampled' && sampled !== undefined
-  const full = named ? `${sampled.name} (sampled)` : SOUND_LABELS[sound]
-  const short = named ? sampled.name : SHORT_LABELS[sound]
-  return fits(full)
-    ? { title: true, label: full }
-    : { title: fits(short), label: short }
+  const [full, short] =
+    sound === 'piano'
+      ? [undefined, undefined]
+      : named
+        ? [`${sampled.name} (sampled)`, sampled.name]
+        : [SOUND_LABELS[sound], SHORT_LABELS[sound]]
+  const layout = (
+    title: boolean,
+    label: string | undefined,
+    player: string | undefined,
+    note: boolean
+  ): HeaderLayout => ({
+    title,
+    ...(label !== undefined && { label }),
+    ...(player !== undefined && { output: player }),
+    ...(note && { estimated: true }),
+  })
+  return firstFitting(
+    [
+      layout(true, full, output?.full, estimated),
+      layout(true, full, output?.full, false),
+      layout(true, short, output?.full, false),
+      layout(false, short, output?.full, false),
+      layout(false, short, output?.short, false),
+    ],
+    width,
+    (shown) =>
+      [
+        ...(shown.title ? ['tPiano'] : []),
+        state,
+        shown.label,
+        shown.output,
+        shown.estimated ? 'releases estimated' : undefined,
+      ]
+        .filter((part) => part !== undefined)
+        .join('  ')
+  )
 }
 
-type HeaderStateProps = {
-  readonly title: boolean
-  readonly label?: string
+type HeaderStateProps = HeaderLayout & {
   readonly octave: number
   readonly sustain: boolean
   readonly taking: Taking
+  /**
+  The player's line is dimmed while there's no sound.
+  */
+  readonly quiet: boolean
 }
 
 /**
-The start of the header: the title if it fits, the octave, the pedal, a take
-being recorded and the sound.
+The header: the title if it fits, the octave, the pedal, a take being
+recorded, the sound, the player and whether releases are estimated.
 */
 function HeaderState({
   title,
   label,
+  output,
+  estimated,
   octave,
   sustain,
   taking,
+  quiet,
 }: HeaderStateProps) {
   return (
     <>
@@ -1694,6 +1779,10 @@ function HeaderState({
       </Text>
       <TakeMark taking={taking} />
       {label === undefined ? null : <Text>{`  ${label}`}</Text>}
+      {output === undefined ? null : (
+        <Text dimColor={quiet}>{`  ${output}`}</Text>
+      )}
+      {estimated ? <Text dimColor>{'  releases estimated'}</Text> : null}
     </>
   )
 }
