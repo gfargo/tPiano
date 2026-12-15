@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/gfargo/tPiano/compare/v0.15.0...v0.16.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* hear a sample set before loading it ([0faa401](https://github.com/gfargo/tPiano/commit/0faa4018e78950ce3af0f23b6391a90b599345b5))
+* hear a sample set before loading it ([b64b9a8](https://github.com/gfargo/tPiano/commit/b64b9a8627881312fb96b7954010e88e7e16187e))
+
 ## [0.15.0](https://github.com/gfargo/tPiano/compare/v0.14.0...v0.15.0) (2026-12-15)
 
 
