@@ -158,6 +158,8 @@ const cli = readFlags(() =>
                                 going)
     Delete, Shift+Backspace     loop: take back the last layer (Alt+Backspace
                                 too)
+    Ctrl+Y                      loop: bring back what was taken back, last
+                                first, until you record a new note
     \ twice                     loop: clear
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo

@@ -830,6 +830,144 @@ test('clearing the loop empties the note history', (t) => {
   t.is(looper.undoNote().result, 'nothing')
 })
 
+const midiOf = (back: ReturnType<Looper['bringBack']>): number | undefined =>
+  back.result === 'note' ? back.note.midi : undefined
+
+test('Ctrl+Y brings back what Backspace took, last first', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62, 64])
+  t.is(looper.canBringBack, 0)
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'undone')
+  t.deepEqual(midisIn(looper), [60])
+  t.is(looper.canBringBack, 2)
+  t.is(midiOf(looper.bringBack()), 62)
+  t.is(midiOf(looper.bringBack()), 64)
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+  // They play where they were, and can be taken back again.
+  engine.notes = []
+  engine.advanceTo(loopStart + 4 * BAR)
+  t.true(engine.notesFor(62).length > 0)
+  t.true(engine.notesFor(64).length > 0)
+  const undone = looper.undoNote()
+  t.is(undone.result === 'undone' ? undone.note.midi : 0, 64)
+})
+
+test('there is nothing to bring back before anything is taken back', (t) => {
+  const { engine, looper } = newLooper()
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+  overdub(engine, looper, [62])
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+  t.deepEqual(midisIn(looper), [60, 62])
+})
+
+test('recording a new note ends bringing back', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62, 64])
+  t.is(looper.undoNote().result, 'undone')
+  t.true(looper.undoLayer())
+  engine.advanceTo(loopStart + 3 * BAR + BEAT)
+  looper.noteEnd(looper.noteStart(67))
+  t.is(looper.canBringBack, 0)
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+  t.deepEqual(midisIn(looper), [60, 67])
+  // The layer taken back is gone from the history too.
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'nothing')
+})
+
+test('Ctrl+Y brings back a layer where it was, with its notes', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62, 64])
+  engine.advanceTo(loopStart + 3 * BAR)
+  t.is(looper.layerCount, 2)
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60])
+  t.deepEqual(looper.bringBack(), { result: 'layer' })
+  t.is(looper.layerCount, 2)
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+  // It's the newest layer again, and its notes go one at a time again.
+  const undone = looper.undoNote()
+  t.is(undone.result === 'undone' ? undone.note.midi : 0, 64)
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60])
+})
+
+test('notes and layers come back in the order they were taken back', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62, 64])
+  engine.advanceTo(loopStart + 3 * BAR)
+  t.is(looper.undoNote().result, 'undone')
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60])
+  t.deepEqual(looper.bringBack(), { result: 'layer' })
+  t.deepEqual(midisIn(looper), [60, 62])
+  t.is(midiOf(looper.bringBack()), 64)
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+  t.is(looper.layerCount, 2)
+})
+
+test('a layer emptied by Backspace comes back with its note', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = overdub(engine, looper, [62])
+  engine.advanceTo(loopStart + 3 * BAR)
+  t.is(looper.layerCount, 2)
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.layerCount, 1)
+  t.is(midiOf(looper.bringBack()), 62)
+  t.is(looper.layerCount, 2)
+  // Delete takes back that layer, not the first take.
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [60])
+})
+
+test('with --undo 0, Ctrl+Y brings back the layers Backspace took', (t) => {
+  const { engine, looper } = newLooper({ undoNotes: 0 })
+  overdub(engine, looper, [62])
+  t.true(looper.undoLayer())
+  t.true(looper.undoLayer())
+  t.deepEqual(midisIn(looper), [])
+  t.deepEqual(looper.bringBack(), { result: 'layer' })
+  t.deepEqual(midisIn(looper), [60])
+  t.deepEqual(looper.bringBack(), { result: 'layer' })
+  t.deepEqual(midisIn(looper), [60, 62])
+})
+
+test('a note taken back in the first take comes back folded into the loop', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  const loopStart = firstBeat + BEAT
+  looper.noteEnd(looper.noteStart(60))
+  // Played in the second bar of a take that closes at one bar.
+  engine.advanceTo(loopStart + BAR + BEAT)
+  looper.noteEnd(looper.noteStart(64))
+  t.is(looper.undoNote().result, 'undone')
+  engine.advanceTo(loopStart + BAR + BEAT + 200)
+  looper.record()
+  t.is(looper.bars, 1)
+  t.is(midiOf(looper.bringBack()), 64)
+  const note = looper.notes().find(({ midi }) => midi === 64)!
+  t.true(note.tick >= 0 && note.tick < BAR_TICKS)
+})
+
+test('clearing or stopping a first take leaves nothing to bring back', (t) => {
+  const { engine, looper } = newLooper()
+  overdub(engine, looper, [62])
+  t.is(looper.undoNote().result, 'undone')
+  looper.clear()
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+  looper.record()
+  engine.advance(BEAT + 200)
+  looper.noteEnd(looper.noteStart(60))
+  t.is(looper.undoNote().result, 'undone')
+  looper.stop()
+  t.deepEqual(looper.bringBack(), { result: 'nothing' })
+})
+
 test('says which notes are in the newest layer, for drawing', (t) => {
   const { engine, looper } = newLooper()
   const loopStart = recordOneBar(engine, looper)

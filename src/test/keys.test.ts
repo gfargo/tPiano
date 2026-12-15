@@ -103,6 +103,9 @@ test('keys players already use keep doing what they did', (t) => {
   t.is(press('/'), 'help')
   t.is(press('', { escape: true }), 'silence')
   t.is(press('z', { ctrl: true }), 'suspend')
+  t.is(press('y', { ctrl: true }), 'bringBack')
+  // Plain Y still plays a note.
+  t.is(press('y'), undefined)
   // Plain Z still moves down an octave.
   t.is(press('z'), undefined)
 })
@@ -154,7 +157,7 @@ test('the help writes the shared keys as before', (t) => {
   t.deepEqual(keys.slice(5), [
     'Enter',
     'Space',
-    'Backspace',
+    'Backspace  Ctrl+Y',
     '\\',
     '- =  0',
     '5  8  9',

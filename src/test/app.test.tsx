@@ -1596,6 +1596,68 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   unmount()
 })
 
+test('Ctrl+Y brings back what Backspace and Delete took back', async (t) => {
+  const engine = fakeLoopEngine()
+  const { events, output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write('\u{1B}[115u') // S down
+  engine.advance(4800)
+  stdin.write('\u{1B}[115;1:3u') // S up
+  engine.advance(9600 * 2)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  stdin.write('\u{7F}') // Backspace
+  t.true(await eventually(() => lastFrame()?.includes('Took back D4')))
+  const played = events.length
+  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  t.true(await eventually(() => lastFrame()?.includes('Brought back D4')))
+  // Y plays a note, but not with Ctrl.
+  t.is(events.length, played)
+  stdin.write('\u{19}') // Ctrl+Y, without key releases
+  t.true(await eventually(() => lastFrame()?.includes('Nothing to bring back')))
+  t.is(events.length, played)
+  stdin.write('\u{1B}[3~') // Delete
+  t.true(await eventually(() => lastFrame()?.includes('0 layers')))
+  stdin.write('\u{19}') // Ctrl+Y
+  t.true(await eventually(() => lastFrame()?.includes('Brought back a layer')))
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  unmount()
+})
+
+test('a note recorded after Backspace leaves nothing to bring back', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  await delay(20)
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down
+  engine.advance(4800)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop, and overdub
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  stdin.write('\u{7F}') // Backspace
+  t.true(await eventually(() => lastFrame()?.includes('Took back C4')))
+  engine.advance(4800)
+  stdin.write('\u{1B}[100u') // D down: recorded on top
+  engine.advance(4800)
+  stdin.write('\u{1B}[100;1:3u') // D up
+  await delay(20)
+  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  t.true(await eventually(() => lastFrame()?.includes('Nothing to bring back')))
+  unmount()
+})
+
 test('Shift+Backspace takes back the last layer, as Delete does', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
