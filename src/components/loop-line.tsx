@@ -1,5 +1,6 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
+import { firstFitting } from '../fit.js'
 import type { Looper, LooperState, Quantize } from '../looper.js'
 
 /**
@@ -50,9 +51,10 @@ const plural = (count: number, word: string): string =>
   `${count} ${word}${count === 1 ? '' : 's'}`
 
 /**
-The words after the loop's state: its length, layers and settings.
+The settings after the loop's state, as separate words: its tempo, then the
+click and the grid when they aren't as they start.
 */
-const details = (view: LoopView): string => {
+const details = (view: LoopView): string[] => {
   // Another app's tempo can have a fraction.
   const parts = [`${Math.round(view.tempo)} bpm`]
   if (!view.metronome) {
@@ -63,23 +65,38 @@ const details = (view: LoopView): string => {
     parts.push(`snap ${view.quantize}`)
   }
 
-  return parts.join('  ')
+  return parts
 }
 
 type Shown = {
   mark: string
   color?: string
+  /**
+  The loop's state, and where it is.
+  */
   text: string
+  /**
+  Its length and layers, which a narrow line can leave out.
+  */
+  size?: string
+  /**
+  What Enter or Tab does next, and a shorter way to say it.
+  */
   hint: string
+  shortHint?: string
 }
 
 const shown = (view: LoopView): Shown => {
-  const length = `${plural(view.bars, 'bar')}  ${plural(view.layers, 'layer')}`
   const where = `${progress(view.position)} ${view.bar}.${view.beat}`
   switch (view.state) {
     case 'stopped': {
       return view.bars > 0
-        ? { mark: '■', text: `loop stopped  ${length}`, hint: 'Tab plays' }
+        ? {
+            mark: '■',
+            text: `loop stopped  ${plural(view.bars, 'bar')}`,
+            size: plural(view.layers, 'layer'),
+            hint: 'Tab plays',
+          }
         : { mark: '○', text: 'loop', hint: 'Enter records' }
     }
 
@@ -89,6 +106,7 @@ const shown = (view: LoopView): Shown => {
         color: 'yellow',
         text: `counting in  beat ${view.beat}`,
         hint: 'play a note to start',
+        shortHint: 'play to start',
       }
     }
 
@@ -98,6 +116,7 @@ const shown = (view: LoopView): Shown => {
         color: 'red',
         text: `recording bar ${view.recordedBars}`,
         hint: `Enter closes at ${plural(view.closingBars, 'bar')}`,
+        shortHint: 'Enter closes',
       }
     }
 
@@ -105,7 +124,8 @@ const shown = (view: LoopView): Shown => {
       return {
         mark: '▶',
         color: 'green',
-        text: `${where}  ${length}`,
+        text: `${where}  ${plural(view.bars, 'bar')}`,
+        size: plural(view.layers, 'layer'),
         hint: 'Enter overdubs',
       }
     }
@@ -114,29 +134,73 @@ const shown = (view: LoopView): Shown => {
       return {
         mark: '●',
         color: 'red',
-        text: `${where}  ${length}`,
+        text: `${where}  ${plural(view.bars, 'bar')}`,
+        size: plural(view.layers, 'layer'),
         hint: 'Enter stops recording',
+        shortHint: 'Enter stops',
       }
     }
   }
 }
 
+/**
+The loop line's parts for a line `width` columns wide. Where they don't all
+fit, the click and grid settings go, then the layer count, then the hint
+gets shorter, then the tempo goes, then the hint, so nothing is cut off
+mid-word. Exported for tests.
+*/
+export const loopLineParts = (
+  view: LoopView,
+  width: number
+): { mark: string; color?: string; text: string; dim: string } => {
+  const { mark, color, text, size, hint, shortHint = hint } = shown(view)
+  const sized = size === undefined ? text : `${text}  ${size}`
+  const [tempo, ...settings] = details(view)
+  type Choice = { text: string; dim: Array<string | undefined> }
+  const choices: [Choice, ...Choice[]] = [
+    { text: sized, dim: [tempo, ...settings, hint] },
+  ]
+  for (let kept = settings.length - 1; kept >= 0; kept--) {
+    choices.push({
+      text: sized,
+      dim: [tempo, ...settings.slice(0, kept), hint],
+    })
+  }
+
+  choices.push(
+    { text, dim: [tempo, hint] },
+    { text, dim: [tempo, shortHint] },
+    { text, dim: [shortHint] },
+    { text, dim: [] }
+  )
+  const dim = (choice: Choice) =>
+    choice.dim.filter((part) => part !== undefined).join('  ')
+  const best = firstFitting(choices, width, (choice) =>
+    [`${mark} ${choice.text}`, dim(choice)].filter(Boolean).join('  ')
+  )
+  return { mark, color, text: best.text, dim: dim(best) }
+}
+
 export type LoopLineProps = {
   readonly view: LoopView
+  /**
+  Columns the line has.
+  */
+  readonly width: number
 }
 
 /**
 One line with where the loop is and what Enter does next.
 */
-export default function LoopLine({ view }: LoopLineProps) {
-  const { mark, color, text, hint } = shown(view)
+export default function LoopLine({ view, width }: LoopLineProps) {
+  const { mark, color, text, dim } = loopLineParts(view, width)
   return (
     <Text wrap="truncate-end">
       <Text bold color={color}>
         {mark}
       </Text>
-      <Text>{` ${text}  `}</Text>
-      <Text dimColor>{`${details(view)}  ${hint}`}</Text>
+      <Text>{` ${text}${dim === '' ? '' : '  '}`}</Text>
+      <Text dimColor>{dim}</Text>
     </Text>
   )
 }

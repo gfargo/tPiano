@@ -1,9 +1,7 @@
-import { EventEmitter } from 'node:events'
 import test from 'ava'
-import { render as renderInk } from 'ink'
-import React from 'react'
-import App, { headerLayout, type AppProps } from '../app.js'
+import { headerLayout } from '../app.js'
 import type { NoteOutput } from '../audio/output.js'
+import { renderSized } from './app-helpers.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
@@ -109,70 +107,6 @@ test('a narrow header keeps the octave, pedal, take and sound', (t) => {
     label: 'hum',
   })
 })
-
-/**
-The app drawn in a window of a given size.
-*/
-const renderSized = (props: AppProps, columns: number, rows: number) => {
-  const frames: string[] = []
-  const stdout = Object.assign(new EventEmitter(), {
-    columns,
-    rows,
-    write(frame: string) {
-      frames.push(frame)
-    },
-  })
-  const stdin = Object.assign(new EventEmitter(), {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    isTTY: true,
-    // Ink reads until it gets null.
-    // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    data: null as string | null,
-    setEncoding() {
-      // Nothing to set.
-    },
-    setRawMode() {
-      // Nothing to set.
-    },
-    resume() {
-      // Nothing to resume.
-    },
-    pause() {
-      // Nothing to pause.
-    },
-    ref() {
-      // Nothing to hold.
-    },
-    unref() {
-      // Nothing to let go.
-    },
-    read() {
-      const { data } = stdin
-      stdin.data = null
-      return data
-    },
-    write(data: string) {
-      stdin.data = data
-      stdin.emit('readable')
-      stdin.emit('data', data)
-    },
-  })
-  const instance = renderInk(<App {...props} />, {
-    stdout: stdout as unknown as NodeJS.WriteStream,
-    stderr: stdout as unknown as NodeJS.WriteStream,
-    stdin: stdin as unknown as NodeJS.ReadStream,
-    debug: true,
-    exitOnCtrlC: false,
-    patchConsole: false,
-  })
-  return {
-    lastFrame: () => frames.at(-1),
-    stdin,
-    unmount() {
-      instance.unmount()
-    },
-  }
-}
 
 test('at the smallest window the header shows the octave, pedal, take and sound', async (t) => {
   const { lastFrame, stdin, unmount } = renderSized(

@@ -273,7 +273,7 @@ These terminals report key releases:
 - Windows Terminal 1.25 or newer
 - The VS Code terminal, 1.109 or newer
 
-In other terminals, such as macOS Terminal, GNOME Terminal and anything inside tmux for now, tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out a little past the moment you let go, a held note may sound a second time when auto-repeat starts, and `Space` toggles the pedal instead of being held. The status line shows which of the two modes you're in.
+In other terminals, such as macOS Terminal, GNOME Terminal and anything inside tmux for now, tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out a little past the moment you let go, a held note may sound a second time when auto-repeat starts, and `Space` toggles the pedal instead of being held. The header says `releases estimated` where it has room, and the `?` help always says which of the two modes you're in.
 
 ## Sound
 
@@ -306,7 +306,7 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 
 ### Other sounds
 
-`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound after the octave and the pedal when it isn't the piano: `e-piano` for the electric piano in a narrow window, where the `tPiano` title also makes way for them. The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
+`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound after the octave and the pedal when it isn't the piano: `e-piano` for the electric piano in a narrow window, where the `tPiano` title also makes way for them, and then the player's name (but never `muted` or a missing player). The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
 
 - **Electric piano:** a bell-like strike that mellows as it dies away on its own, like the piano, but a little longer in the bass.
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
