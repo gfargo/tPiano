@@ -12,7 +12,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 ![tPiano playing a short melody, then C, F and G major chords, then an arpeggio with the sustain pedal down and a run an octave higher](docs/screenshots/demo.gif)
 
 - **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
-- **A sustain pedal** on `Space` that keeps notes ringing after you let go
+- **A sustain pedal** on `N` that keeps notes ringing after you let go
 - **A looper**: record a few bars over a click, then keep playing on top while they repeat, layer by layer
 - **A piano roll** of the loop, beside or below the keyboard, that fits itself to the window
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
@@ -42,7 +42,7 @@ A   S   D   F   G   H   J   K   L   ;   '
 C   D   E   F   G   A   B   C   D   E   F
 ```
 
-Hold several keys for a chord, and hold `Space` for the sustain pedal. Hold `Shift` with a note key to play it louder, an accent, as `Shift` does in tDrums and tBand; a plain key plays a little softer, so there's room above it. The loop keeps how loud each note was. Loudness needs a player that streams audio (see [Sound](#sound)): the file fallback plays every note at one level.
+Hold several keys for a chord, and hold `N` for the sustain pedal. Hold `Shift` with a note key to play it louder, an accent, as `Shift` does in tDrums and tBand; a plain key plays a little softer, so there's room above it. The loop keeps how loud each note was. Loudness needs a player that streams audio (see [Sound](#sound)): the file fallback plays every note at one level.
 
 The right end of the header names what the held and pedalled notes make: a chord such as `C major`, `Am7` or `G7/B` (a chord over a bass note that isn't its root), or for two notes the interval between them, such as `perfect 5th`. One note, or notes that make no chord tPiano knows, show nothing there.
 
@@ -55,11 +55,11 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `A`–`K` `L` `;` `'`               | Play notes (white keys)                |
 | `W E T Y U O P`                   | Play the sharps (black keys)           |
 | `Shift` + a note key              | Play the note louder                   |
-| `Space`                           | Sustain pedal                          |
+| `N`                               | Sustain pedal                          |
 | `Z` / `X`, `[` / `]` or `↓` / `↑` | Octave down / up                       |
 | `←` / `→`                         | Show fewer / more octaves              |
 | `Enter`                           | Loop: record, close, overdub           |
-| `Tab`                             | Loop: play / stop                      |
+| `Space`                           | Loop: play / stop                      |
 | `Backspace`                       | Loop: take back the last note          |
 | `R` or `` ` ``                    | Piano roll: auto, below, beside or off |
 | `C`                               | Record a take as MIDI, `C` again saves |
@@ -72,7 +72,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Ctrl+Z`                          | Suspend (`fg` brings it back)          |
 | `Ctrl+C`                          | Quit                                   |
 
-The loop, tempo, help and quit keys are the ones tDrums and tBand use, except that the loop plays and stops on `Tab`, since `Space` is the pedal. `[` and `]` move the octave and `` ` `` moves the piano roll on, as they do in tBand. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave and `` ` `` moves the piano roll on, as they do in tBand. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Looping
 
@@ -88,7 +88,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 | Keys        | What they do                                                                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `Enter`     | Count in, close the first loop, start or stop overdubbing                                                              |
-| `Tab`       | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`      |
+| `Space`     | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`      |
 | `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes           |
 | `Delete`    | Take back the newest layer (`Shift` or `Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`) |
 | `\`         | Clear the loop (press it twice)                                                                                        |
@@ -119,9 +119,9 @@ The WAV is played with `--sound`, or the sound `V` keeps in the settings file, a
 
 Once you've recorded a loop, tPiano saves it a second after each change and again when you quit, with its tempo, grid and click, as `loop.json` in its config folder (beside [the settings file](#settings)). Quitting or closing the terminal doesn't lose it. Nothing is written until a loop has notes, so starting tPiano and quitting without recording leaves the last loop as it was.
 
-At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Tab plays it, any other key starts fresh`. `Tab` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
+At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Space plays it, any other key starts fresh`. `Space` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
 
-Start with `--last-loop` to open it straight away (stopped: `Tab` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. Following another app with `--sync`, the loop opens at the leader's tempo, with `Tab` as with `--last-loop`.
+Start with `--last-loop` to open it straight away (stopped: `Space` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. Following another app with `--sync`, the loop opens at the leader's tempo, with `Space` as with `--last-loop`.
 
 Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and copied to `loop.json.bak` before a new loop replaces it.
 
@@ -130,7 +130,7 @@ Clearing the loop with `\` (or taking it all back) clears the kept one too, so i
 Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the status line above the footer says which, for example `Sync: following tdrums` or `Sync: leading (tdrums, tband)`.
 
 - The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
-- `Tab` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close.
+- `Space` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close.
 - Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it. tPiano plays at any tempo the others use; its own keys still go from 40 to 240 bpm.
 - At every bar tPiano checks its bars against the others' and moves the next bar's start onto theirs, so small clock differences never add up. A bar line can move by up to a tenth of a second at a time; no note is played twice or left out.
 - When the leading app quits, another takes over at the same tempo, and the music carries on.
@@ -273,7 +273,7 @@ These terminals report key releases:
 - Windows Terminal 1.25 or newer
 - The VS Code terminal, 1.109 or newer
 
-In other terminals, such as macOS Terminal, GNOME Terminal and anything inside tmux for now, tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out a little past the moment you let go, a held note may sound a second time when auto-repeat starts, and `Space` toggles the pedal instead of being held. The header says `releases estimated` where it has room, and the `?` help always says which of the two modes you're in.
+In other terminals, such as macOS Terminal, GNOME Terminal and anything inside tmux for now, tPiano works out releases from your keyboard's auto-repeat. Notes still play, but they ring out a little past the moment you let go, a held note may sound a second time when auto-repeat starts, and `N` toggles the pedal instead of being held. The header says `releases estimated` where it has room, and the `?` help always says which of the two modes you're in.
 
 ## Sound
 

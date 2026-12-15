@@ -105,7 +105,7 @@ const cli = readFlags(() =>
   Your loop
     Once you record a loop it is saved as you go, and when you quit, in
     ${loopFile}
-    with its tempo, grid and click. At the next start Tab opens and plays
+    with its tempo, grid and click. At the next start Space opens and plays
     it; any other key starts fresh, and the new loop replaces it once you
     record one. --tempo, --quantize and --no-click typed with it win over
     the loop's own. Clearing the loop clears the kept one too. Only one
@@ -148,11 +148,11 @@ const cli = readFlags(() =>
   Keys
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
-    Space                       sustain pedal
+    N                           sustain pedal
     Z / X, [ / ], ↓ / ↑         octave down / up
     ← / →                       show fewer / more octaves
     Enter                       loop: count in, close the loop, overdub
-    Tab                         loop: play / stop (stopping the first take
+    Space                       loop: play / stop (stopping the first take
                                 keeps it)
     Backspace                   loop: take back the last note (hold to keep
                                 going)

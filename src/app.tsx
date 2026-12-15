@@ -141,7 +141,7 @@ export type AppProps = {
   */
   readonly takeClock?: () => number
   /**
-  The loop kept from last time. Tab opens and plays it until another key
+  The loop kept from last time. Space opens and plays it until another key
   is pressed, unless `openLastLoop` opened it already.
   */
   readonly lastLoop?: KeptLoop
@@ -205,7 +205,10 @@ A take being recorded with C: waiting for its first note, or under way.
 */
 type Taking = 'off' | 'waiting' | 'recording'
 
-const PEDAL = ' '
+/**
+The sustain pedal's key: plain N. Shift+N does nothing.
+*/
+const PEDAL = 'n'
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 
@@ -245,8 +248,8 @@ const ONE_PRESS_KEYS: Readonly<Record<string, string>> = {
   i: 'i',
 }
 
-const FOOTER = "A–' play  W–P sharps  Space pedal  Z X octave  ? help"
-const NARROW_FOOTER = 'Space pedal  Z X octave  ? help'
+const FOOTER = "A–' play  W–P sharps  N pedal  Z X octave  ? help"
+const NARROW_FOOTER = 'N pedal  Z X octave  ? help'
 
 /**
 No notes sounding, typed so the mirror can take any set later.
@@ -583,7 +586,7 @@ export default function App({
     changeSounding(kept)
   }, [output, endRecorded, changeSounding])
 
-  // Space where the terminal reports no key releases.
+  // N where the terminal reports no key releases.
   const togglePedal = useCallback(() => {
     if (liveRef.current.sustain) {
       changeSustain(false)
@@ -956,10 +959,12 @@ export default function App({
   const handleKey = (input: string, key: Key) => {
     const type = key.eventType
     const character = input.toLowerCase()
+    // Shift plays a note louder. Shifted ; and ' arrive as : and ".
+    const press = normalizeKey(input, key)
 
-    if (character === PEDAL) {
+    if (worksPedal(press.char, key, isShifted(press.shift, key))) {
       if (type === undefined) {
-        // Without key releases the pedal can't be held, so Space toggles it.
+        // Without key releases the pedal can't be held, so N toggles it.
         tracker.noteLegacyInput()
         setMode(tracker.mode)
         tapFilter.tap(PEDAL, togglePedal)
@@ -971,15 +976,12 @@ export default function App({
       return
     }
 
-    // Shift plays a note louder. Shifted ; and ' arrive as : and ".
-    const press = normalizeKey(input, key)
     if (
       midiForKey(press.char, octave) !== undefined &&
       !key.ctrl &&
       !key.meta
     ) {
-      // Caps Lock makes capitals without Shift: those play plain.
-      liveRef.current.accent = key.capsLock ? key.shift : press.shift
+      liveRef.current.accent = isShifted(press.shift, key)
       tracker.handle(press.char, type)
       setMode(tracker.mode)
       return
@@ -1001,7 +1003,7 @@ export default function App({
     if (key.ctrl) {
       if (action === 'suspend') {
         // Let go of every note first: nothing can stop them while suspended.
-        // A first take still being recorded is kept, as Tab keeps it.
+        // A first take still being recorded is kept, as Space keeps it.
         tracker.releaseAll()
         changeSustain(false)
         looper?.stopKeepingTake()
@@ -1850,7 +1852,7 @@ type LoopOfferOptions = {
 }
 
 /**
-The loop from last time, offered at the start: Tab opens and plays it, and
+The loop from last time, offered at the start: Space opens and plays it, and
 any other key starts fresh and then does what it always does, so the offer
 never gets in the way of playing. The help and suspend keys leave it open.
 */
@@ -1891,19 +1893,34 @@ const useLoopOffer = ({ looper, loop, following, say }: LoopOfferOptions) => {
 }
 
 /**
-What the start offers, as much as fits in `width`: Tab plays the loop from
+What the start offers, as much as fits in `width`: Space plays the loop from
 last time, any other key starts fresh.
 */
 export const offerText = (loop: KeptLoop, width: number): string => {
   const bars = loop.loopTicks / BAR_TICKS
   const choices = [
-    `Your last loop is kept (${describeLoop(loop)}): Tab plays it, any other key starts fresh`,
-    `Last loop (${bars} ${bars === 1 ? 'bar' : 'bars'}, ${loop.tempo} bpm): Tab plays it, any other key starts fresh`,
-    'Tab plays your last loop, any other key starts fresh',
-    'Tab: last loop. Other keys: start fresh',
+    `Your last loop is kept (${describeLoop(loop)}): Space plays it, any other key starts fresh`,
+    `Last loop (${bars} ${bars === 1 ? 'bar' : 'bars'}, ${loop.tempo} bpm): Space plays it, any other key starts fresh`,
+    'Space plays your last loop, any other key starts fresh',
+    'Space: last loop. Other keys: start fresh',
   ]
   return choices.find((text) => text.length <= width) ?? choices.at(-1)!
 }
+
+/**
+Whether Shift was held for a letter. Caps Lock makes capitals without Shift:
+those count as plain.
+*/
+const isShifted = (shift: boolean, key: Key): boolean =>
+  key.capsLock ? key.shift : shift
+
+/**
+Whether a key works the pedal: plain N. N coming up always counts, even with
+Shift pressed since, or the pedal would stay down.
+*/
+const worksPedal = (char: string, key: Key, shifted: boolean): boolean =>
+  char === PEDAL &&
+  (key.eventType === 'release' || (!shifted && !key.ctrl && !key.meta))
 
 /**
 Keys other than notes and the pedal act when pressed. Backspace also acts as
@@ -1960,7 +1977,7 @@ type LoopKeyOptions = {
 }
 
 /**
-Do what a loop key asks: Enter records, Tab plays or stops, Backspace takes
+Do what a loop key asks: Enter records, Space plays or stops, Backspace takes
 back the last note, Delete or Alt+Backspace the last layer, - and = change
 the tempo, 0 taps it, 5 the click, 8 the grid, \\ twice clears. The app
 handles 9, which saves the loop, itself.
