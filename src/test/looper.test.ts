@@ -1,6 +1,7 @@
 import test from 'ava'
 import { DEFAULT_UNDO_STEPS, MAX_UNDO_STEPS } from '@gfargo/tsoundkit/undo'
 import { BAR_TICKS, Looper, PPQ, type LoopSettings } from '../looper.js'
+import { snapLoopNow } from '../app.js'
 import { FakeEngine } from './helpers.js'
 
 /**
@@ -1243,5 +1244,19 @@ test('a note snapped past the playhead is not heard twice in that pass', (t) => 
   t.deepEqual(
     engine.notesFor(65).map((note) => note.on - loopStart),
     [4 * BAR + 192 * TICK]
+  )
+})
+
+test('with take-backs off, the snap message offers no Backspace', (t) => {
+  const { engine, looper } = newLooper({ undoNotes: 0 })
+  offGrid(engine, looper)
+  looper.quantize = '1/32'
+  t.is(snapLoopNow(looper), 'Snapped 3 notes to 1/32')
+  const withUndo = newLooper()
+  offGrid(withUndo.engine, withUndo.looper)
+  withUndo.looper.quantize = '1/32'
+  t.is(
+    snapLoopNow(withUndo.looper),
+    'Snapped 3 notes to 1/32; Backspace puts them back'
   )
 })

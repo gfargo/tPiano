@@ -1982,7 +1982,8 @@ export const snapLoopNow = (looper: Looper): string => {
   const snapped = looper.snapLoop()
   switch (snapped.result) {
     case 'snapped': {
-      return `Snapped ${notesText(snapped.moved)} to ${snapped.quantize}; Backspace puts them back`
+      const undo = looper.undoNotes > 0 ? '; Backspace puts them back' : ''
+      return `Snapped ${notesText(snapped.moved)} to ${snapped.quantize}${undo}`
     }
 
     case 'on-grid': {
