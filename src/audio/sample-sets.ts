@@ -166,10 +166,14 @@ export const loadSampleSource = (
     throw new Error(set.problems[0] ?? 'it has no slices')
   }
 
+  // A sample that isn't a number, as a broken float file can hold, is left
+  // out: one would make the whole set silent.
   let peak = 0
   for (const { sound } of set.slices) {
     for (const value of sound) {
-      peak = Math.max(peak, Math.abs(value))
+      if (Number.isFinite(value)) {
+        peak = Math.max(peak, Math.abs(value))
+      }
     }
   }
 
@@ -180,7 +184,9 @@ export const loadSampleSource = (
   const gain = Math.min(MAX_GAIN, PEAK / peak)
   const slices = set.slices.map((slice) => ({
     ...slice,
-    sound: slice.sound.map((value) => value * gain),
+    sound: slice.sound.map((value) =>
+      Number.isFinite(value) ? value * gain : 0
+    ),
   }))
   const instrument = new SampledInstrument(slices, {
     sampleRate,
@@ -189,7 +195,7 @@ export const loadSampleSource = (
     maxSeconds: MAX_SECONDS,
   })
   return {
-    name: set.name,
+    name,
     kind: set.kind,
     mode,
     instrument,

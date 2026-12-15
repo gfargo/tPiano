@@ -14,7 +14,7 @@ import {
 } from '../audio/sample-sets.js'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { RINGS_OUT, SOUND_PROGRAMS, SOUND_RELEASES } from '../audio/sounds.js'
-import { pitchOf, saveTestSet } from './helpers.js'
+import { pitchOf, saveTestSet, sine } from './helpers.js'
 
 const folder = (t: { teardown: (function_: () => void) => void }) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-sets-'))
@@ -173,6 +173,19 @@ test('keys: each slice is on a key of its own, from middle C', (t) => {
   t.is(source.instrument.soundFor(63), undefined)
 })
 
+test('a copied set is named for its folder, not what its slices.json says', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'hum', { frequencies: [A3] })
+  fs.cpSync(path.join(directory, 'hum'), path.join(directory, 'hum copy'), {
+    recursive: true,
+  })
+  const source = loadSampleSource('hum copy', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(source.name, 'hum copy')
+})
+
 test('a set plays about as loud as the piano, however it was recorded', (t) => {
   const directory = folder(t)
   saveTestSet(directory, 'loud', { frequencies: [A3], level: 0.99 })
@@ -189,6 +202,61 @@ test('a set plays about as loud as the piano, however it was recorded', (t) => {
   t.true(Math.abs(level('quiet') - 0.5) < 0.02)
   // A near-silent set is turned up only so far.
   t.true(level('whisper') < 0.02)
+})
+
+/**
+A float WAV file of `samples`, which can hold values a 16-bit one can't.
+*/
+const floatWav = (samples: Float32Array, sampleRate: number): Uint8Array => {
+  const bytes = new Uint8Array(44 + samples.length * 4)
+  const view = new DataView(bytes.buffer)
+  const ascii = (text: string, at: number) => {
+    for (const [index, character] of [...text].entries()) {
+      view.setUint8(at + index, character.codePointAt(0)!)
+    }
+  }
+
+  ascii('RIFF', 0)
+  view.setUint32(4, 36 + samples.length * 4, true)
+  ascii('WAVEfmt ', 8)
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 3, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 4, true)
+  view.setUint16(32, 4, true)
+  view.setUint16(34, 32, true)
+  ascii('data', 36)
+  view.setUint32(40, samples.length * 4, true)
+  for (const [index, value] of samples.entries()) {
+    view.setFloat32(44 + index * 4, value, true)
+  }
+
+  return bytes
+}
+
+test('a slice with samples that are not numbers still plays', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'kit', { frequencies: [A3, A4] })
+  const samples = sine(A3, 1 / 3, SAMPLE_RATE, 0.8)
+  samples[1000] = NaN
+  samples[2000] = Infinity
+  fs.writeFileSync(
+    path.join(directory, 'kit', '01.wav'),
+    floatWav(samples, SAMPLE_RATE)
+  )
+  const source = loadSampleSource('kit', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  for (const midi of [60, 61]) {
+    const sound = source.instrument.soundFor(midi)!
+    t.true(
+      sound.every((value) => Number.isFinite(value)),
+      `${midi}`
+    )
+    t.true(Math.abs(peak(sound) - 0.5) < 0.02, `${midi}`)
+  }
 })
 
 test('a set that has gone, or is silent, says why', (t) => {
