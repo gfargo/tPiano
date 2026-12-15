@@ -1614,6 +1614,33 @@ const LAST_LOOP: KeptLoop = {
   ],
 }
 
+test('a new sound gets the loop’s notes ready first, then the keys’', async (t) => {
+  const { output, preparedNotes } = recordingOutput('stream', fakeLoopEngine())
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: {
+      ...LAST_LOOP,
+      layers: [
+        [
+          { midi: 30, tick: 0, length: 96, velocity: 80 },
+          { midi: 100, tick: 192, length: 96, velocity: 80 },
+        ],
+        [{ midi: 30, tick: 384, length: 96, velocity: 80 }],
+      ],
+    },
+    openLastLoop: true,
+  })
+  t.true(await reading(stdin))
+  const asked = preparedNotes.length
+  stdin.write('v')
+  t.true(await shows(lastFrame, 'Sound: '))
+  t.true(await eventually(() => preparedNotes.length > asked))
+  const notes = preparedNotes.at(-1)!
+  t.deepEqual(notes.slice(0, 2), [30, 100])
+  t.true(notes.includes(60), 'the keys’ notes follow')
+  unmount()
+})
+
 test('offers the last loop, and Tab opens and plays it', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)

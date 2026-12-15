@@ -372,12 +372,15 @@ export default function App({
     output.setSound?.(sound)
   }, [output, sound, sampled])
 
-  // Get the notes the letter keys play ready before they are pressed.
+  // Get the notes the loop and the letter keys play ready before they are
+  // needed: the loop's first, since they are made while the sound plays.
   useEffect(() => {
-    output.prepare?.(
-      Object.values(KEY_OFFSETS).map((offset) => midiFor('C', octave) + offset)
+    const loopNotes = looper?.notes().map(({ midi }) => midi) ?? []
+    const keyNotes = Object.values(KEY_OFFSETS).map(
+      (offset) => midiFor('C', octave) + offset
     )
-  }, [output, sound, sampled, octave])
+    output.prepare?.([...new Set([...loopNotes, ...keyNotes])])
+  }, [output, looper, sound, sampled, octave])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
