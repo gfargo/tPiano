@@ -1017,6 +1017,10 @@ export default function App({
               : `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
           )
         })
+      } else if (action === 'bringBack') {
+        // Ctrl+Y brings back what Backspace took back. Y alone plays a
+        // note; with Ctrl it never does.
+        loopKey(action, input, key)
       }
 
       return
@@ -1924,11 +1928,13 @@ const worksPedal = (char: string, key: Key, shifted: boolean): boolean =>
 
 /**
 Keys other than notes and the pedal act when pressed. Backspace also acts as
-it repeats.
+it repeats, and so does Ctrl+Y, which brings back what it took.
 */
 const actsNow = (action: SharedAction | undefined, key: Key): boolean =>
   key.eventType !== 'release' &&
-  (key.eventType !== 'repeat' || action === 'takeBackNote')
+  (key.eventType !== 'repeat' ||
+    action === 'takeBackNote' ||
+    action === 'bringBack')
 
 /**
 Take back the newest note, or with --undo 0 the newest layer. Returns what
@@ -1951,6 +1957,27 @@ const undoLast = (looper: Looper): string | undefined => {
 
     case 'nothing': {
       return 'Nothing to undo'
+    }
+  }
+}
+
+/**
+Bring back the note or layer taken back last. Returns what to tell the
+player.
+*/
+const bringBackLast = (looper: Looper): string => {
+  const back = looper.bringBack()
+  switch (back.result) {
+    case 'note': {
+      return `Brought back ${noteLabel(back.note.midi)}`
+    }
+
+    case 'layer': {
+      return 'Brought back a layer'
+    }
+
+    case 'nothing': {
+      return 'Nothing to bring back'
     }
   }
 }
@@ -1978,7 +2005,8 @@ type LoopKeyOptions = {
 
 /**
 Do what a loop key asks: Enter records, Space plays or stops, Backspace takes
-back the last note, Delete or Alt+Backspace the last layer, - and = change
+back the last note, Delete or Alt+Backspace the last layer, Ctrl+Y brings
+back what they took, - and = change
 the tempo, 0 taps it, 5 the click, 8 the grid, \\ twice clears. The app
 handles 9, which saves the loop, itself.
 */
@@ -2007,6 +2035,10 @@ const actOnLoop = (
         message: looper.undoLayer() ? undefined : 'Nothing to undo',
         confirmClear: false,
       }
+    }
+
+    case 'bringBack': {
+      return { message: bringBackLast(looper), confirmClear: false }
     }
 
     case 'tempoDown':

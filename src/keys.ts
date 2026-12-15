@@ -30,6 +30,7 @@ export const LOOP_ACTIONS: ReadonlySet<SharedAction> = new Set([
   'playStop',
   'takeBackNote',
   'takeBackLayer',
+  'bringBack',
   'clear',
   'tempoDown',
   'tempoUp',
@@ -127,9 +128,9 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         text: 'play / stop (stopping the first take keeps it)',
       },
       {
-        keys: [['takeBackNote']],
+        keys: [['takeBackNote'], ['bringBack']],
         also: ['takeBackLayer'],
-        text: 'take back the last note (Delete: the last layer)',
+        text: 'take back the last note (Delete: layer), bring it back',
       },
       { keys: [['clear']], text: 'clear (press twice)' },
       {

@@ -61,6 +61,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Enter`                           | Loop: record, close, overdub           |
 | `Space`                           | Loop: play / stop                      |
 | `Backspace`                       | Loop: take back the last note          |
+| `Ctrl+Y`                          | Loop: bring back what was taken back   |
 | `R` or `` ` ``                    | Piano roll: auto, below, beside or off |
 | `C`                               | Record a take as MIDI, `C` again saves |
 | `V`                               | Next sound: electric piano, organ, pad |
@@ -91,6 +92,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `Space`     | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`      |
 | `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes           |
 | `Delete`    | Take back the newest layer (`Shift` or `Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`) |
+| `Ctrl+Y`    | Bring back what `Backspace` or `Delete` took back, last first, until you record a new note                             |
 | `\`         | Clear the loop (press it twice)                                                                                        |
 | `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                                    |
 | `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                       |
