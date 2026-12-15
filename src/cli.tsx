@@ -130,9 +130,10 @@ const cli = readFlags(() =>
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo, roll, sound, slices and sliceMode. Typed options
-    win over the file. A file with a mistake in its JSON is copied to
-    settings.json.bak before R, V, I, 8 or --calibrate save into it.
+    quantize, click, undo, roll, sound, slices, sliceMode, mute, velocity,
+    accentVelocity and exportFolder. Typed options win over the file. A
+    file with a mistake in its JSON is copied to settings.json.bak before
+    R, V, I, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
