@@ -1,10 +1,11 @@
 import type { Key } from 'ink'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { firstFitting } from '../fit.js'
 import {
   listSampleSets,
+  loadPreview,
   loadSampleSource,
   setText,
   type SampleMode,
@@ -56,7 +57,7 @@ const SHORT_MODE_TEXT: Record<SampleMode, string> = {
 The footer under the picker.
 */
 export const PICKER_FOOTER =
-  '↑ ↓ choose  Tab pitched / keys  Enter play  Esc close'
+  '↑ ↓ hear  Tab pitched / keys  Enter play  Esc close'
 
 /**
 The footer under the picker, for its window: shorter where it must be, and
@@ -71,7 +72,7 @@ export const pickerFooter = (
     : firstFitting(
         [
           PICKER_FOOTER,
-          '↑ ↓ choose  Tab mode  Enter play  Esc close',
+          '↑ ↓ hear  Tab mode  Enter play  Esc close',
           'Tab mode  Enter play  Esc close',
         ],
         width,
@@ -99,7 +100,8 @@ export const modeLine = (
   )
 
 /**
-What `input` does in the picker. ↑ and ↓ move, and keep moving while held,
+What `input` does in the picker. ↑ and ↓ move, and keep moving while held
+(the hook plays each set moved to),
 Tab switches between pitched and keys, Enter plays the marked set, and Esc
 or I closes it.
 */
@@ -167,12 +169,19 @@ export type SamplePickerOptions = {
   A line for the status line, or undefined to clear it.
   */
   readonly say: (text: string | undefined) => void
+  /**
+  Play a set's preview in place of the one sounding, or with none stop it.
+  Without it, moving plays nothing.
+  */
+  readonly preview?: (sound: Float32Array | undefined) => void
 }
 
 /**
 The picker's state and keys. While it's open it takes the keys given to
 `input`; Enter loads the marked set and closes it, or says why the set
-can't play and stays open for another.
+can't play and stays open for another. Moving to a set plays its preview
+once it's read, unless the picker has moved on or closed by then; a set
+that can't be read stays silent.
 */
 export const useSamplePicker = ({
   directory,
@@ -180,14 +189,53 @@ export const useSamplePicker = ({
   playing,
   onChosen,
   say,
+  preview,
 }: SamplePickerOptions) => {
   const [state, setState] = useState<PickerState | undefined>()
   // Two keys in one read both see the first one's change.
   const liveRef = useRef<PickerState | undefined>(undefined)
+  // Counts the previews asked for, so one read after the picker has moved
+  // on or closed isn't played.
+  const previewRef = useRef(0)
+  const stopPreview = () => {
+    previewRef.current++
+    preview?.(undefined)
+  }
+
+  const hear = (folder: string, name: string) => {
+    if (!preview) {
+      return
+    }
+
+    stopPreview()
+    const asked = previewRef.current
+    loadPreview(name, { sampleRate, directory: folder })
+      .then((sound) => {
+        if (previewRef.current === asked) {
+          preview(sound)
+        }
+      })
+      .catch(() => {
+        // A set that can't be read stays silent; Enter says why.
+      })
+  }
+
   const change = (next: PickerState | undefined) => {
+    if (next === undefined && liveRef.current !== undefined) {
+      stopPreview()
+    }
+
     liveRef.current = next
     setState(next)
   }
+
+  // A preview read after the piano closes isn't played.
+  useEffect(
+    () => () => {
+      previewRef.current++
+    },
+    []
+  )
 
   const choose = (folder: string, name: string, mode: SampleMode) => {
     let source: SampleSource
@@ -230,6 +278,11 @@ export const useSamplePicker = ({
       switch (step.kind) {
         case 'move': {
           change(step.state)
+          const set = step.state.sets[step.state.index]
+          if (set !== undefined && step.state.index !== now.index) {
+            hear(now.directory, set.name)
+          }
+
           break
         }
 

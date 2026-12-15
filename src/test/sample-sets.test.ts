@@ -2,12 +2,15 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { saveSliceSet } from '@gfargo/tsoundkit/slices'
 import {
   isSampleMode,
   isSetName,
   KEYS_FIRST_NOTE,
   listSampleSets,
+  loadPreview,
   loadSampleSource,
+  PREVIEW_SECONDS,
   playedText,
   setText,
   sourceText,
@@ -297,4 +300,67 @@ test('the sampled sound rings out like the piano and saves as the piano', (t) =>
   t.true(RINGS_OUT.sampled)
   t.is(SOUND_PROGRAMS.sampled, SOUND_PROGRAMS.piano)
   t.is(SOUND_RELEASES.sampled, SOUND_RELEASES.piano)
+})
+
+test('a set is previewed by its first slice, at its own note and level', async (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'choir', {
+    frequencies: [A4, A3],
+    kind: 'instrument',
+    notes: [69, 57],
+    level: 0.1,
+  })
+  saveTestSet(directory, 'kit', { frequencies: [A3, A4], sampleRate: 44_100 })
+  const choir = await loadPreview('choir', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.true(isAt(choir, A4))
+  // Turned up as the set is, to about the piano's level.
+  t.true(Math.abs(peak(choir) - 0.5) < 0.02)
+  // Taken to the mixer's rate.
+  const kit = await loadPreview('kit', { sampleRate: SAMPLE_RATE, directory })
+  t.true(isAt(kit, A3))
+  t.true(Math.abs(kit.length - SAMPLE_RATE / 3) < 2)
+})
+
+test('a long slice is previewed for two seconds, fading out', async (t) => {
+  const directory = folder(t)
+  const data = sine(A3, 5, SAMPLE_RATE)
+  saveSliceSet(
+    'drone',
+    {
+      data,
+      sampleRate: SAMPLE_RATE,
+      trim: { start: 0, end: data.length },
+      markers: [],
+    },
+    { directory, kind: 'instrument', notes: [57] }
+  )
+  const sound = await loadPreview('drone', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.is(sound.length, PREVIEW_SECONDS * SAMPLE_RATE)
+  // Quiet by its end, after the fade starts.
+  t.true(peak(sound.subarray(-30)) < 0.01)
+  t.true(peak(sound.subarray(-SAMPLE_RATE / 2, -SAMPLE_RATE / 4)) > 0.4)
+})
+
+test('a set that cannot be previewed says why, without throwing at once', async (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'kit', { frequencies: [A3] })
+  const options = { sampleRate: SAMPLE_RATE, directory }
+  await t.throwsAsync(loadPreview('gone', options))
+  await t.throwsAsync(loadPreview('../kit', options), {
+    message: 'not a slice set',
+  })
+  const kit = path.join(directory, 'kit')
+  for (const file of fs.readdirSync(kit)) {
+    if (file !== 'slices.json') {
+      fs.writeFileSync(path.join(kit, file), 'not a WAV file')
+    }
+  }
+
+  await t.throwsAsync(loadPreview('kit', options))
 })

@@ -1,4 +1,6 @@
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { fadeEdges } from '@gfargo/tsoundkit/dsp'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
   listSliceSets,
@@ -7,6 +9,7 @@ import {
   slicesDirectory,
   type SliceKind,
 } from '@gfargo/tsoundkit/slices'
+import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
 import { HIGHEST_MIDI, LOWEST_MIDI, noteLabel } from '../notes.js'
 
 /**
@@ -203,6 +206,68 @@ export const loadSampleSource = (
     highest: Math.min(HIGHEST_MIDI, instrument.highest),
     problems: set.problems,
   }
+}
+
+/**
+The longest a set's preview in the picker plays, in seconds, and how long
+it fades out over at the end, so a long slice doesn't drone.
+*/
+export const PREVIEW_SECONDS = 2
+const PREVIEW_FADE = 0.15
+
+/**
+A slice file bigger than this isn't previewed: about a minute of stereo
+24-bit audio, far past what's heard of it.
+*/
+const PREVIEW_MAX_BYTES = 16 * 1024 * 1024
+
+/**
+What the picker plays as the highlight moves to the set `name`: its first
+slice as it is, at its own note, at most `PREVIEW_SECONDS` long and turned
+up or down as a set is, to about as loud as the piano. Read without holding
+up the keys; rejects with a short reason when it can't be played.
+*/
+export const loadPreview = async (
+  name: string,
+  { sampleRate, directory = slicesDirectory() }: LoadSampleOptions
+): Promise<Float32Array> => {
+  if (!isSetName(name)) {
+    throw new Error('not a slice set')
+  }
+
+  const folder = path.join(directory, name)
+  const first = readSliceManifest(folder).slices[0]
+  if (first === undefined) {
+    throw new Error('it has no slices')
+  }
+
+  const file = path.join(folder, first.file)
+  const { size } = await stat(file)
+  if (size > PREVIEW_MAX_BYTES) {
+    throw new Error('too big')
+  }
+
+  const wav = decodeWav(await readFile(file))
+  const kept = wav.data.slice(0, Math.round(PREVIEW_SECONDS * wav.sampleRate))
+  const cut = kept.length < wav.data.length
+  const sound = resample(kept, wav.sampleRate, sampleRate)
+  let peak = 0
+  for (const value of sound) {
+    if (Number.isFinite(value)) {
+      peak = Math.max(peak, Math.abs(value))
+    }
+  }
+
+  if (peak === 0) {
+    throw new Error('it is silent')
+  }
+
+  const gain = Math.min(MAX_GAIN, PEAK / peak)
+  for (const [index, value] of sound.entries()) {
+    sound[index] = Number.isFinite(value) ? value * gain : 0
+  }
+
+  return fadeEdges(sound, sampleRate, 0.0005, cut ? PREVIEW_FADE : 0.005)
 }
 
 /**

@@ -1032,3 +1032,29 @@ test('a sample set’s notes are got ready ahead too', async (t) => {
 
   t.deepEqual(made, [62, 64])
 })
+
+test('a set heard in the picker plays once, in place of the last, and stops', (t) => {
+  const { sink, output, run } = streamOutput()
+  const ended: number[] = []
+  output.listen({
+    noteEnd(midi) {
+      ended.push(midi)
+    },
+  })
+  output.preview(sine(220, 1, SAMPLE_RATE, 0.5))
+  run(0.2)
+  t.true(sink.mono.some((value) => value !== 0))
+  output.preview(sine(440, 1, SAMPLE_RATE, 0.5))
+  run(0.1)
+  // The first has faded out: only the second is still sounding.
+  t.is(output.mixer.activeVoices, 1)
+  output.preview(undefined)
+  run(0.1)
+  t.is(output.mixer.activeVoices, 0)
+  const end = sink.mono.length
+  run(0.1)
+  t.true(sink.mono.slice(end).every((value) => value === 0))
+  t.true(biggestJump(sink.mono) < 0.2)
+  // A preview isn't a key, so no note ends.
+  t.deepEqual(ended, [])
+})

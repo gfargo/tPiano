@@ -72,6 +72,16 @@ them apart from the keys being played.
 const LOOP_GROUP = 'loop '
 
 /**
+The mixer group of a sample set heard in the picker: one at a time.
+*/
+const PREVIEW_GROUP = 'preview'
+
+/**
+How quickly a preview fades when another takes its place or it's stopped.
+*/
+const PREVIEW_STOP_FADE = 0.03
+
+/**
 Low notes sit a little to the left and high notes a little to the right, as
 they do from the piano stool.
 */
@@ -184,6 +194,12 @@ export type NoteOutput = {
   have it too.
   */
   setSampled?(instrument: SampledInstrument | undefined): void
+  /**
+  Play `sound` (mono, at the output's rate) once, as a set heard in the
+  picker, in place of the one heard before; with none, stop that one.
+  Outputs with `setSound` have it too.
+  */
+  preview?(sound: Float32Array | undefined): void
   /**
   Get notes of the sound being played ready before their keys are pressed.
   */
@@ -300,7 +316,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.clock = options.clock ?? realClock
     this.release = options.release
     this.mixer.onGroupEnd = (group) => {
-      if (!group.startsWith(LOOP_GROUP)) {
+      if (group !== PREVIEW_GROUP && !group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
       }
     }
@@ -410,6 +426,17 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   setSampled(instrument: SampledInstrument | undefined): void {
     this.sampled = instrument
+  }
+
+  /**
+  Play `sound` once now, fading out the preview still sounding; with none,
+  only fade that one out.
+  */
+  preview(sound: Float32Array | undefined): void {
+    this.mixer.stopGroups((group) => group === PREVIEW_GROUP, PREVIEW_STOP_FADE)
+    if (sound) {
+      this.mixer.play(sound, this.stream.playFrame(), { group: PREVIEW_GROUP })
+    }
   }
 
   /**

@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import type { Key } from 'ink'
+import { readSliceManifest } from '@gfargo/tsoundkit/slices'
 import { loadSampleSource, type SampleMode } from '../audio/sample-sets.js'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { pickerKey, type PickerState } from '../components/sample-picker.js'
@@ -43,6 +44,7 @@ const ENTER = '\u{1B}[13u'
 const TAB = '\u{1B}[9u'
 const ESCAPE = '\u{1B}[27u'
 const DOWN = '\u{1B}[B'
+const UP = '\u{1B}[A'
 const I_DOWN = '\u{1B}[105u'
 const I_UP = '\u{1B}[105;1:3u'
 
@@ -368,5 +370,84 @@ test('the picker takes the note keys, but a note held when it opened still lets 
   stdin.write('\u{1B}[100u') // D down, in the picker
   await delay(50)
   t.false(events.includes('on 64'))
+  unmount()
+})
+
+test('moving to a set plays a bit of it, opening plays nothing, and closing stops it', async (t) => {
+  const directory = withSets(t)
+  const { output, previews } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: directory,
+  })
+  t.true(await reading(stdin))
+  stdin.write('i')
+  t.true(await eventually(() => lastFrame()?.includes('› hum')))
+  t.true(lastFrame()?.includes('↑ ↓ hear'))
+  await delay(100)
+  t.deepEqual(previews, [])
+  // The kit's first slice, at its own pitch.
+  stdin.write(DOWN)
+  t.true(await eventually(() => previews.at(-1) === 200))
+  // Back to the hum, at A3 as it was recorded.
+  stdin.write(UP)
+  t.true(await eventually(() => previews.at(-1) === 220))
+  t.deepEqual(previews, ['stop', 200, 'stop', 220])
+  // Moving past the end isn't moving.
+  stdin.write(UP)
+  await delay(100)
+  t.is(previews.length, 4)
+  // Tab only changes how the set plays.
+  stdin.write(TAB)
+  await delay(100)
+  t.is(previews.length, 4)
+  stdin.write(ESCAPE)
+  t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
+  t.is(previews.at(-1), 'stop')
+  unmount()
+})
+
+test('only the newest of quick moves is heard', async (t) => {
+  const directory = withSets(t)
+  saveTestSet(directory, 'bell', { frequencies: [600] })
+  const { output, previews } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: directory,
+  })
+  t.true(await reading(stdin))
+  stdin.write('i')
+  t.true(await eventually(() => lastFrame()?.includes('› hum')))
+  stdin.write(DOWN + DOWN)
+  t.true(await eventually(() => previews.some((each) => each !== 'stop')))
+  await delay(150)
+  const marked = /› (?<name>\w+)/v.exec(lastFrame() ?? '')?.groups?.['name']
+  t.true(marked === 'kit' || marked === 'bell')
+  t.deepEqual(
+    previews.filter((each) => each !== 'stop'),
+    [marked === 'kit' ? 200 : 600]
+  )
+  unmount()
+})
+
+test('a set whose first slice cannot be read stays silent', async (t) => {
+  const directory = withSets(t)
+  const kit = path.join(directory, 'kit')
+  const first = readSliceManifest(kit).slices[0]!.file
+  fs.writeFileSync(path.join(kit, first), 'not a WAV file')
+  const { output, previews } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: directory,
+  })
+  t.true(await reading(stdin))
+  stdin.write('i')
+  t.true(await eventually(() => lastFrame()?.includes('› hum')))
+  stdin.write(DOWN)
+  t.true(await eventually(() => lastFrame()?.includes('› kit')))
+  await delay(150)
+  t.deepEqual(previews, ['stop'])
+  t.false(lastFrame()?.includes("Couldn't"))
+  t.true(lastFrame()?.includes('Play a sample set'))
   unmount()
 })

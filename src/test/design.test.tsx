@@ -233,11 +233,8 @@ test('the picker footer fits, and offers only Esc with no sets', (t) => {
     typeof pickerFooter
   >[0]['sets']
   t.is(pickerFooter({ sets }, 80), PICKER_FOOTER)
-  t.is(
-    pickerFooter({ sets }, 50),
-    '↑ ↓ choose  Tab mode  Enter play  Esc close'
-  )
-  t.is(pickerFooter({ sets }, 42), 'Tab mode  Enter play  Esc close')
+  t.is(pickerFooter({ sets }, 50), '↑ ↓ hear  Tab mode  Enter play  Esc close')
+  t.is(pickerFooter({ sets }, 40), 'Tab mode  Enter play  Esc close')
   t.is(pickerFooter({ sets: [] }, 80), 'Esc close')
   t.deepEqual(modeLine('pitched', 80), {
     mode: 'pitched: one sound on every key, higher or lower',

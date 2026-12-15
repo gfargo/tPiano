@@ -4,9 +4,14 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import App, { type AppProps } from '../app.js'
-import type { NoteOutput, OutputEvents } from '../audio/output.js'
+import {
+  SAMPLE_RATE,
+  type NoteOutput,
+  type OutputEvents,
+} from '../audio/output.js'
 import type { SoundName } from '../audio/sounds.js'
 import type { LoopEngine } from '../looper.js'
+import { pitchOf } from './helpers.js'
 
 /*
 Rendering the app and the fake output its tests play into.
@@ -87,6 +92,8 @@ export const recordingOutput = (
   const prepared: Array<number | undefined> = []
   // The notes the app got ready each time, in the order it asked for them.
   const preparedNotes: number[][] = []
+  // Each set heard in the picker, by its pitch in Hz, and each stop.
+  const previews: Array<number | 'stop'> = []
   let listener: OutputEvents = {}
   let listening = false
   const output: NoteOutput = {
@@ -105,6 +112,11 @@ export const recordingOutput = (
       prepare(notes: readonly number[]) {
         prepared.push(sampled.at(-1))
         preparedNotes.push([...notes])
+      },
+      preview(sound: Float32Array | undefined) {
+        previews.push(
+          sound ? Math.round(pitchOf(sound, SAMPLE_RATE) / 10) * 10 : 'stop'
+        )
       },
     }),
     listen(next) {
@@ -133,6 +145,7 @@ export const recordingOutput = (
     sampled,
     prepared,
     preparedNotes,
+    previews,
     output,
     /**
     Whether the app has started listening to the output's events.
