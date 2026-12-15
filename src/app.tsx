@@ -154,7 +154,8 @@ export type AppProps = {
   */
   readonly sound?: SoundName
   /**
-  Keeps a sound chosen with V. Returns why it couldn't, if it couldn't.
+  Keeps a sound chosen with V. Returns why it couldn't, if it couldn't. The
+  sampled sound is kept with `onSampledChange` instead, with its set.
   */
   readonly onSoundChange?: (sound: SoundName) => string | undefined
   /**
@@ -782,7 +783,12 @@ export default function App({
       sounds[(sounds.indexOf(liveRef.current.sound) + 1) % sounds.length]!
     liveRef.current.sound = next
     setSound(next)
-    const problem = onSoundChange?.(next)
+    // The sampled sound is kept with the set playing now, so the next start
+    // plays the same set.
+    const problem =
+      next === 'sampled' && source !== undefined
+        ? onSampledChange?.({ name: source.name, mode: source.mode })
+        : onSoundChange?.(next)
     const text = `Sound: ${soundLabel(next, source)}`
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }

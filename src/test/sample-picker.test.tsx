@@ -289,7 +289,7 @@ test('a set gone since the list was made says so, and the picker stays', async (
   unmount()
 })
 
-test('V goes round to the set from last time', async (t) => {
+test('V goes round to the set from last time, and keeps the set with it', async (t) => {
   const directory = withSets(t)
   const { output, sounds } = recordingOutput()
   const kept: string[] = []
@@ -305,6 +305,10 @@ test('V goes round to the set from last time', async (t) => {
       kept.push(sound)
       return undefined
     },
+    onSampledChange({ name, mode }) {
+      kept.push(`sampled: ${name}, ${mode}`)
+      return undefined
+    },
   })
   t.true(await reading(stdin))
   t.true(await eventually(() => sounds.includes('pad')))
@@ -318,7 +322,7 @@ test('V goes round to the set from last time', async (t) => {
   await delay(400)
   stdin.write('v')
   t.true(await eventually(() => lastFrame()?.includes('Sound: piano')))
-  t.deepEqual(kept, ['sampled', 'piano'])
+  t.deepEqual(kept, ['sampled: hum, pitched', 'piano'])
   unmount()
 })
 
