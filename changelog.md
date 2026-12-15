@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/gfargo/tPiano/compare/v0.17.0...v0.18.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* Ctrl+Y brings back what Backspace took back ([e02bf1b](https://github.com/gfargo/tPiano/commit/e02bf1bfb73a94b653f14915644934f4734f7878))
+
+
+### 📝 Documentation
+
+* retake the help screenshots with Ctrl+Y ([e77b200](https://github.com/gfargo/tPiano/commit/e77b2006f57cd2b6cdf6deb6745b61ba8e26aaf8))
+
 ## [0.17.0](https://github.com/gfargo/tPiano/compare/v0.16.0...v0.17.0) (2026-12-15)
 
 
