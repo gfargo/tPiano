@@ -624,7 +624,11 @@ test('8 moves the snap grid on through 1/32, shows it and keeps the choice', asy
   t.true(await eventually(() => lastFrame()?.includes('Snap to 1/32 notes')))
   t.true(lastFrame()?.includes('snap 1/32'))
   stdin.write('?')
-  t.true(await eventually(() => lastFrame()?.includes('snap (now 1/32)')))
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('grid for new notes (now 1/32)')
+    )
+  )
   stdin.write('?')
   await delay(20)
   stdin.write('8')
@@ -1629,6 +1633,59 @@ test('Ctrl+Y brings back what Backspace and Delete took back', async (t) => {
   stdin.write('\u{19}') // Ctrl+Y
   t.true(await eventually(() => lastFrame()?.includes('Brought back a layer')))
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  unmount()
+})
+
+test('* snaps the loop to the grid, and Backspace and Ctrl+Y undo and redo it', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    loop: { quantize: 'off' },
+  })
+  await delay(20)
+  stdin.write('*')
+  t.true(await eventually(() => lastFrame()?.includes('Nothing to snap yet')))
+  stdin.write('\u{1B}[13u') // Enter: count in
+  await delay(20)
+  engine.advance(9600)
+  stdin.write('\u{1B}[97u') // A down, on the beat
+  engine.advance(2400)
+  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write('\u{1B}[115u') // S down, a sixteenth late
+  engine.advance(2400)
+  stdin.write('\u{1B}[115;1:3u') // S up
+  engine.advance(9600 * 3)
+  stdin.write('\u{1B}[13u') // Enter: close the loop
+  t.true(await eventually(() => lastFrame()?.includes('1 layer')))
+  stdin.write('*')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Pick a grid with 8 first, then * snaps the loop')
+    )
+  )
+  stdin.write('8')
+  t.true(await eventually(() => lastFrame()?.includes('Snap to 1/4 notes')))
+  stdin.write('*')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Snapped 1 note to 1/4; Backspace puts them back')
+    )
+  )
+  stdin.write('*')
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Every note is on the 1/4 grid already')
+    )
+  )
+  stdin.write('\u{7F}') // Backspace
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('Put 1 note back where you played them')
+    )
+  )
+  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  t.true(await eventually(() => lastFrame()?.includes('Snapped 1 note again')))
   unmount()
 })
 

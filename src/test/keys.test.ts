@@ -7,7 +7,13 @@ import {
   SHARED_KEYS,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
-import { APP_KEYS, HELP_GROUPS, helpSections, KEYS } from '../keys.js'
+import {
+  APP_KEYS,
+  HELP_GROUPS,
+  helpSections,
+  isSnapLoopKey,
+  KEYS,
+} from '../keys.js'
 
 const noKey: Key = {
   upArrow: false,
@@ -146,7 +152,7 @@ test('the help groups its keys to play, loop and more', (t) => {
     helpSections().map(([title, rows]) => [title, rows.length]),
     [
       ['Play', 5],
-      ['Loop', 6],
+      ['Loop', 7],
       ['More', 7],
     ]
   )
@@ -160,7 +166,8 @@ test('the help writes the shared keys as before', (t) => {
     'Backspace  Ctrl+Y',
     '\\',
     '- =  0',
-    '5  8  9',
+    '5  9',
+    '8  *',
     'R  or  `',
     'M  C  V',
     'I',
@@ -171,18 +178,30 @@ test('the help writes the shared keys as before', (t) => {
   ])
 })
 
-test('the help says which grid the snap key is on', (t) => {
+test('the help says which grid 8 is on, and that * snaps the loop to it', (t) => {
   const row = (lines: Array<[string, string]>) =>
-    lines.find(([keys]) => keys.includes('8'))![1]
-  t.is(row(helpLines()), 'click on / off, snap to a grid, save as MIDI and WAV')
+    lines.find(([keys]) => keys === '8  *')![1]
+  t.is(
+    row(helpLines()),
+    'grid for new notes (off to 1/32), snap the loop to it'
+  )
   t.is(
     row(helpLines({ quantize: '1/32' })),
-    'click on / off, snap (now 1/32), save as MIDI and WAV'
+    'grid for new notes (now 1/32), snap the loop to it'
   )
   t.is(
     row(helpLines({ quantize: 'off' })),
-    'click on / off, snap (now off), save as MIDI and WAV'
+    'grid for new notes (now off), snap the loop to it'
   )
+})
+
+test('* snaps the loop, and 8 alone picks the grid', (t) => {
+  const star = { ...noKey, shift: true }
+  t.true(isSnapLoopKey('*', noKey))
+  t.true(isSnapLoopKey('8', star))
+  t.false(isSnapLoopKey('8', noKey))
+  t.is(press('*'), undefined)
+  t.is(press('8'), 'quantize')
 })
 
 test('the help says how the pedal works', (t) => {

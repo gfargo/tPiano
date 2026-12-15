@@ -1,10 +1,13 @@
 import {
   formatBinding,
   keyMap,
+  matchesBinding,
   type ActionKeys,
   type KeyMap,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
+import type { Key } from 'ink'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { KEY_OFFSETS } from './notes.js'
 
@@ -73,7 +76,22 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
   samples: { keys: [{ char: 'i' }], label: 'Play a sample set' },
+  // Shared from tSoundKit 0.16 as snapLoop; tPiano's own until it moves
+  // to that release.
+  snapLoop: {
+    keys: [{ char: '8', shift: true }],
+    label: 'Snap the loop to the grid',
+  },
 }
+
+/**
+Whether a press is * (Shift+8), which snaps the notes already in the loop
+to the grid. 8 alone picks the grid.
+*/
+export const isSnapLoopKey = (input: string, key: Key): boolean =>
+  APP_KEYS['snapLoop']!.keys.some((binding) =>
+    matchesBinding(binding, normalizeKey(input, key))
+  )
 
 /**
 A row of the help screen: tPiano's own keys as written, or shared actions
@@ -97,10 +115,10 @@ export type HelpGroup = {
 }
 
 /**
-The help's words for the snap key. With the loop's grid they become
-"snap (now 1/16)".
+The help's words for the grid key. With the loop's grid they become
+"grid for new notes (now 1/16)".
 */
-const SNAP_TEXT = 'snap to a grid'
+const SNAP_TEXT = 'grid for new notes (off to 1/32)'
 
 /**
 The help's words for the pedal, which the app swaps for words that say how
@@ -138,8 +156,13 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         text: 'tempo (Shift: ±5), or tap it on 0',
       },
       {
-        keys: [['click'], ['quantize'], ['exportMidi']],
-        text: `click on / off, ${SNAP_TEXT}, save as MIDI and WAV`,
+        keys: [['click'], ['exportMidi']],
+        text: 'click on / off, save as MIDI and WAV',
+      },
+      {
+        keys: '8  *',
+        also: ['quantize'],
+        text: `${SNAP_TEXT}, snap the loop to it`,
       },
     ],
   },
@@ -191,6 +214,9 @@ export const helpSections = ({
         ? pedal
         : quantize === undefined
           ? text
-          : text.replace(SNAP_TEXT, () => `snap (now ${quantize})`),
+          : text.replace(
+              SNAP_TEXT,
+              () => `grid for new notes (now ${quantize})`
+            ),
     ]),
   ])

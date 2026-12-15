@@ -66,7 +66,9 @@ test('the help says how the pedal works, and notes --sync', (t) => {
   })
   const rows = help.sections.flatMap(([, keyRows]) => keyRows)
   t.true(rows.some(([, label]) => label === 'sustain pedal (hold it down)'))
-  t.true(rows.some(([, label]) => label.includes('snap (now 1/16)')))
+  t.true(
+    rows.some(([, label]) => label.includes('grid for new notes (now 1/16)'))
+  )
   t.is(help.notes.length, 1)
   t.true(help.notes[0]!.startsWith('In time with other apps (--sync)'))
 })

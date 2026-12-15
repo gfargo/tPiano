@@ -86,19 +86,20 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 ![A two-bar loop recording a third layer: the line under the keyboard shows a red dot, the place in the loop, 2 bars, 3 layers and 96 bpm, with the loop's lanes for C4 and C3 below it](docs/screenshots/looper.svg)
 
-| Keys        | What they do                                                                                                           |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                              |
-| `Space`     | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`      |
-| `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes           |
-| `Delete`    | Take back the newest layer (`Shift` or `Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`) |
-| `Ctrl+Y`    | Bring back what `Backspace` or `Delete` took back, last first, until you record a new note                             |
-| `\`         | Clear the loop (press it twice)                                                                                        |
-| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                                    |
-| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                       |
-| `5`         | Click on / off while the loop plays (it always counts in)                                                              |
-| `8`         | Snap new notes to a grid: off, 1/4, 1/8, 1/16 or 1/32 (default off), kept in the [settings file](#settings)            |
-| `9`         | Save the loop as MIDI and WAV files: one pass at the loop's tempo, with the sound you're playing                       |
+| Keys        | What they do                                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Enter`     | Count in, close the first loop, start or stop overdubbing                                                               |
+| `Space`     | Stop the loop, or play it again from the top. Stopping the first take keeps it, closed to whole bars like `Enter`       |
+| `Backspace` | Take back the newest note, wherever it is in the loop. Hold it to keep going, back through the last 50 notes            |
+| `Delete`    | Take back the newest layer (`Shift` or `Alt`+`Backspace` does the same; on a Mac laptop, `Fn`+`Backspace` is `Delete`)  |
+| `Ctrl+Y`    | Bring back what `Backspace` or `Delete` took back, last first, until you record a new note                              |
+| `\`         | Clear the loop (press it twice)                                                                                         |
+| `-` `=`     | Tempo down / up, 40 to 240 bpm (with `Shift`, by 5)                                                                     |
+| `0`         | Tap the tempo: tap it on the beat two or more times, as in tBand                                                        |
+| `5`         | Click on / off while the loop plays (it always counts in)                                                               |
+| `8`         | Snap new notes to a grid: off, 1/4, 1/8, 1/16 or 1/32 (default off), kept in the [settings file](#settings)             |
+| `*`         | `Shift`+`8`: snap the notes already in the loop to that grid, as if you'd played them on it. `Backspace` puts them back |
+| `9`         | Save the loop as MIDI and WAV files: one pass at the loop's tempo, with the sound you're playing                        |
 
 `9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file. The MIDI file is one pass long, so a DAW can loop it as it is. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
