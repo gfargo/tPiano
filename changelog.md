@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/gfargo/tPiano/compare/v0.18.0...v0.19.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* snap a recorded loop to the grid with * ([f5a521b](https://github.com/gfargo/tPiano/commit/f5a521bfd97c83a3c7bda8766860b06c74226ab7))
+
+
+### 🐞 Bug Fixes
+
+* offer Backspace after a snap only when take-backs are on ([582ae64](https://github.com/gfargo/tPiano/commit/582ae64b8f38b26bed6e07a56a110c2b25282afc))
+
 ## [0.18.0](https://github.com/gfargo/tPiano/compare/v0.17.0...v0.18.0) (2026-12-15)
 
 
