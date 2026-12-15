@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.15.0](https://github.com/gfargo/tPiano/compare/v0.14.0...v0.15.0) (2026-12-15)
+
+
+### 🌟 New Features
+
+* add a release setting for how long notes die away ([5588882](https://github.com/gfargo/tPiano/commit/558888215d4203f28b65ef5f4a9e82371517096e))
+* design pass on the header, loop line, roll and sample picker ([973a9bb](https://github.com/gfargo/tPiano/commit/973a9bba1e0b9d51edf998480e4e85d2af60177b))
+
+
+### 🐞 Bug Fixes
+
+* keep the sample set when V turns to the sampled sound ([5069098](https://github.com/gfargo/tPiano/commit/5069098ed132b56a210fc322449db86563f52585))
+* name a sample set for its folder ([dcb19f1](https://github.com/gfargo/tPiano/commit/dcb19f1bf3966cdc7f6199b516ac192aa3ac6139))
+* play a sample set with a broken sample in it ([0bd5ba6](https://github.com/gfargo/tPiano/commit/0bd5ba6e0e0a146a106b9937b316e37567608e6b))
+
+
+### 📝 Documentation
+
+* list every setting in --help ([2e179b8](https://github.com/gfargo/tPiano/commit/2e179b8ba50a367989b6fc152ef38c7f131f0eeb))
+* retake the help screenshots ([5f3cb90](https://github.com/gfargo/tPiano/commit/5f3cb90012906b2ec84e5619b1caf4e02e4ce48b))
+
+
+### 🚀 Performance Improvements
+
+* get the loop's notes ready when the sound changes ([eea509a](https://github.com/gfargo/tPiano/commit/eea509a7494156fb6fa6c4b1a30701e334c0f9fd))
+
 ## [0.14.0](https://github.com/gfargo/tPiano/compare/v0.13.0...v0.14.0) (2026-12-14)
 
 
