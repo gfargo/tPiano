@@ -40,6 +40,11 @@ Most output latency, in seconds, that --latency and the settings file take.
 export const MAX_LATENCY = 2
 
 /**
+Most release, in seconds, that the settings file takes.
+*/
+export const MAX_RELEASE = 10
+
+/**
 What tPiano reads from its settings file: the sound settings every app
 shares, and the options that start the piano and the loop.
 */
@@ -59,6 +64,7 @@ export const SETTINGS = {
   velocity: 'number',
   accentVelocity: 'number',
   exportFolder: 'string',
+  release: 'number',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -98,6 +104,11 @@ export type Options = {
   folder tPiano was started in.
   */
   exportFolder?: string
+  /**
+  How long every sound's notes take to die away after their key comes up,
+  in seconds, in place of each sound's own.
+  */
+  release?: number
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -190,6 +201,10 @@ export const optionProblem = (
 
     case 'latency': {
       return secondsProblem(name, value as number, MAX_LATENCY)
+    }
+
+    case 'release': {
+      return secondsProblem(name, value as number, MAX_RELEASE)
     }
 
     case 'stream':

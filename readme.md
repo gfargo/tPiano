@@ -243,10 +243,13 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                              |
 | `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)              |
 | `exportFolder`   | Where takes and loop exports are saved, as a full path (default: the folder you started tPiano in) |
+| `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)      |
 
 Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `I`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
+
+`release` sets how long every sound's notes take to die away once you let go of the key and the pedal, in place of each sound's own (0.15 seconds for the piano, 1.2 for the pad). The loop plays with it, and so do the WAV files `9` and `tpiano export` write. Leave it out for each sound's own.
 
 #### Measuring the latency
 

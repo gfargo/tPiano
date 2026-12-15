@@ -246,6 +246,11 @@ export type StreamOutputOptions = {
   beat grid of --sync uses.
   */
   clock?: Clock
+  /**
+  How long every sound's notes take to die away after their key comes up,
+  in seconds. Default: each sound's own.
+  */
+  release?: number
 }
 
 /**
@@ -273,6 +278,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   private readonly samples: NoteSamples
   private readonly clicks: { high: Float32Array; low: Float32Array }
   private readonly clock: Clock
+  private readonly release: number | undefined
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -292,6 +298,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.mixer = options.mixer
     this.stream = options.stream
     this.clock = options.clock ?? realClock
+    this.release = options.release
     this.mixer.onGroupEnd = (group) => {
       if (!group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
@@ -379,6 +386,14 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   }
 
   /**
+  How long a note takes to die away after its key comes up: the release
+  setting, or the sound's own.
+  */
+  private get releaseSeconds(): number {
+    return this.release ?? SOUND_RELEASES[this.sound]
+  }
+
+  /**
   Play notes from now on with `sound`. Notes already sounding keep theirs.
   */
   setSound(sound: SoundName): void {
@@ -434,7 +449,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       loopFrom: note.loopFrom,
     })
     if (voice) {
-      this.mixer.releaseVoice(voice, off, SOUND_RELEASES[this.sound])
+      this.mixer.releaseVoice(voice, off, this.releaseSeconds)
     }
   }
 
@@ -484,7 +499,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.mixer.release(
       String(midi),
       this.stream.playFrame(),
-      SOUND_RELEASES[this.sound]
+      this.releaseSeconds
     )
   }
 
@@ -735,6 +750,11 @@ export type OpenOutputOptions = {
   How late the stream player plays, in seconds, in place of its usual delay.
   */
   latency?: number
+  /**
+  How long notes take to die away after their key comes up, in seconds, in
+  place of each sound's own.
+  */
+  release?: number
   platform?: NodeJS.Platform
   /**
   For tests: how players are found, how stream players are started, and the
@@ -821,6 +841,7 @@ export const openOutput = async (
       mixer,
       stream: opened.stream,
       clock: options.clock,
+      release: options.release,
     })
     return { output, problems }
   }

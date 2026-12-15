@@ -35,6 +35,11 @@ export type ExportRequest = {
   does.
   */
   pianoInstead?: string
+  /**
+  How long notes take to die away in a WAV, in seconds, in place of the
+  sound's own.
+  */
+  release?: number
   samples: PianoSamples
   /**
   Where a file is written when none is named: the export folder.
@@ -70,6 +75,7 @@ export const runExport = ({
   sound,
   sampled,
   pianoInstead,
+  release,
   samples,
   directory,
   cwd,
@@ -124,6 +130,7 @@ export const runExport = ({
           )
         : loopToWav(exported, sound, samples, {
             sampled: sampled?.instrument,
+            release,
           })
     if (file === undefined) {
       written = writeNewFile(directory, 'tpiano-loop', '.wav', bytes)
