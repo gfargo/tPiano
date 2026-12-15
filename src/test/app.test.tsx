@@ -168,15 +168,81 @@ test('names the chord being held on the header, and nothing for one note', async
 test('names the chord the pedal keeps sounding', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
-  stdin.write('\u{1B}[32u') // Space down: pedal
+  stdin.write('\u{1B}[110u') // N down: pedal
   for (const code of [104, 107, 100, 103]) {
     stdin.write(`\u{1B}[${code}u`) // H K D G down: A C E G
     stdin.write(`\u{1B}[${code};1:3u`) // And up, ringing on the pedal
   }
 
   t.true(await eventually(() => lastFrame()?.includes('Am7/E')))
-  stdin.write('\u{1B}[32;1:3u') // Pedal up
+  stdin.write('\u{1B}[110;1:3u') // Pedal up
   t.true(await eventually(() => !lastFrame()?.includes('Am7')))
+  unmount()
+})
+
+test('N holds the pedal down while it is held, as Space used to', async (t) => {
+  const { events, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reportReleases(stdin))
+  stdin.write('\u{1B}[110u') // N down: pedal
+  t.true(await eventually(() => lastFrame()?.includes('sustain on')))
+  stdin.write('\u{1B}[97u') // A down
+  stdin.write('\u{1B}[97;1:3u') // A up, ringing on the pedal
+  await delay(20)
+  t.true(lastFrame()?.includes('sustain on'))
+  t.false(events.includes('off 60'))
+  stdin.write('\u{1B}[110;1:3u') // N up
+  t.true(await eventually(() => lastFrame()?.includes('sustain off')))
+  t.true(await eventually(() => events.includes('off 60')))
+  // N plays no note of its own.
+  t.deepEqual(
+    events.filter((event) => event.startsWith('on')),
+    ['on 60']
+  )
+  unmount()
+})
+
+test('Shift+N leaves the pedal alone, and N comes up with Shift held', async (t) => {
+  const { lastFrame, stdin, unmount } = renderApp()
+  t.true(await reportReleases(stdin))
+  stdin.write('\u{1B}[110;2u') // Shift+N down
+  stdin.write('\u{1B}[110;2:3u') // And up
+  await delay(40)
+  t.true(lastFrame()?.includes('sustain off'))
+  stdin.write('\u{1B}[110u') // N down: pedal
+  t.true(await eventually(() => lastFrame()?.includes('sustain on')))
+  stdin.write('\u{1B}[110;2:3u') // N up, with Shift pressed since
+  t.true(await eventually(() => lastFrame()?.includes('sustain off')))
+  unmount()
+})
+
+test('Space plays and stops the loop, and leaves the pedal alone', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reportReleases(stdin))
+  t.true(await eventually(() => lastFrame()?.includes('Enter records')))
+  stdin.write('\u{1B}[32u') // Space down: with no loop, it counts in
+  t.true(await eventually(() => lastFrame()?.includes('counting in')))
+  t.true(lastFrame()?.includes('sustain off'))
+  stdin.write('\u{1B}[32;1:3u') // Space up does nothing
+  await delay(20)
+  t.true(lastFrame()?.includes('counting in'))
+  t.true(lastFrame()?.includes('sustain off'))
+  unmount()
+})
+
+test('Tab does nothing on the piano', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await reportReleases(stdin))
+  t.true(await eventually(() => lastFrame()?.includes('Enter records')))
+  const before = lastFrame()
+  stdin.write('\u{1B}[9u') // Tab down
+  stdin.write('\u{1B}[9;1:3u') // Tab up
+  await delay(40)
+  t.is(lastFrame(), before)
   unmount()
 })
 
@@ -286,11 +352,11 @@ test('a key and Enter in one read both act', async (t) => {
   unmount()
 })
 
-test('a key and Space in one read both act', async (t) => {
+test('a key and N in one read both act', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
   t.true(await reading(stdin))
-  stdin.write('a ') // A, then the sustain pedal
+  stdin.write('an') // A, then the sustain pedal
   t.true(await eventually(() => events.includes('on 60')))
   t.true(await eventually(() => lastFrame()?.includes('sustain on')))
   unmount()
@@ -342,7 +408,7 @@ test('clears a ringing note from the screen when the output says it ended', asyn
   const { output, end } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[32u') // Space down: pedal
+  stdin.write('\u{1B}[110u') // N down: pedal
   stdin.write('\u{1B}[97u') // A down
   stdin.write('\u{1B}[97;1:3u') // A up, still ringing on the pedal
   await delay(20)
@@ -427,7 +493,7 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   const frame = lastFrame() ?? ''
   t.true(frame.includes('1 bar  1 layer'))
   t.true(frame.includes('Enter stops recording'))
-  stdin.write('\u{1B}[9u') // Tab: stop
+  stdin.write('\u{1B}[32u') // Space: stop
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('loop stopped')))
   unmount()
@@ -1225,14 +1291,14 @@ test('a take keeps a note the pedal holds until the pedal comes up', async (t) =
     t.true(await reading(stdin))
     stdin.write('\u{1B}[99u') // C down
     stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[32u') // Pedal down before the first note
+    stdin.write('\u{1B}[110u') // Pedal down before the first note
     t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     stdin.write('\u{1B}[97u') // A down
     time.now = 250
     stdin.write('\u{1B}[97;1:3u') // A up: the pedal keeps it ringing
     await delay(20)
     time.now = 1000
-    stdin.write('\u{1B}[32;1:3u') // Pedal up
+    stdin.write('\u{1B}[110;1:3u') // Pedal up
     t.true(await eventually(() => lastFrame()?.includes('sustain off')))
     time.now = 1500
     stdin.write('\u{1B}[99u') // C down: save
@@ -1390,7 +1456,7 @@ test('with no sound, estimated releases do not leave notes ringing', async (t) =
   stdin.write('a')
   stdin.write('s')
   await delay(700)
-  stdin.write(' ') // Pedal on
+  stdin.write('n') // Pedal on
   await delay(20)
   const frame = lastFrame() ?? ''
   t.true(frame.includes('sustain on'))
@@ -1426,19 +1492,19 @@ test.serial(
 )
 
 test.serial(
-  'without key releases, quick taps on Space turn the pedal on and off',
+  'without key releases, quick taps on N turn the pedal on and off',
   async (t) => {
     const { lastFrame, stdin, unmount } = renderApp()
     await delay(20)
-    stdin.write(' ')
+    stdin.write('n')
     await delay(20)
     t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     await delay(280)
-    stdin.write(' ')
+    stdin.write('n')
     await delay(200)
     t.true(await eventually(() => lastFrame()?.includes('sustain off')))
     await delay(100)
-    stdin.write(' ')
+    stdin.write('n')
     await delay(200)
     t.true(await eventually(() => lastFrame()?.includes('sustain on')))
     unmount()
@@ -1446,21 +1512,36 @@ test.serial(
 )
 
 test.serial(
-  'without key releases, holding Space down keeps the pedal on',
+  'without key releases, holding N down keeps the pedal on',
   async (t) => {
     const { lastFrame, stdin, unmount } = renderApp()
     await delay(20)
-    stdin.write(' ')
+    stdin.write('n')
     await delay(450)
     // Auto-repeat: a first repeat after a delay, then a quick steady stream.
     for (let index = 0; index < 8; index++) {
-      stdin.write(' ')
+      stdin.write('n')
       // eslint-disable-next-line no-await-in-loop -- repeats come one by one
       await delay(35)
     }
 
     await delay(250)
     t.true(await eventually(() => lastFrame()?.includes('sustain on')))
+    unmount()
+  }
+)
+
+test.serial(
+  'without key releases, Space and a capital N leave the pedal off',
+  async (t) => {
+    const { lastFrame, stdin, unmount } = renderApp()
+    await delay(20)
+    stdin.write('N') // Shift+N
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain off'))
+    stdin.write(' ')
+    await delay(200)
+    t.true(lastFrame()?.includes('sustain off'))
     unmount()
   }
 )
@@ -1641,7 +1722,7 @@ test('a new sound gets the loop’s notes ready first, then the keys’', async 
   unmount()
 })
 
-test('offers the last loop, and Tab opens and plays it', async (t) => {
+test('offers the last loop, and Space opens and plays it', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({
@@ -1651,12 +1732,12 @@ test('offers the last loop, and Tab opens and plays it', async (t) => {
   t.true(
     await shows(
       lastFrame,
-      'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+      'Your last loop is kept (2 bars, 3 notes at 110 bpm): Space plays it, any other key starts fresh'
     )
   )
   t.true(lastFrame()?.includes('Enter records'))
   await reading(stdin)
-  stdin.write('\u{1B}[9u') // Tab
+  stdin.write('\u{1B}[32u') // Space
   t.true(
     await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
   )
@@ -1674,7 +1755,7 @@ test('any other key starts fresh, and still plays', async (t) => {
     output,
     lastLoop: LAST_LOOP,
   })
-  t.true(await shows(lastFrame, 'Tab plays it'))
+  t.true(await shows(lastFrame, 'Space plays it'))
   await reading(stdin)
   // The help leaves the offer open.
   stdin.write('?')
@@ -1687,8 +1768,8 @@ test('any other key starts fresh, and still plays', async (t) => {
   t.true(await shows(lastFrame, 'Starting fresh'))
   t.true(events.includes('on 60'))
   stdin.write('\u{1B}[97;1:3u') // A up
-  // Tab is the loop's play key again: with no loop, it counts in.
-  stdin.write('\u{1B}[9u')
+  // Space is the loop's play key again: with no loop, it counts in.
+  stdin.write('\u{1B}[32u')
   t.true(await shows(lastFrame, 'counting in'))
   unmount()
 })
@@ -1718,7 +1799,7 @@ test('the notice from the start shows once the offer is answered', async (t) => 
     lastLoop: LAST_LOOP,
     notice,
   })
-  t.true(await shows(lastFrame, 'Tab plays it'))
+  t.true(await shows(lastFrame, 'Space plays it'))
   await reading(stdin)
   stdin.write('\u{1B}[97u') // A down
   t.true(await shows(lastFrame, `${notice}. Starting fresh`))
@@ -1744,7 +1825,7 @@ test('the notice from the start shows with a loop opened by --last-loop', async 
 })
 
 test.serial(
-  'following with --sync, Tab opens the last loop at the leader tempo',
+  'following with --sync, Space opens the last loop at the leader tempo',
   async (t) => {
     const engine = fakeLoopEngine()
     const { output } = recordingOutput('stream', engine)
@@ -1761,9 +1842,9 @@ test.serial(
       sync: link,
       lastLoop: LAST_LOOP,
     })
-    t.true(await shows(lastFrame, 'Tab plays it'))
+    t.true(await shows(lastFrame, 'Space plays it'))
     await reading(stdin)
-    stdin.write('\u{1B}[9u') // Tab
+    stdin.write('\u{1B}[32u') // Space
     t.true(
       await shows(
         lastFrame,
@@ -1778,7 +1859,7 @@ test.serial(
 )
 
 test.serial(
-  'leading with --sync, Tab opens the last loop at its own tempo',
+  'leading with --sync, Space opens the last loop at its own tempo',
   async (t) => {
     const engine = fakeLoopEngine()
     const { output } = recordingOutput('stream', engine)
@@ -1796,9 +1877,9 @@ test.serial(
       sync: link,
       lastLoop: LAST_LOOP,
     })
-    t.true(await shows(lastFrame, 'Tab plays it'))
+    t.true(await shows(lastFrame, 'Space plays it'))
     await reading(stdin)
-    stdin.write('\u{1B}[9u') // Tab
+    stdin.write('\u{1B}[32u') // Space
     t.true(
       await shows(
         lastFrame,
@@ -1814,7 +1895,7 @@ test('without a stream player there is no loop to offer', async (t) => {
   const { output } = recordingOutput('file')
   const { lastFrame, unmount } = renderApp({ output, lastLoop: LAST_LOOP })
   await delay(20)
-  t.false(lastFrame()?.includes('Tab plays it'))
+  t.false(lastFrame()?.includes('Space plays it'))
   unmount()
 })
 
@@ -1847,17 +1928,17 @@ test('keeps the loop through keepLoop, and says how it went', async (t) => {
 test('the offer says as much as the window has room for', (t) => {
   t.is(
     offerText(LAST_LOOP, 98),
-    'Your last loop is kept (2 bars, 3 notes at 110 bpm): Tab plays it, any other key starts fresh'
+    'Your last loop is kept (2 bars, 3 notes at 110 bpm): Space plays it, any other key starts fresh'
   )
   t.is(
     offerText(LAST_LOOP, 78),
-    'Last loop (2 bars, 110 bpm): Tab plays it, any other key starts fresh'
+    'Last loop (2 bars, 110 bpm): Space plays it, any other key starts fresh'
   )
   t.is(
     offerText(LAST_LOOP, 58),
-    'Tab plays your last loop, any other key starts fresh'
+    'Space plays your last loop, any other key starts fresh'
   )
-  t.is(offerText(LAST_LOOP, 42), 'Tab: last loop. Other keys: start fresh')
+  t.is(offerText(LAST_LOOP, 42), 'Space: last loop. Other keys: start fresh')
 })
 
 /**
@@ -2084,7 +2165,7 @@ test('Page Down in the help leaves the last loop offered', async (t) => {
   t.true(await eventually(() => lastFrame()?.includes('page 2 of 3')))
   t.false(lastFrame()?.includes('Starting fresh'))
   stdin.write('?')
-  t.true(await eventually(() => lastFrame()?.includes('Tab')))
+  t.true(await eventually(() => lastFrame()?.includes('Space plays')))
   t.false(lastFrame()?.includes('Starting fresh'))
   unmount()
 })

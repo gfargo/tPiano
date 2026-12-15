@@ -58,7 +58,7 @@ does from its first key up, once it reads keys. Until the app has seen a
 release or a repeat it takes presses as plain characters and lets each key go
 about half a second after it was struck, so a test that holds a key for
 longer than that, as a busy machine can, would see it let go on its own.
-Space is the pedal, which plays nothing by itself.
+N is the pedal, which plays nothing by itself.
 */
 export const reportReleases = async (stdin: {
   listenerCount(event: string): number
@@ -68,8 +68,8 @@ export const reportReleases = async (stdin: {
     return false
   }
 
-  stdin.write('\u{1B}[32u') // Space down
-  stdin.write('\u{1B}[32;1:3u') // Space up
+  stdin.write('\u{1B}[110u') // N down: the pedal
+  stdin.write('\u{1B}[110;1:3u') // N up
   return true
 }
 

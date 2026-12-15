@@ -189,6 +189,11 @@ test('the loop line drops its settings, layers and tempo before its hint', (t) =
     line(loopLineParts({ ...VIEW, state: 'stopped', bars: 0, layers: 0 }, 42)),
     '○ loop  96 bpm  click off  Enter records'
   )
+  // Space plays a stopped loop, as in the other apps.
+  t.is(
+    line(loopLineParts({ ...VIEW, state: 'stopped' }, 60)),
+    '■ loop stopped  2 bars  2 layers  96 bpm  Space plays'
+  )
 })
 
 test('every loop line fits, in every state, at every width from the smallest', (t) => {
@@ -279,7 +284,8 @@ test('at the smallest window no line of the piano is cut off', async (t) => {
   )
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('■ loop stopped  2 bars  110 bpm  Tab plays')
+      // At 44 columns the tempo makes way for the hint.
+      lastFrame()?.includes('■ loop stopped  2 bars  Space plays')
     )
   )
   const lines = () => lastFrame()?.split('\n') ?? []
@@ -290,7 +296,7 @@ test('at the smallest window no line of the piano is cut off', async (t) => {
     lastFrame()
   )
   t.is(lines()[0]?.trim(), 'octave 4  sustain off  sound: muted')
-  t.is(lines().at(-1)?.trim(), 'Space pedal  Z X octave  ? help')
+  t.is(lines().at(-1)?.trim(), 'N pedal  Z X octave  ? help')
   unmount()
 })
 

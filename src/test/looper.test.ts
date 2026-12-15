@@ -383,7 +383,7 @@ test('changing the tempo keeps the loop in its place', (t) => {
   t.is(looper.tempo, 240)
 })
 
-test('Tab stops the loop and plays it again from the top', (t) => {
+test('Space stops the loop and plays it again from the top', (t) => {
   const { engine, looper } = newLooper()
   recordOneBar(engine, looper)
   looper.playStop()
@@ -401,14 +401,14 @@ test('Tab stops the loop and plays it again from the top', (t) => {
   )
 })
 
-test('Tab during the first take keeps it, closed to whole bars', (t) => {
+test('Space during the first take keeps it, closed to whole bars', (t) => {
   const { engine, looper } = newLooper()
   looper.record()
   engine.advance(BEAT + 200)
   const handle = looper.noteStart(60)
   engine.advance(BEAT)
   looper.noteEnd(handle)
-  // 1.6 bars in: Enter would close at 2 bars, and so does Tab.
+  // 1.6 bars in: Enter would close at 2 bars, and so does Space.
   engine.advance(Math.round(1.6 * BAR) - BEAT)
   t.is(looper.closingBars(), 2)
   looper.playStop()

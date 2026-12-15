@@ -10,11 +10,10 @@ import { KEY_OFFSETS } from './notes.js'
 
 /**
 The keys tPiano shares with tDrums and tBand, from tSoundKit's key map.
-Space is tPiano's sustain pedal, so the loop plays and stops on Tab. `?`
-also opens the help unshifted, as `/`, the way it always has here.
+Space plays and stops the loop, as in the other apps; the sustain pedal is
+on N. `?` also opens the help unshifted, as `/`, the way it always has here.
 */
 export const KEYS: Partial<KeyMap> = keyMap({
-  playStop: { keys: [{ name: 'tab' }] },
   help: {
     keys: [
       { char: '/', shift: true },
@@ -52,7 +51,7 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     keys: Object.keys(KEY_OFFSETS).map((char) => ({ char, shift: true })),
     label: 'Play a note louder',
   },
-  pedal: { keys: [{ name: 'space' }], label: 'Sustain pedal' },
+  pedal: { keys: [{ char: 'n', shift: false }], label: 'Sustain pedal' },
   octave: {
     keys: [
       { char: 'z' },
@@ -114,7 +113,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
     rows: [
       { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
       { keys: 'W E T Y U O P', text: 'play the sharps' },
-      { keys: 'Space', text: PEDAL_TEXT },
+      { keys: 'N', text: PEDAL_TEXT },
       { keys: 'Z X  [ ]  or  ↓ ↑', text: 'octave down / up' },
       { keys: '← →', text: 'show fewer / more octaves' },
     ],

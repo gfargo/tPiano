@@ -80,7 +80,7 @@ type Shown = {
   */
   size?: string
   /**
-  What Enter or Tab does next, and a shorter way to say it.
+  What Enter or Space does next, and a shorter way to say it.
   */
   hint: string
   shortHint?: string
@@ -95,7 +95,7 @@ const shown = (view: LoopView): Shown => {
             mark: '■',
             text: `loop stopped  ${plural(view.bars, 'bar')}`,
             size: plural(view.layers, 'layer'),
-            hint: 'Tab plays',
+            hint: 'Space plays',
           }
         : { mark: '○', text: 'loop', hint: 'Enter records' }
     }

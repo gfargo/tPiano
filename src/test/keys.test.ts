@@ -3,6 +3,7 @@ import type { Key } from 'ink'
 import {
   actionFor,
   keyClashes,
+  keyDifferences,
   SHARED_KEYS,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
@@ -38,11 +39,49 @@ test('no two keys clash, shared or tPiano’s own', (t) => {
   t.deepEqual(keyClashes({ ...KEYS, ...APP_KEYS }), [])
 })
 
-test('every shared action is in the map, with the loop on Tab', (t) => {
+test('every shared action is in the map, with the loop on Space', (t) => {
   t.deepEqual(Object.keys(KEYS), Object.keys(SHARED_KEYS))
-  t.is(press('', { tab: true }), 'playStop')
-  // Space stays the sustain pedal.
-  t.is(press(' '), undefined)
+  t.deepEqual(KEYS.playStop, SHARED_KEYS.playStop)
+  t.is(press(' '), 'playStop')
+  // Tab has no job here, as tDrums and tBand use it to move on.
+  t.is(press('', { tab: true }), undefined)
+})
+
+test('the pedal is on plain N, clear of the notes and every other key', (t) => {
+  t.deepEqual(APP_KEYS['pedal']!.keys, [{ char: 'n', shift: false }])
+  t.is(press('n'), undefined)
+  t.is(press('N', { shift: true }), undefined)
+  const own = (char: string, shift: boolean) =>
+    Object.entries(APP_KEYS)
+      .filter(([, { keys }]) =>
+        keys.some(
+          (binding) =>
+            binding.char === char &&
+            (binding.shift === undefined || binding.shift === shift)
+        )
+      )
+      .map(([name]) => name)
+  t.deepEqual(own('n', false), ['pedal'])
+  // Shift+N is left unbound.
+  t.deepEqual(own('n', true), [])
+  t.false(
+    Object.values(APP_KEYS).some(({ keys }) =>
+      keys.some((binding) => binding.name === 'space')
+    )
+  )
+})
+
+test('only the unshifted / differs from the shared keys', (t) => {
+  t.deepEqual(keyDifferences(KEYS, APP_KEYS), [
+    {
+      kind: 'keys',
+      action: 'help',
+      keys: [
+        { char: '/', shift: true },
+        { char: '/', shift: false },
+      ],
+    },
+  ])
 })
 
 test('keys players already use keep doing what they did', (t) => {
@@ -114,7 +153,7 @@ test('the help writes the shared keys as before', (t) => {
   const keys = helpLines().map(([written]) => written)
   t.deepEqual(keys.slice(5), [
     'Enter',
-    'Tab',
+    'Space',
     'Backspace',
     '\\',
     '- =  0',
@@ -145,7 +184,7 @@ test('the help says which grid the snap key is on', (t) => {
 
 test('the help says how the pedal works', (t) => {
   const row = (lines: Array<[string, string]>) =>
-    lines.find(([keys]) => keys === 'Space')![1]
+    lines.find(([keys]) => keys === 'N')![1]
   t.is(row(helpLines()), 'sustain pedal')
   t.is(
     row(helpLines({ pedal: 'sustain pedal (hold it down)' })),

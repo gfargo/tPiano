@@ -106,11 +106,11 @@ const SCENES = [
       ...play(['g', 'j', 'l'], 800),
       ...play(['a', 'd', 'g'], 900),
       'frame:400',
-      // An arpeggio with the pedal down.
-      '+Space',
+      // An arpeggio with the pedal (N) down.
+      '+n',
       ...['a', 'd', 'g', 'k', 'g', 'd'].flatMap((key) => play([key], 220)),
       'frame:700',
-      '-Space',
+      '-n',
       'frame:400',
       // A run an octave higher.
       'x',
@@ -160,7 +160,7 @@ const SCENES = [
     size: [114, 12],
     kitty: true,
     args: ['--fresh', '--octaves', '3'],
-    keys: ['+Space', 'a', 60, 'f', 60, 'h', 60, 'k', 60, '+;'],
+    keys: ['+n', 'a', 60, 'f', 60, 'h', 60, 'k', 60, '+;'],
     wait: 250,
   },
   {
@@ -185,7 +185,7 @@ const SCENES = [
     kitty: true,
     files: { 'config/tpiano/loop.json': DEMO_LOOP },
     args: ['--last-loop'],
-    keys: ['Tab', 1500, 'Enter', 500, '+a', 300, '+d', 300, '+g'],
+    keys: ['Space', 1500, 'Enter', 500, '+a', 300, '+d', 300, '+g'],
     wait: 300,
   },
   {
