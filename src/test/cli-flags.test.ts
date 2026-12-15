@@ -76,14 +76,46 @@ test('export writes a file without a terminal, as in a script', (t) => {
   }
 })
 
-test('--help names every app --sync plays with, tBass too', (t) => {
-  const help = execFileSync(
+const helpText = () =>
+  execFileSync(
     process.execPath,
     [fileURLToPath(new URL('../bin.js', import.meta.url)), '--help'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
   )
+
+test('--help names every app --sync plays with, tBass too', (t) => {
+  const help = helpText()
   const sync = help.slice(help.indexOf('--sync'), help.indexOf('--output'))
   for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
     t.true(sync.includes(app), `${app} is named`)
+  }
+})
+
+test('--help names every setting the settings file takes', (t) => {
+  const help = helpText()
+  const settings = help
+    .slice(help.indexOf('  Settings'), help.indexOf('  Sound\n'))
+    .replaceAll(/\s+/gv, ' ')
+  for (const name of [
+    'output',
+    'stream',
+    'player',
+    'latency',
+    'octave',
+    'octaves',
+    'tempo',
+    'quantize',
+    'click',
+    'undo',
+    'roll',
+    'sound',
+    'slices',
+    'sliceMode',
+    'mute',
+    'velocity',
+    'accentVelocity',
+    'exportFolder',
+  ]) {
+    t.regex(settings, new RegExp(`[ ,]${name}[ ,.]`, 'v'), `${name} is named`)
   }
 })
