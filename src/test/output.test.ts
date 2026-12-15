@@ -44,7 +44,7 @@ const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
   sound: (midi) => (midi === 99 ? undefined : sound),
 })
 
-const streamOutput = (samples = fakeSamples()) => {
+const streamOutput = (samples = fakeSamples(), release?: number) => {
   const time = new FakeTime()
   const sink = new RecordingSink()
   const mixer = new Mixer(SAMPLE_RATE)
@@ -57,7 +57,7 @@ const streamOutput = (samples = fakeSamples()) => {
     clock: time.clock,
     timers: time.timers,
   })
-  const output = new StreamOutput({ samples, mixer, stream })
+  const output = new StreamOutput({ samples, mixer, stream, release })
   // Move time on in 5 ms steps, as the real pump does.
   const run = (seconds: number) => {
     const end = time.time + seconds
@@ -585,6 +585,47 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   )
   t.true(sink.mono.slice(fadeEnd, fadeEnd + 2000).every((value) => value === 0))
   t.true(biggestJump(sink.mono) < 0.2)
+})
+
+test('with a release set, a let-go note dies away over that long', (t) => {
+  // The piano's own release is 0.15 seconds.
+  const { sink, output, run } = streamOutput(fakeSamples(), 0.6)
+  output.noteOn(60)
+  run(0.2)
+  output.noteOff(60)
+  const from = sink.mono.length
+  run(0.7)
+  const tail = sink.mono.slice(from)
+  // Still sounding 0.4 seconds on, and gone by 0.7.
+  t.true(
+    tail
+      .slice(0.4 * SAMPLE_RATE, 0.45 * SAMPLE_RATE)
+      .some((value) => Math.abs(value) > 0.01)
+  )
+  t.is(output.mixer.activeVoices, 0)
+  t.true(tail.slice(-SAMPLE_RATE / 20).every((value) => value === 0))
+})
+
+test('with a release set, a loop note dies away over that long', (t) => {
+  const release = 0.6
+  const { sink, output, run } = streamOutput(fakeSamples(), release)
+  const on = 2000
+  const off = 6000
+  output.onBlock = (from, to) => {
+    if (from <= on && on < to) {
+      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+    }
+  }
+
+  run(1.2)
+  const delay = output.stream.renderDelay
+  const fadeEnd = off + delay + Math.round(release * SAMPLE_RATE)
+  // Past the piano's own release, it is still sounding.
+  const late = off + delay + Math.round(0.4 * SAMPLE_RATE)
+  t.true(
+    sink.mono.slice(late, late + 200).some((value) => Math.abs(value) > 0.01)
+  )
+  t.true(sink.mono.slice(fadeEnd, fadeEnd + 2000).every((value) => value === 0))
 })
 
 test('loop notes never count as the keys being played', (t) => {

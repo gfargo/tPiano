@@ -28,12 +28,14 @@ export const saveLoop = (
     directory,
     sound,
     sampled,
+    release,
     samples,
     say,
   }: {
     directory: string
     sound: SoundName
     sampled?: SampledInstrument
+    release?: number
     samples: PianoSamples
     say: (text: string) => void
   }
@@ -72,7 +74,10 @@ export const saveLoop = (
   say(`Saved ${base}.mid, writing ${base}.wav`)
   return (async () => {
     try {
-      const wav = await loopToWavInSlices(loop, sound, samples, { sampled })
+      const wav = await loopToWavInSlices(loop, sound, samples, {
+        sampled,
+        release,
+      })
       await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {
         flag: 'wx',
       })

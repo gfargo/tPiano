@@ -130,9 +130,10 @@ const cli = readFlags(() =>
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo, roll, sound, slices and sliceMode. Typed options
-    win over the file. A file with a mistake in its JSON is copied to
-    settings.json.bak before R, V, I, 8 or --calibrate save into it.
+    quantize, click, undo, roll, sound, slices, sliceMode and release (how
+    long notes take to die away after you let go, in seconds). Typed
+    options win over the file. A file with a mistake in its JSON is copied
+    to settings.json.bak before R, V, I, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -289,6 +290,7 @@ if (command === 'export') {
     sound,
     sampled,
     pianoInstead,
+    release: options.release,
     samples,
     directory: options.exportFolder ?? process.cwd(),
     cwd: process.cwd(),
@@ -341,6 +343,7 @@ const openSound = async (latency: number | undefined) =>
     streamCommand: options.stream,
     fileCommand: options.player,
     latency,
+    release: options.release,
   })
 
 let { output, problems } = await openSound(options.latency)
@@ -483,6 +486,7 @@ const app = render(
     muted={options.mute}
     velocities={options}
     exportDirectory={options.exportFolder}
+    release={options.release}
     samples={samples}
     loop={{
       tempo: startTempo,

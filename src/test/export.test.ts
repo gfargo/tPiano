@@ -114,6 +114,19 @@ test('the file ends with the loop, or once the last note has died away', (t) => 
   t.true(peak(past, past.length / 2 - 8) < 0.01)
 })
 
+test('with a release set, the last note dies away over that long', (t) => {
+  const loopFrames = 2 * SAMPLE_RATE
+  // An organ note held to the very end of the bar: its own release is 0.05
+  // seconds.
+  const loop = oneBar([note(60, PPQ * 3, PPQ)])
+  const own = renderLoop(loop, 'organ', BUILT_IN_PIANO)
+  t.is(own.length / 2, loopFrames + Math.ceil(0.05 * SAMPLE_RATE))
+  const long = renderLoop(loop, 'organ', BUILT_IN_PIANO, { release: 1 })
+  t.is(long.length / 2, loopFrames + SAMPLE_RATE)
+  t.true(peak(long, loopFrames + 0.7 * SAMPLE_RATE) > 0.01)
+  t.true(peak(long, long.length / 2 - 8) < 0.01)
+})
+
 /**
 A sample set of one slice, an A3 hum, pitched across the keys.
 */

@@ -36,12 +36,14 @@ Where the piano's notes come from: its sample files.
 export type PianoSamples = Pick<NoteSamples, 'sound'>
 
 /**
-How a loop is rendered: the rate, and the sample set the `sampled` sound
-plays, at its own rate (converted when that isn't the render's).
+How a loop is rendered: the rate, the sample set the `sampled` sound
+plays, at its own rate (converted when that isn't the render's), and how
+long notes take to die away, in seconds, in place of the sound's own.
 */
 export type RenderOptions = {
   sampleRate?: number
   sampled?: SampledInstrument
+  release?: number
 }
 
 /**
@@ -114,10 +116,13 @@ function* renderSlices(
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
-  { sampleRate = SAMPLE_RATE, sampled }: RenderOptions
+  {
+    sampleRate = SAMPLE_RATE,
+    sampled,
+    release = SOUND_RELEASES[sound],
+  }: RenderOptions
 ): Generator<void, Float32Array> {
   const framesPerTick = (sampleRate * 60) / (loop.tempo * PPQ)
-  const release = SOUND_RELEASES[sound]
   const releaseFrames = Math.ceil(release * sampleRate)
   const queue: Array<{
     midi: number

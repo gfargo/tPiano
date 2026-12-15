@@ -7,6 +7,7 @@ import {
   APP,
   DEFAULT_OPTIONS,
   keepSettings,
+  optionProblem,
   resolveOptions,
 } from '../options.js'
 
@@ -185,6 +186,32 @@ test('the export folder comes from the file, and must be a full path', (t) => {
     /"exportFolder" in .* must be a full path/v
   )
   relative.remove()
+})
+
+test('the release comes from the file, as seconds from 0 to 10', (t) => {
+  const { file, remove } = withFile(JSON.stringify({ release: 0.8 }))
+  t.is(DEFAULT_OPTIONS.release, undefined)
+  t.is(resolveOptions({ flags: {}, file }).options.release, 0.8)
+  remove()
+  for (const fine of [0, 0.05, 10]) {
+    t.is(optionProblem('release', fine), undefined, `${fine}`)
+  }
+
+  for (const wrong of [-0.1, 10.5, NaN, Infinity]) {
+    t.is(
+      optionProblem('release', wrong),
+      '--release must be a number of seconds from 0 to 10',
+      `${wrong}`
+    )
+  }
+
+  const long = withFile(JSON.stringify({ release: 30 }))
+  const resolved = resolveOptions({ flags: {}, file: long.file })
+  t.is(resolved.options.release, undefined)
+  t.deepEqual(resolved.fileProblems, [
+    `"release" in ${long.file} must be a number of seconds from 0 to 10, so it was skipped`,
+  ])
+  long.remove()
 })
 
 test('the sound is the piano unless the file or --sound says otherwise', (t) => {

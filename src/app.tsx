@@ -100,6 +100,11 @@ export type AppProps = {
   */
   readonly exportDirectory?: string
   /**
+  How long notes take to die away in the 9 key's WAV, in seconds, in place
+  of the sound's own: the release setting, which the output plays with too.
+  */
+  readonly release?: number
+  /**
   The piano's sample files, which the 9 key's WAV is played with. Defaults
   to the built-in piano.
   */
@@ -263,6 +268,7 @@ export default function App({
   muted: initiallyMuted = false,
   loop: loopSettings,
   exportDirectory,
+  release,
   samples,
   velocities = DEFAULT_VELOCITIES,
   // A blank line keeps the footer still when there is nothing to say.
@@ -872,6 +878,7 @@ export default function App({
       directory: exportDirectory ?? process.cwd(),
       sound: liveRef.current.sound,
       sampled: liveRef.current.sampled?.instrument,
+      release,
       samples: samples ?? BUILT_IN_PIANO,
       say: setMessage,
     })
