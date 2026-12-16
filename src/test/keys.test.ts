@@ -77,17 +77,8 @@ test('the pedal is on plain N, clear of the notes and every other key', (t) => {
   )
 })
 
-test('only the unshifted / differs from the shared keys', (t) => {
-  t.deepEqual(keyDifferences(KEYS, APP_KEYS), [
-    {
-      kind: 'keys',
-      action: 'help',
-      keys: [
-        { char: '/', shift: true },
-        { char: '/', shift: false },
-      ],
-    },
-  ])
+test('tPiano keeps every shared key as tSoundKit has it', (t) => {
+  t.deepEqual(keyDifferences(KEYS, APP_KEYS), [])
 })
 
 test('keys players already use keep doing what they did', (t) => {
@@ -200,7 +191,7 @@ test('* snaps the loop, and 8 alone picks the grid', (t) => {
   t.true(isSnapLoopKey('*', noKey))
   t.true(isSnapLoopKey('8', star))
   t.false(isSnapLoopKey('8', noKey))
-  t.is(press('*'), undefined)
+  t.is(press('*'), 'snapLoop')
   t.is(press('8'), 'quantize')
 })
 

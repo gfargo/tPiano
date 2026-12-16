@@ -14,16 +14,9 @@ import { KEY_OFFSETS } from './notes.js'
 /**
 The keys tPiano shares with tDrums and tBand, from tSoundKit's key map.
 Space plays and stops the loop, as in the other apps; the sustain pedal is
-on N. `?` also opens the help unshifted, as `/`, the way it always has here.
+on N. `?` and plain `/` open the help, and `*` snaps the loop to the grid.
 */
-export const KEYS: Partial<KeyMap> = keyMap({
-  help: {
-    keys: [
-      { char: '/', shift: true },
-      { char: '/', shift: false },
-    ],
-  },
-})
+export const KEYS: Partial<KeyMap> = keyMap()
 
 /**
 The shared actions that work the loop.
@@ -76,12 +69,6 @@ export const APP_KEYS: Record<string, ActionKeys> = {
   take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
   samples: { keys: [{ char: 'i' }], label: 'Play a sample set' },
-  // Shared from tSoundKit 0.16 as snapLoop; tPiano's own until it moves
-  // to that release.
-  snapLoop: {
-    keys: [{ char: '8', shift: true }],
-    label: 'Snap the loop to the grid',
-  },
 }
 
 /**
@@ -89,7 +76,7 @@ Whether a press is * (Shift+8), which snaps the notes already in the loop
 to the grid. 8 alone picks the grid.
 */
 export const isSnapLoopKey = (input: string, key: Key): boolean =>
-  APP_KEYS['snapLoop']!.keys.some((binding) =>
+  (KEYS.snapLoop?.keys ?? []).some((binding) =>
     matchesBinding(binding, normalizeKey(input, key))
   )
 
@@ -161,7 +148,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
       },
       {
         keys: '8  *',
-        also: ['quantize'],
+        also: ['quantize', 'snapLoop'],
         text: `${SNAP_TEXT}, snap the loop to it`,
       },
     ],

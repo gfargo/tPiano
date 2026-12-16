@@ -2134,6 +2134,7 @@ const actOnLoop = (
     }
 
     case 'exportMidi':
+    case 'snapLoop':
     case 'help':
     case 'silence':
     case 'suspend':
