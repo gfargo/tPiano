@@ -94,6 +94,8 @@ export const recordingOutput = (
   const preparedNotes: number[][] = []
   // Each set heard in the picker, by its pitch in Hz, and each stop.
   const previews: Array<number | 'stop'> = []
+  // How loud each set heard in the picker peaks, in the same order.
+  const previewPeaks: number[] = []
   let listener: OutputEvents = {}
   let listening = false
   const output: NoteOutput = {
@@ -117,6 +119,14 @@ export const recordingOutput = (
         previews.push(
           sound ? Math.round(pitchOf(sound, SAMPLE_RATE) / 10) * 10 : 'stop'
         )
+        let loudest = 0
+        for (const value of sound ?? []) {
+          loudest = Math.max(loudest, Math.abs(value))
+        }
+
+        if (sound) {
+          previewPeaks.push(loudest)
+        }
       },
     }),
     listen(next) {
@@ -146,6 +156,7 @@ export const recordingOutput = (
     prepared,
     preparedNotes,
     previews,
+    previewPeaks,
     output,
     /**
     Whether the app has started listening to the output's events.

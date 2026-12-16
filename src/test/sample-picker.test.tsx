@@ -3,10 +3,20 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import type { Key } from 'ink'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { listSampleSets } from '@gfargo/tsoundkit/sample-sets'
 import { readSliceManifest } from '@gfargo/tsoundkit/slices'
-import { loadSampleSource, type SampleMode } from '../audio/sample-sets.js'
+import {
+  loadSampleSource,
+  SET_LEVEL,
+  type SampleMode,
+} from '../audio/sample-sets.js'
 import { SAMPLE_RATE } from '../audio/output.js'
-import { pickerKey, type PickerState } from '../components/sample-picker.js'
+import {
+  chooseSet,
+  makeSamplePicker,
+  type PickerState,
+} from '../components/sample-picker.js'
 import {
   delay,
   eventually,
@@ -45,60 +55,18 @@ const TAB = '\u{1B}[9u'
 const ESCAPE = '\u{1B}[27u'
 const DOWN = '\u{1B}[B'
 const UP = '\u{1B}[A'
-const I_DOWN = '\u{1B}[105u'
-const I_UP = '\u{1B}[105;1:3u'
+const BACKTICK = '`'
+const BACKTICK_DOWN = '\u{1B}[96u'
+const BACKTICK_UP = '\u{1B}[96;1:3u'
 
-const STATE: PickerState = {
-  sets: [
-    { name: 'hum', kind: 'instrument', slices: 1, roots: [57] },
-    { name: 'kit', kind: 'hits', slices: 3, roots: [] },
-  ],
-  index: 0,
-  mode: 'pitched',
-  directory: '/sets',
+const peak = (sound: Float32Array | undefined): number => {
+  let loudest = 0
+  for (const value of sound ?? []) {
+    loudest = Math.max(loudest, Math.abs(value))
+  }
+
+  return loudest
 }
-
-test('the picker moves within its sets, switches the mode, and plays one', (t) => {
-  const press = (key: Partial<Key>, input = '', state = STATE) =>
-    pickerKey(state, input, { ...noKey, ...key })
-  t.deepEqual(press({ downArrow: true }), {
-    kind: 'move',
-    state: { ...STATE, index: 1 },
-  })
-  t.deepEqual(press({ downArrow: true }, '', { ...STATE, index: 1 }), {
-    kind: 'move',
-    state: { ...STATE, index: 1 },
-  })
-  t.deepEqual(press({ upArrow: true }), { kind: 'move', state: STATE })
-  t.deepEqual(press({ tab: true }), {
-    kind: 'move',
-    state: { ...STATE, mode: 'keys' },
-  })
-  t.deepEqual(press({ tab: true }, '', { ...STATE, mode: 'keys' }), {
-    kind: 'move',
-    state: STATE,
-  })
-  t.deepEqual(press({ return: true }, '', { ...STATE, index: 1 }), {
-    kind: 'choose',
-    name: 'kit',
-    mode: 'pitched',
-  })
-  t.deepEqual(press({ escape: true }), { kind: 'close' })
-  t.deepEqual(press({}, 'i'), { kind: 'close' })
-  t.deepEqual(press({}, 'I'), { kind: 'close' })
-  t.deepEqual(press({}, 'a'), { kind: 'none' })
-  // Held keys repeat only to move.
-  t.deepEqual(press({ eventType: 'repeat' }, 'i'), { kind: 'none' })
-  t.deepEqual(press({ eventType: 'repeat', return: true }), { kind: 'none' })
-  t.deepEqual(press({ eventType: 'repeat', downArrow: true }), {
-    kind: 'move',
-    state: { ...STATE, index: 1 },
-  })
-  // With no sets, Enter just closes it.
-  t.deepEqual(press({ return: true }, '', { ...STATE, sets: [] }), {
-    kind: 'close',
-  })
-})
 
 const setsFolder = (t: { teardown: (function_: () => void) => void }) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-picker-'))
@@ -124,7 +92,7 @@ const withSets = (t: { teardown: (function_: () => void) => void }) => {
 
 const header = (frame: string | undefined) => frame?.split('\n', 2)[1] ?? ''
 
-test('I lists the sample sets, and Enter plays one and keeps it', async (t) => {
+test('` lists the sample sets, and Enter plays one and keeps it', async (t) => {
   const directory = withSets(t)
   const { output, sounds, sampled } = recordingOutput()
   const kept: Array<{ name: string; mode: SampleMode }> = []
@@ -137,7 +105,7 @@ test('I lists the sample sets, and Enter plays one and keeps it', async (t) => {
     },
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
   const frame = lastFrame() ?? ''
   // Sets made to play as notes come first.
@@ -178,7 +146,7 @@ test('a set picked over another gets its notes ready', async (t) => {
   t.true(await reading(stdin))
   // Pitched from A3 down to A0.
   t.true(await eventually(() => prepared.at(-1) === 21))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
   stdin.write(TAB)
   await delay(20)
@@ -201,7 +169,7 @@ test('Tab plays a set a slice to a key, and a choice that cannot be saved says s
     },
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
   stdin.write(DOWN)
   t.true(await eventually(() => lastFrame()?.includes('› kit')))
@@ -222,7 +190,7 @@ test('Tab plays a set a slice to a key, and a choice that cannot be saved says s
   unmount()
 })
 
-test('the picker opens on the set playing, and Esc or I closes it', async (t) => {
+test('the picker opens on the set playing, and Esc or ` closes it', async (t) => {
   const directory = withSets(t)
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -236,16 +204,20 @@ test('the picker opens on the set playing, and Esc or I closes it', async (t) =>
   })
   t.true(await reading(stdin))
   t.true(header(lastFrame()).includes('kit (sampled)'))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('› kit')))
-  t.true(lastFrame()?.includes('♪ playing'))
+  t.true(lastFrame()?.includes('♪ in use'))
   t.true(lastFrame()?.includes('keys: a slice on each key'))
   stdin.write(ESCAPE)
   t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
-  stdin.write(I_DOWN)
-  stdin.write(I_UP)
+  // Held, ` opens it once; pressed again, it closes it.
+  stdin.write(BACKTICK_DOWN)
+  stdin.write('\u{1B}[96;1:2u')
+  stdin.write(BACKTICK_UP)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
-  stdin.write(I_DOWN)
+  await delay(50)
+  t.true(lastFrame()?.includes('Play a sample set'))
+  stdin.write(BACKTICK_DOWN)
   t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
   unmount()
 })
@@ -258,19 +230,19 @@ test('with no sets saved, the picker says where they go', async (t) => {
     sampleDirectory: directory,
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(
     await eventually(() =>
       lastFrame()?.includes(`No sample sets saved in ${directory} yet.`)
     )
   )
-  t.true(lastFrame()?.includes('Record and cut one in tSampler'))
+  t.true(lastFrame()?.includes('Record and cut one with tSampler'))
   stdin.write(ENTER)
   t.true(await eventually(() => !lastFrame()?.includes('No sample sets')))
   unmount()
 })
 
-test('a set gone since the list was made says so, and the picker stays', async (t) => {
+test('a set gone since the list was made is marked, and the picker stays', async (t) => {
   const directory = withSets(t)
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -278,16 +250,22 @@ test('a set gone since the list was made says so, and the picker stays', async (
     sampleDirectory: directory,
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('› hum')))
   fs.rmSync(path.join(directory, 'hum'), { recursive: true })
   stdin.write(ENTER)
   t.true(
     await eventually(() =>
-      lastFrame()?.includes("Couldn't play hum: not a slice set")
+      lastFrame()?.includes("can't play it: not a slice set")
     )
   )
   t.true(lastFrame()?.includes('Play a sample set'))
+  // Another set still plays.
+  stdin.write(DOWN)
+  t.true(await eventually(() => lastFrame()?.includes('› kit')))
+  stdin.write(ENTER)
+  t.true(await eventually(() => lastFrame()?.includes('Sound: kit (sampled')))
+  t.false(lastFrame()?.includes('Play a sample set'))
   unmount()
 })
 
@@ -337,14 +315,14 @@ test('asked for the sampled sound with no set, the piano plays', async (t) => {
   unmount()
 })
 
-test('a file player has only the piano, so I says what to install', async (t) => {
+test('a file player has only the piano, so ` says what to install', async (t) => {
   const { output } = recordingOutput('file')
   const { lastFrame, stdin, unmount } = renderApp({
     output,
     sampleDirectory: withSets(t),
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(
     await eventually(() =>
       lastFrame()?.includes('afplay plays only the piano. For the other sounds')
@@ -363,7 +341,7 @@ test('the picker takes the note keys, but a note held when it opened still lets 
   t.true(await reportReleases(stdin))
   stdin.write('\u{1B}[97u') // A down
   t.true(await eventually(() => events.includes('on 60')))
-  stdin.write(I_DOWN)
+  stdin.write(BACKTICK_DOWN)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
   stdin.write('\u{1B}[97;1:3u') // A up
   t.true(await eventually(() => events.includes('off 60')))
@@ -381,7 +359,7 @@ test('moving to a set plays a bit of it, opening plays nothing, and closing stop
     sampleDirectory: directory,
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('› hum')))
   t.true(lastFrame()?.includes('↑ ↓ hear'))
   await delay(100)
@@ -416,7 +394,7 @@ test('only the newest of quick moves is heard', async (t) => {
     sampleDirectory: directory,
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('› hum')))
   stdin.write(DOWN + DOWN)
   t.true(await eventually(() => previews.some((each) => each !== 'stop')))
@@ -430,7 +408,7 @@ test('only the newest of quick moves is heard', async (t) => {
   unmount()
 })
 
-test('a set whose first slice cannot be read stays silent', async (t) => {
+test('a set whose first slice cannot be read stays silent, and says why', async (t) => {
   const directory = withSets(t)
   const kit = path.join(directory, 'kit')
   const first = readSliceManifest(kit).slices[0]!.file
@@ -441,13 +419,179 @@ test('a set whose first slice cannot be read stays silent', async (t) => {
     sampleDirectory: directory,
   })
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write(BACKTICK)
   t.true(await eventually(() => lastFrame()?.includes('› hum')))
   stdin.write(DOWN)
   t.true(await eventually(() => lastFrame()?.includes('› kit')))
-  await delay(150)
+  t.true(await eventually(() => lastFrame()?.includes("can't play it:")))
   t.deepEqual(previews, ['stop'])
-  t.false(lastFrame()?.includes("Couldn't"))
   t.true(lastFrame()?.includes('Play a sample set'))
+  unmount()
+})
+
+const A3 = 220
+const A4 = 440
+
+/**
+A set whose first slice is far quieter than its second, as #114 had it.
+*/
+const withQuietFirst = (t: { teardown: (function_: () => void) => void }) => {
+  const directory = withSets(t)
+  saveTestSet(directory, 'soft-start', {
+    frequencies: [A3, A4],
+    levels: [0.05, 0.8],
+  })
+  return directory
+}
+
+/**
+The picker tPiano makes, on `directory`, with what it hands each preview
+and each change of its state.
+*/
+const pianoPicker = (directory: string) => {
+  const previews: Array<Float32Array | undefined> = []
+  const states: Array<PickerState | undefined> = []
+  const picker = makeSamplePicker({
+    directory,
+    sampleRate: SAMPLE_RATE,
+    onChange(state) {
+      states.push(state)
+    },
+    preview(sound) {
+      previews.push(sound)
+    },
+  })
+  const press = (input: string, key: Partial<Key> = {}) =>
+    picker.key(normalizeKey(input, { ...noKey, ...key }))
+  return { picker, previews, states, press }
+}
+
+test('tPiano’s picker: ` or Esc closes it, Tab switches pitched and keys, Enter hands back the set', (t) => {
+  const { picker, press } = pianoPicker(withSets(t))
+  picker.open()
+  t.deepEqual(
+    picker.state?.sets.map(({ name }) => name),
+    ['hum', 'kit'],
+    'sets made to play as notes first'
+  )
+  t.is(picker.state?.mode, 'pitched')
+  t.is(press('', { tab: true }).kind, 'move')
+  t.is(picker.state?.mode, 'keys')
+  press('', { tab: true })
+  t.is(picker.state?.mode, 'pitched')
+  // I no longer closes it, and a note key does nothing in it.
+  t.is(press('i').kind, 'none')
+  t.is(press('a').kind, 'none')
+  t.true(picker.isOpen)
+  const chosen = press('', { return: true })
+  t.is(chosen.kind, 'choose')
+  t.like(chosen, { set: { name: 'hum' }, mode: 'pitched' })
+  // Held, the key that opened it doesn't close it again.
+  t.is(press('`', { eventType: 'repeat' }).kind, 'none')
+  t.is(press('`').kind, 'close')
+  t.false(picker.isOpen)
+  picker.open({ current: 'kit', mode: 'keys' })
+  t.like(picker.state, { index: 1, mode: 'keys' })
+  t.is(press('', { escape: true }).kind, 'close')
+  t.false(picker.isOpen)
+})
+
+test('a set moved to previews as loud as it plays once loaded (#114)', async (t) => {
+  const directory = withQuietFirst(t)
+  const { picker, previews, press } = pianoPicker(directory)
+  // Open on the set before it, and move down to it.
+  const sets = listSampleSets(directory).map(({ name }) => name)
+  const at = sets.indexOf('soft-start')
+  picker.open({ current: sets[at - 1] })
+  press('', { downArrow: true })
+  t.is(picker.state?.sets[picker.state.index]?.name, 'soft-start')
+  t.true(await eventually(() => previews.some((each) => each !== undefined)))
+  const preview = previews.findLast((each) => each !== undefined)
+  // The first slice, as the loaded set plays it on its key.
+  const loaded = loadSampleSource('soft-start', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  const played = peak(loaded.instrument.soundFor(60))
+  t.true(Math.abs(peak(preview) - played) < 0.005, `${peak(preview)}`)
+  // Levelled from the loud second slice. Levelled from the quiet first one
+  // alone, as before, it previewed at the set's level, 16 times as loud.
+  t.true(Math.abs(played - (0.05 * SET_LEVEL.level) / 0.8) < 0.003)
+  t.true(peak(preview) < SET_LEVEL.level / 4)
+  // A set of one level, the one before it, previews at the set's level.
+  press('', { upArrow: true })
+  const heard = () => previews.filter((each) => each !== undefined).length
+  t.true(await eventually(() => heard() === 2))
+  const level = peak(previews.at(-1))
+  t.true(Math.abs(level - SET_LEVEL.level) < 0.02)
+})
+
+test('Enter loads the marked set and closes the picker', (t) => {
+  const directory = withSets(t)
+  const { picker, previews, press } = pianoPicker(directory)
+  picker.open()
+  press('', { downArrow: true })
+  press('', { tab: true })
+  const step = press('', { return: true })
+  t.is(step.kind, 'choose')
+  if (step.kind !== 'choose') {
+    return
+  }
+
+  const source = chooseSet(picker, step.set.name, step.mode!, SAMPLE_RATE)
+  t.like(source, { name: 'kit', mode: 'keys', lowest: 60, highest: 62 })
+  t.false(picker.isOpen)
+  // Choosing stops the preview.
+  t.is(previews.at(-1), undefined)
+})
+
+test('a set that fails to load is marked with why, and the picker stays open', (t) => {
+  const directory = withSets(t)
+  const { picker, states } = pianoPicker(directory)
+  picker.open()
+  fs.rmSync(path.join(directory, 'hum'), { recursive: true })
+  t.is(chooseSet(picker, 'hum', 'pitched', SAMPLE_RATE), undefined)
+  t.true(picker.isOpen)
+  t.deepEqual(picker.state?.problems, { hum: 'not a slice set' })
+  t.deepEqual(states.at(-1)?.problems, { hum: 'not a slice set' })
+  // A set made silent says so.
+  saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
+  t.is(chooseSet(picker, 'hush', 'keys', SAMPLE_RATE), undefined)
+  t.is(picker.state?.problems['hush'], 'it is silent')
+})
+
+test('in the piano, a set moved to is heard at the loaded level', async (t) => {
+  const directory = withQuietFirst(t)
+  const { output, previews, previewPeaks } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: directory,
+  })
+  t.true(await reading(stdin))
+  stdin.write(BACKTICK)
+  t.true(await eventually(() => lastFrame()?.includes('› hum')))
+  const sets = listSampleSets(directory).map(({ name }) => name)
+  stdin.write(DOWN.repeat(sets.indexOf('soft-start')))
+  t.true(await eventually(() => lastFrame()?.includes('› soft-start')))
+  t.true(await eventually(() => previews.at(-1) === A3))
+  const loaded = loadSampleSource('soft-start', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  const played = peak(loaded.instrument.soundFor(60))
+  t.true(Math.abs(previewPeaks.at(-1)! - played) < 0.005)
+  unmount()
+})
+
+test('I no longer opens the picker', async (t) => {
+  const { output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sampleDirectory: withSets(t),
+  })
+  t.true(await reading(stdin))
+  stdin.write('i')
+  await delay(100)
+  t.false(lastFrame()?.includes('Play a sample set'))
   unmount()
 })

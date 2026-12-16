@@ -5,15 +5,10 @@ import {
   keyClashes,
   keyDifferences,
   SHARED_KEYS,
+  unexpectedKeyDifferences,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
-import {
-  APP_KEYS,
-  HELP_GROUPS,
-  helpSections,
-  isSnapLoopKey,
-  KEYS,
-} from '../keys.js'
+import { APP_KEYS, HELP_GROUPS, helpSections, KEYS } from '../keys.js'
 
 const noKey: Key = {
   upArrow: false,
@@ -77,17 +72,12 @@ test('the pedal is on plain N, clear of the notes and every other key', (t) => {
   )
 })
 
-test('only the unshifted / differs from the shared keys', (t) => {
-  t.deepEqual(keyDifferences(KEYS, APP_KEYS), [
-    {
-      kind: 'keys',
-      action: 'help',
-      keys: [
-        { char: '/', shift: true },
-        { char: '/', shift: false },
-      ],
-    },
-  ])
+test('tPiano’s keys are what tSoundKit expects of it', (t) => {
+  t.deepEqual(unexpectedKeyDifferences('tpiano', KEYS, APP_KEYS), [])
+})
+
+test('no key differs from the shared keys', (t) => {
+  t.deepEqual(keyDifferences(KEYS, APP_KEYS), [])
 })
 
 test('keys players already use keep doing what they did', (t) => {
@@ -119,8 +109,8 @@ test('keys players already use keep doing what they did', (t) => {
 const helpLines = (options?: Parameters<typeof helpSections>[0]) =>
   helpSections(options).flatMap(([, rows]) => rows)
 
-test('[ ] and ` are tPiano’s own, as in tBand, with Shift too', (t) => {
-  for (const input of ['[', ']', '{', '}', '`', '~']) {
+test('[ ] are tPiano’s own, as in tBand, with Shift too', (t) => {
+  for (const input of ['[', ']', '{', '}']) {
     t.is(press(input), undefined, `${input} is no shared key`)
   }
 
@@ -128,14 +118,27 @@ test('[ ] and ` are tPiano’s own, as in tBand, with Shift too', (t) => {
     APP_KEYS[action]!.keys.some((binding) => binding.char === char)
   t.true(has('octave', '['))
   t.true(has('octave', ']'))
-  t.true(has('roll', '`'))
-  t.true(has('roll', 'r'))
 })
 
-test('the help names the octave and roll keys tBand uses', (t) => {
+test('` opens the sample sets, I is free, and the roll is on R alone', (t) => {
+  t.is(press('`'), 'sampleSets')
+  t.deepEqual(KEYS.sampleSets, SHARED_KEYS.sampleSets)
+  t.deepEqual(APP_KEYS['roll']!.keys, [{ char: 'r' }])
+  t.false('samples' in APP_KEYS)
+  t.is(press('i'), undefined)
+  t.false(
+    Object.values(APP_KEYS).some(({ keys }) =>
+      keys.some((binding) => binding.char === 'i' || binding.char === '`')
+    )
+  )
+})
+
+test('the help names the octave, roll and sample set keys', (t) => {
   const keys = new Set(helpLines().map(([written]) => written))
   t.true(keys.has('Z X  [ ]  or  ↓ ↑'))
-  t.true(keys.has('R  or  `'))
+  t.true(keys.has('R'))
+  const sets = helpLines().find(([, text]) => text.includes('sample set'))
+  t.deepEqual(sets, ['`', 'play a sample set from tSampler'])
 })
 
 test('the help names every shared action', (t) => {
@@ -168,9 +171,9 @@ test('the help writes the shared keys as before', (t) => {
     '- =  0',
     '5  9',
     '8  *',
-    'R  or  `',
+    'R',
     'M  C  V',
-    'I',
+    '`',
     'Esc',
     '?',
     'Ctrl+Z',
@@ -196,12 +199,10 @@ test('the help says which grid 8 is on, and that * snaps the loop to it', (t) =>
 })
 
 test('* snaps the loop, and 8 alone picks the grid', (t) => {
-  const star = { ...noKey, shift: true }
-  t.true(isSnapLoopKey('*', noKey))
-  t.true(isSnapLoopKey('8', star))
-  t.false(isSnapLoopKey('8', noKey))
-  t.is(press('*'), undefined)
+  t.is(press('*'), 'snapLoop')
+  t.is(press('8', { shift: true }), 'snapLoop')
   t.is(press('8'), 'quantize')
+  t.false('snapLoop' in APP_KEYS)
 })
 
 test('the help says how the pedal works', (t) => {

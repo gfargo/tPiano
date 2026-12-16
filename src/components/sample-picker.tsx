@@ -1,41 +1,30 @@
 import type { Key } from 'ink'
 import React, { useEffect, useRef, useState } from 'react'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
-import { slicesDirectory } from '@gfargo/tsoundkit/slices'
+import { Text } from '@gfargo/tsoundkit/ink'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import { SetPicker, type SetPickerState } from '@gfargo/tsoundkit/sample-sets'
+import { SetPicker as SetPickerView } from '@gfargo/tsoundkit/set-picker'
 import { firstFitting } from '../fit.js'
 import {
-  listSampleSets,
-  loadPreview,
   loadSampleSource,
-  setText,
+  SAMPLE_MODES,
+  SET_LEVEL,
   type SampleMode,
-  type SampleSetInfo,
   type SampleSource,
 } from '../audio/sample-sets.js'
 
 /**
-The picker I opens: the saved sample sets, which one is marked, and how
-the keys will play it.
+The picker ` opens: the saved sample sets, which one is marked, how the
+keys will play it, and the sets that can't be played, with why.
 */
-export type PickerState = {
-  readonly sets: readonly SampleSetInfo[]
-  readonly index: number
-  readonly mode: SampleMode
-  /**
-  Where the sets were looked for, named when there are none.
-  */
-  readonly directory: string
-}
+export type PickerState = SetPickerState<SampleMode>
+
+export const PICKER_TITLE = 'Play a sample set'
 
 /**
-What a key does in the picker: move or switch the mode, close it, or play
-a set.
+Keys that close the picker besides Esc: the one that opened it.
 */
-export type PickerStep =
-  | { kind: 'move'; state: PickerState }
-  | { kind: 'close' }
-  | { kind: 'choose'; name: string; mode: SampleMode }
-  | { kind: 'none' }
+export const PICKER_CLOSE_KEYS: readonly string[] = ['`']
 
 /**
 What the picker says each mode does.
@@ -99,62 +88,13 @@ export const modeLine = (
     (line) => `${line.mode}${line.tab ? TAB_TEXT : ''}`
   )
 
-/**
-What `input` does in the picker. ↑ and ↓ move, and keep moving while held
-(the hook plays each set moved to),
-Tab switches between pitched and keys, Enter plays the marked set, and Esc
-or I closes it.
-*/
-export const pickerKey = (
-  state: PickerState,
-  input: string,
-  key: Key
-): PickerStep => {
-  // Holding I to open the picker mustn't close it again.
-  if (key.eventType === 'repeat' && !key.upArrow && !key.downArrow) {
-    return { kind: 'none' }
-  }
-
-  if (key.escape || input.toLowerCase() === 'i') {
-    return { kind: 'close' }
-  }
-
-  if (key.tab) {
-    return {
-      kind: 'move',
-      state: { ...state, mode: state.mode === 'pitched' ? 'keys' : 'pitched' },
-    }
-  }
-
-  const last = state.sets.length - 1
-  if (key.upArrow || key.downArrow) {
-    const step = key.upArrow ? -1 : 1
-    return {
-      kind: 'move',
-      state: {
-        ...state,
-        index: Math.max(0, Math.min(last, state.index + step)),
-      },
-    }
-  }
-
-  if (key.return) {
-    const set = state.sets[state.index]
-    return set === undefined
-      ? { kind: 'close' }
-      : { kind: 'choose', name: set.name, mode: state.mode }
-  }
-
-  return { kind: 'none' }
-}
-
 export type SamplePickerOptions = {
   /**
   Where sets are saved. Default: the folder every app shares.
   */
   readonly directory?: string
   /**
-  The rate a set is loaded at: the mixer's.
+  The rate a set is loaded and previewed at: the mixer's.
   */
   readonly sampleRate: number
   /**
@@ -177,11 +117,63 @@ export type SamplePickerOptions = {
 }
 
 /**
+The set picker from tSoundKit, set up for tPiano: pitched or keys on Tab, closed
+by ` or Esc, sets made to play as notes first, and previews levelled as
+`loadSampleSource` levels a loaded set, so a set sounds as loud while you
+pick it as once it's loaded.
+*/
+export const makeSamplePicker = ({
+  directory,
+  sampleRate,
+  onChange,
+  preview,
+}: Pick<SamplePickerOptions, 'directory' | 'sampleRate' | 'preview'> & {
+  readonly onChange: (state: PickerState | undefined) => void
+}): SetPicker<SampleMode> =>
+  new SetPicker<SampleMode>({
+    ...(directory !== undefined && { directory }),
+    sampleRate,
+    modes: SAMPLE_MODES,
+    closeKeys: PICKER_CLOSE_KEYS,
+    list: { first: 'instrument' },
+    ...SET_LEVEL,
+    onChange,
+    ...(preview !== undefined && { preview }),
+  })
+
+/**
+Load the set a picker handed back. On success the picker closes and the
+set is returned; when it can't be loaded, its row says why and the picker
+stays open for another.
+*/
+export const chooseSet = (
+  picker: SetPicker<SampleMode>,
+  name: string,
+  mode: SampleMode,
+  sampleRate: number
+): SampleSource | undefined => {
+  const directory = picker.state?.directory
+  let source: SampleSource
+  try {
+    source = loadSampleSource(name, mode, {
+      sampleRate,
+      ...(directory !== undefined && { directory }),
+    })
+  } catch (error) {
+    picker.failed(name, (error as Error).message)
+    return undefined
+  }
+
+  picker.close()
+  return source
+}
+
+/**
 The picker's state and keys. While it's open it takes the keys given to
-`input`; Enter loads the marked set and closes it, or says why the set
+`input`; Enter loads the marked set and closes it, or marks why the set
 can't play and stays open for another. Moving to a set plays its preview
 once it's read, unless the picker has moved on or closed by then; a set
-that can't be read stays silent.
+that can't be heard is marked with why.
 */
 export const useSamplePicker = ({
   directory,
@@ -192,113 +184,63 @@ export const useSamplePicker = ({
   preview,
 }: SamplePickerOptions) => {
   const [state, setState] = useState<PickerState | undefined>()
-  // Two keys in one read both see the first one's change.
-  const liveRef = useRef<PickerState | undefined>(undefined)
-  // Counts the previews asked for, so one read after the picker has moved
-  // on or closed isn't played.
-  const previewRef = useRef(0)
-  const stopPreview = () => {
-    previewRef.current++
-    preview?.(undefined)
-  }
-
-  const hear = (folder: string, name: string) => {
-    if (!preview) {
-      return
-    }
-
-    stopPreview()
-    const asked = previewRef.current
-    loadPreview(name, { sampleRate, directory: folder })
-      .then((sound) => {
-        if (previewRef.current === asked) {
-          preview(sound)
-        }
-      })
-      .catch(() => {
-        // A set that can't be read stays silent; Enter says why.
-      })
-  }
-
-  const change = (next: PickerState | undefined) => {
-    if (next === undefined && liveRef.current !== undefined) {
-      stopPreview()
-    }
-
-    liveRef.current = next
-    setState(next)
+  // The picker is made once; it plays previews through the newest
+  // `preview`, and none once the piano has closed.
+  const previewRef = useRef(preview)
+  useEffect(() => {
+    previewRef.current = preview
+  })
+  // Made at the first key, as nothing drawn needs it before then.
+  const pickerRef = useRef<SetPicker<SampleMode> | undefined>(undefined)
+  const picker = (): SetPicker<SampleMode> => {
+    pickerRef.current ??= makeSamplePicker({
+      directory,
+      sampleRate,
+      onChange: setState,
+      ...(preview !== undefined && {
+        preview(sound: Float32Array | undefined) {
+          previewRef.current?.(sound)
+        },
+      }),
+    })
+    return pickerRef.current
   }
 
   // A preview read after the piano closes isn't played.
   useEffect(
     () => () => {
-      previewRef.current++
+      previewRef.current = undefined
     },
     []
   )
 
-  const choose = (folder: string, name: string, mode: SampleMode) => {
-    let source: SampleSource
-    try {
-      source = loadSampleSource(name, mode, { sampleRate, directory: folder })
-    } catch (error) {
-      say(`Couldn't play ${name}: ${(error as Error).message}`)
-      return
-    }
-
-    change(undefined)
-    onChosen(source)
-  }
-
   return {
     state,
-    isOpen: () => liveRef.current !== undefined,
+    isOpen: () => pickerRef.current?.isOpen ?? false,
     open() {
-      const folder = directory ?? slicesDirectory()
-      const sets = listSampleSets(folder)
       const current = playing()
-      change({
-        sets,
-        index: Math.max(
-          0,
-          sets.findIndex((set) => set.name === current?.name)
-        ),
-        mode: current?.mode ?? 'pitched',
-        directory: folder,
+      picker().open({
+        ...(current !== undefined && {
+          current: current.name,
+          mode: current.mode,
+        }),
       })
       say(undefined)
     },
     input(input: string, key: Key) {
-      const now = liveRef.current
-      if (now === undefined) {
+      const step = picker().key(normalizeKey(input, key))
+      if (step.kind !== 'choose') {
         return
       }
 
-      const step = pickerKey(now, input, key)
-      switch (step.kind) {
-        case 'move': {
-          change(step.state)
-          const set = step.state.sets[step.state.index]
-          if (set !== undefined && step.state.index !== now.index) {
-            hear(now.directory, set.name)
-          }
-
-          break
-        }
-
-        case 'close': {
-          change(undefined)
-          break
-        }
-
-        case 'choose': {
-          choose(now.directory, step.name, step.mode)
-          break
-        }
-
-        case 'none': {
-          break
-        }
+      const source = chooseSet(
+        picker(),
+        step.set.name,
+        step.mode ?? SAMPLE_MODES[0],
+        sampleRate
+      )
+      if (source !== undefined) {
+        onChosen(source)
       }
     },
   }
@@ -318,8 +260,8 @@ type SamplePickerProps = {
 }
 
 /**
-The sample sets to pick from, with as many rows as fit around the marked
-one.
+The sample sets to pick from, drawn by tSoundKit's picker, with tPiano's
+title and the way the marked set will play.
 */
 export default function SamplePicker({
   state,
@@ -327,47 +269,20 @@ export default function SamplePicker({
   rows,
   width,
 }: SamplePickerProps) {
-  const { sets, index, mode, directory } = state
-  if (sets.length === 0) {
-    return (
-      <Box flexDirection="column">
-        <Text bold>Play a sample set</Text>
-        <Text>No sample sets saved in {directory} yet.</Text>
-        <Text dimColor>
-          Record and cut one in tSampler, then press I again.
-        </Text>
-      </Box>
-    )
-  }
-
-  const line = modeLine(mode, width)
-
-  // The title and the mode take two rows.
-  const room = Math.max(1, rows - 2)
-  const first = Math.max(
-    0,
-    Math.min(sets.length - room, index - Math.floor(room / 2))
-  )
-  const shown = sets.slice(first, first + room)
+  const line = modeLine(state.mode ?? SAMPLE_MODES[0], width)
   return (
-    <Box flexDirection="column">
-      <Text bold>Play a sample set</Text>
-      <Text wrap="truncate-end">
-        <Text color="cyan">{line.mode}</Text>
-        {line.tab ? <Text dimColor>{TAB_TEXT}</Text> : null}
-      </Text>
-      {shown.map((set, place) => {
-        const marked = first + place === index
-        return (
-          <Text key={set.name} wrap="truncate-end">
-            <Text bold={marked} color={marked ? 'cyan' : undefined}>
-              {`${marked ? '›' : ' '} ${set.name}`}
-            </Text>
-            <Text dimColor>{`  ${setText(set)}`}</Text>
-            {set.name === playing ? <Text>{'  ♪ playing'}</Text> : null}
-          </Text>
-        )
-      })}
-    </Box>
+    <SetPickerView
+      state={state}
+      title={PICKER_TITLE}
+      inUse={playing}
+      width={width}
+      height={rows}
+      modeLine={
+        <>
+          <Text color="cyan">{line.mode}</Text>
+          {line.tab ? <Text dimColor>{TAB_TEXT}</Text> : null}
+        </>
+      }
+    />
   )
 }

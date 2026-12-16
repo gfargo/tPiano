@@ -2106,11 +2106,12 @@ test('→ in a narrow window keeps the octaves asked for', async (t) => {
   unmount()
 })
 
-test('` moves the piano roll on as R does, with Shift too', async (t) => {
+test('` opens the sample sets and leaves the roll where it is', async (t) => {
   const kept: string[] = []
   const { output } = recordingOutput('stream', fakeLoopEngine())
   const { lastFrame, stdin, unmount } = renderApp({
     output,
+    sampleDirectory: path.join(os.tmpdir(), 'tpiano-no-sets-here'),
     onRollChange(roll) {
       kept.push(roll)
       return undefined
@@ -2118,18 +2119,14 @@ test('` moves the piano roll on as R does, with Shift too', async (t) => {
   })
   t.true(await reading(stdin))
   stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` down and up
-  t.true(
-    await eventually(() =>
-      lastFrame()?.includes('Piano roll: below the keyboard')
-    )
-  )
+  t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
+  stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` again closes it
+  t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
   stdin.write('\u{1B}[96;2u\u{1B}[96;2:3u') // Shift+` down and up
-  t.true(
-    await eventually(() =>
-      lastFrame()?.includes('Piano roll: beside the keyboard')
-    )
-  )
-  t.deepEqual(kept, ['below', 'beside'])
+  await delay(50)
+  t.false(lastFrame()?.includes('Play a sample set'))
+  t.false(lastFrame()?.includes('Piano roll:'))
+  t.deepEqual(kept, [])
   unmount()
 })
 

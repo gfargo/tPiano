@@ -1,4 +1,5 @@
-import { isSampleMode, isSetName, SAMPLE_MODES } from './audio/sample-sets.js'
+import { isSetName } from '@gfargo/tsoundkit/sample-sets'
+import { isSampleMode, SAMPLE_MODES } from './audio/sample-sets.js'
 import { isSound, SOUNDS } from './audio/sounds.js'
 import { isRollSetting, ROLL_SETTINGS } from './roll-layout.js'
 
