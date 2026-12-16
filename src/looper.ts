@@ -482,7 +482,7 @@ export class Looper {
   */
   barWait(frame = this.heard): BarWait | undefined {
     const waits = this.state === 'playing' || this.state === 'overdub'
-    if (!this.grid || !waits || this.tickAt(frame) >= 0) {
+    if (!waits || !this.grid || this.tickAt(frame) >= 0) {
       return undefined
     }
 

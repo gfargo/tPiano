@@ -2083,7 +2083,7 @@ test('without --sync, Space plays at once with no countdown', async (t) => {
   const frame = lastFrame() ?? ''
   t.true(frame.includes('Enter overdubs'))
   t.false(frame.includes('next bar'))
-  t.false(/\bin \d/.test(frame))
+  t.notRegex(frame, /\bin \d/v)
   unmount()
 })
 
