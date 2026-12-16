@@ -10,8 +10,11 @@ import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import App from './app.js'
 import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
+import { setKey } from './audio/note-sound.js'
 import {
+  loadLoopSets,
   loadSampleSource,
+  missingSetsText,
   type SampleMode,
   type SampleSource,
 } from './audio/sample-sets.js'
@@ -54,7 +57,7 @@ const cli = readFlags(() =>
   Usage
     $ tpiano                    Play
     $ tpiano export [file]      Write the loop kept from last time to a .wav
-                                or .mid file, with the sound you play
+                                or .mid file, each note on its own sound
 
   Options
     --octave, -o   Octave the A key starts on, 0-7 (default 4, middle C)
@@ -280,8 +283,28 @@ const samples = new SampleLibrary(
   path.resolve(here, '..', 'assets', 'piano-sounds')
 )
 
+/**
+The sample sets a kept loop's notes were played on, to find each by name and
+mode, and what to say about those that can't be played.
+*/
+const setsFor = (loop: KeptLoop | undefined) => {
+  const { sets, missing } = loadLoopSets(loop?.layers.flat() ?? [], {
+    sampleRate: SAMPLE_RATE,
+    directory: slicesFolder,
+    loaded: sampled,
+  })
+  const byKey = new Map(sets.map((set) => [setKey(set.name, set.mode), set]))
+  return {
+    sets,
+    find: (set: string, mode: SampleMode) =>
+      byKey.get(setKey(set, mode))?.instrument,
+    missing: missing.length === 0 ? undefined : missingSetsText(missing),
+  }
+}
+
 if (command === 'export') {
   const saved = readLoop(loopFile)
+  const loopSets = setsFor(saved.loop)
   const { ok, text, warning } = runExport({
     file: cli.input[1],
     force: cli.flags.force,
@@ -293,6 +316,8 @@ if (command === 'export') {
     problem: saved.problem,
     sound,
     sampled,
+    sets: loopSets.find,
+    setsMissing: loopSets.missing,
     pianoInstead,
     release: options.release,
     samples,
@@ -327,6 +352,9 @@ const lastLoop: KeptLoop | undefined = kept.loop && {
   ...(cli.flags.click !== undefined && { click: options.click }),
 }
 const openLastLoop = cli.flags.lastLoop && lastLoop !== undefined
+// The sample sets the last loop was played on, loaded now so its notes are
+// ready to play on them when it opens.
+const lastLoopSets = setsFor(lastLoop)
 // Opened straight away, the loop's tempo is the one other apps are offered.
 const startTempo = openLastLoop ? lastLoop.tempo : options.tempo
 
@@ -506,6 +534,8 @@ const app = render(
     sampleDirectory={slicesFolder}
     lastLoop={lastLoop}
     openLastLoop={openLastLoop}
+    loopSets={lastLoopSets.sets}
+    loopSetsMissing={lastLoopSets.missing}
     keepLoop={
       loopLock.held
         ? (looper, report) => {

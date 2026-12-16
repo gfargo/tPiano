@@ -11,6 +11,7 @@ import {
 } from '@gfargo/tsoundkit/slices'
 import { decodeWav, resample } from '@gfargo/tsoundkit/wav'
 import { HIGHEST_MIDI, LOWEST_MIDI, noteLabel } from '../notes.js'
+import { setsOf, type NoteSound } from './note-sound.js'
 
 /**
 How the keys play a sample set: `pitched` plays one sound on every key,
@@ -295,4 +296,64 @@ export const playedText = (source: SampleSource): string => {
   return unread === 0
     ? sourceText(source)
     : `${sourceText(source)}. ${count(unread, 'slice')} couldn't be read`
+}
+
+/**
+A sample set a loop's notes were played on that can't be played now.
+*/
+export type MissingSet = {
+  readonly name: string
+  /**
+  Why: `not a slice set` for one that's gone, or why its slices can't be
+  read.
+  */
+  readonly reason: string
+}
+
+/**
+Load every sample set the loop's `notes` were played on, so each plays as it
+did, except one already `loaded`. A set that has gone, or can't be read, is
+in `missing`, and its notes play on the piano.
+*/
+export const loadLoopSets = (
+  notes: Iterable<{ readonly sound?: NoteSound }>,
+  options: LoadSampleOptions & { readonly loaded?: SampleSource }
+): { sets: SampleSource[]; missing: MissingSet[] } => {
+  const sets: SampleSource[] = []
+  const missing: MissingSet[] = []
+  for (const { set, mode } of setsOf(notes)) {
+    if (options.loaded?.name === set && options.loaded.mode === mode) {
+      sets.push(options.loaded)
+      continue
+    }
+
+    try {
+      sets.push(loadSampleSource(set, mode, options))
+    } catch (error) {
+      // A set played in both modes is missing once.
+      if (missing.every((each) => each.name !== set)) {
+        missing.push({ name: set, reason: (error as Error).message })
+      }
+    }
+  }
+
+  return { sets, missing }
+}
+
+/**
+What to say when sample sets a loop was played on can't be played: their
+notes play on the piano.
+*/
+export const missingSetsText = (missing: readonly MissingSet[]): string => {
+  const names = missing.map(({ name }) => `"${name}"`)
+  const listed =
+    names.length === 1
+      ? `The sample set ${names[0]!}`
+      : `The sample sets ${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
+  const why = missing.every(({ reason }) => reason === 'not a slice set')
+    ? names.length === 1
+      ? "isn't there any more"
+      : "aren't there any more"
+    : "can't be played"
+  return `${listed} in the loop ${why}, so the piano plays ${names.length === 1 ? 'its' : 'their'} notes`
 }

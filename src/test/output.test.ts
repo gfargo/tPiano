@@ -570,7 +570,7 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   const off = 6000
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({ midi: 60, velocity: PLAIN_VELOCITY }, on, off)
     }
   }
 
@@ -613,7 +613,7 @@ test('with a release set, a loop note dies away over that long', (t) => {
   const off = 6000
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({ midi: 60, velocity: PLAIN_VELOCITY }, on, off)
     }
   }
 
@@ -640,7 +640,11 @@ test('loop notes never count as the keys being played', (t) => {
   })
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(60, from, from + 400, PLAIN_VELOCITY)
+    output.scheduleNote(
+      { midi: 60, velocity: PLAIN_VELOCITY },
+      from,
+      from + 400
+    )
     output.scheduleClick(from + 100, true)
   }
 
@@ -653,7 +657,11 @@ test('silencing the loop leaves the keys being played alone', (t) => {
   const { sink, output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
+    output.scheduleNote(
+      { midi: 48, velocity: PLAIN_VELOCITY },
+      from,
+      from + 100_000
+    )
   }
 
   run(0.1)
@@ -673,8 +681,16 @@ test('silencing one loop note leaves the rest of the loop playing', (t) => {
   const { output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
-    output.scheduleNote(55, from, from + 100_000, PLAIN_VELOCITY)
+    output.scheduleNote(
+      { midi: 48, velocity: PLAIN_VELOCITY },
+      from,
+      from + 100_000
+    )
+    output.scheduleNote(
+      { midi: 55, velocity: PLAIN_VELOCITY },
+      from,
+      from + 100_000
+    )
   }
 
   run(0.1)
@@ -851,7 +867,11 @@ test('a key struck with Shift sounds louder, at the level it was struck', (t) =>
     if (loop) {
       output.onBlock = (from) => {
         output.onBlock = undefined
-        output.scheduleNote(60, from, from + 4000, velocity ?? PLAIN_VELOCITY)
+        output.scheduleNote(
+          { midi: 60, velocity: velocity ?? PLAIN_VELOCITY },
+          from,
+          from + 4000
+        )
       }
     } else {
       output.noteOn(60, velocity)
@@ -928,7 +948,7 @@ test('the loop plays its notes with the sound being played', (t) => {
   const off = 2000 + SAMPLE_RATE
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({ midi: 60, velocity: PLAIN_VELOCITY }, on, off)
     }
   }
 
@@ -1057,4 +1077,124 @@ test('a set heard in the picker plays once, in place of the last, and stops', (t
   t.true(biggestJump(sink.mono) < 0.2)
   // A preview isn't a key, so no note ends.
   t.deepEqual(ended, [])
+})
+
+test('the same pitch on two sounds in the loop plays both', (t) => {
+  const { output, run } = streamOutput()
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(
+      {
+        midi: 60,
+        velocity: PLAIN_VELOCITY,
+        sound: {
+          name: 'piano',
+        },
+      },
+      from,
+      from + 100_000
+    )
+    output.scheduleNote(
+      {
+        midi: 60,
+        velocity: PLAIN_VELOCITY,
+        sound: {
+          name: 'organ',
+        },
+      },
+      from,
+      from + 100_000
+    )
+  }
+
+  run(0.1)
+  t.is(output.mixer.activeVoices, 2)
+  // Taking back the organ's note leaves the piano's playing.
+  output.silenceLoopNote(60, { name: 'organ' })
+  run(0.2)
+  t.is(output.mixer.activeVoices, 1)
+})
+
+test('a loop note plays on its own sound, not the keys’', (t) => {
+  const { sink, output, run } = streamOutput(fakeSamples(new Float32Array(0)))
+  // The keys play the piano, whose fake samples are silent; the loop note
+  // was played on a sample set, kept for the loop.
+  const { instrument } = sampleSet(t, 'pitched')
+  output.addSampleSet('hum', 'pitched', instrument)
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(
+      {
+        midi: 69,
+        velocity: PLAIN_VELOCITY,
+        sound: {
+          name: 'sampled',
+          set: 'hum',
+          mode: 'pitched',
+        },
+      },
+      from,
+      from + 4000
+    )
+  }
+
+  run(0.2)
+  const heard = sink.mono.filter((value) => value !== 0)
+  t.true(heard.length > 2000)
+  const steady = heard.slice(200, 2200)
+  t.true(Math.abs(pitchOf(steady, SAMPLE_RATE) - 440) < 15)
+})
+
+test('a loop note on a set that is not kept plays on the piano', (t) => {
+  const { sink, output, run } = streamOutput(
+    fakeSamples(sine(330, 0.5, SAMPLE_RATE))
+  )
+  output.setSound('organ')
+  output.onBlock = (from) => {
+    output.onBlock = undefined
+    output.scheduleNote(
+      {
+        midi: 60,
+        velocity: PLAIN_VELOCITY,
+        sound: {
+          name: 'sampled',
+          set: 'gone',
+          mode: 'pitched',
+        },
+      },
+      from,
+      from + 4000
+    )
+  }
+
+  run(0.2)
+  const heard = sink.mono.filter((value) => value !== 0)
+  const steady = heard.slice(200, 2200)
+  t.true(Math.abs(pitchOf(steady, SAMPLE_RATE) - 330) < 15)
+})
+
+test('loop notes are got ready on their own sounds', async (t) => {
+  const { output } = streamOutput()
+  const { instrument } = sampleSet(t, 'pitched')
+  const made: number[] = []
+  const soundFor = instrument.soundFor.bind(instrument)
+  instrument.soundFor = (midi) => {
+    made.push(midi)
+    return soundFor(midi)
+  }
+
+  output.addSampleSet('hum', 'pitched', instrument)
+  // The keys play the piano.
+  output.prepare([
+    { midi: 62, sound: { name: 'sampled', set: 'hum', mode: 'pitched' } },
+    64,
+  ])
+  for (let index = 0; index < 3; index++) {
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setImmediate(resolve)
+    })
+  }
+
+  t.deepEqual(made, [62])
 })

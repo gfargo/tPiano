@@ -1,7 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import { SOUND_LABELS, SOUND_PROGRAMS, type SoundName } from './audio/sounds.js'
+import {
+  noteSoundOf,
+  playedSound,
+  soundsOf,
+  soundsText,
+  type NoteSound,
+  type SetLookup,
+} from './audio/note-sound.js'
+import type { SampleMode } from './audio/sample-sets.js'
+import type { SoundName } from './audio/sounds.js'
 import {
   exportFormat,
   loopToWav,
@@ -25,11 +34,29 @@ export type ExportRequest = {
   */
   loop?: KeptLoop
   problem?: string
+  /**
+  The sound for notes without one of their own, from a loop kept before
+  notes kept their sound: what the keys play, or --sound.
+  */
   sound: SoundName
   /**
   The sample set the `sampled` sound plays.
   */
-  sampled?: { readonly name: string; readonly instrument: SampledInstrument }
+  sampled?: {
+    readonly name: string
+    readonly mode: SampleMode
+    readonly instrument: SampledInstrument
+  }
+  /**
+  The sample sets the loop's notes were played on, loaded. A note on a set
+  that isn't here plays on the piano.
+  */
+  sets?: SetLookup
+  /**
+  Why some of the loop's notes play on the piano in place of the sample set
+  they were played on, if they do.
+  */
+  setsMissing?: string
   /**
   Why the piano plays in place of the sample set that was asked for, if it
   does.
@@ -52,15 +79,59 @@ export type ExportRequest = {
 }
 
 /**
-What a WAV is played on: the sound, or the sample set by its name.
+The sets the loop's notes play: the one the keys play, then the loop's own.
+*/
+const withKeysSet =
+  (
+    sampled: ExportRequest['sampled'],
+    loopSets: SetLookup | undefined
+  ): SetLookup =>
+  (set, mode) =>
+    sampled?.name === set && sampled.mode === mode
+      ? sampled.instrument
+      : loopSets?.(set, mode)
+
+/**
+What to warn of before a WAV: a set the keys can't play matters only to notes
+without a sound of their own, and then the sets the loop's notes can't play.
+*/
+const wavWarnings = (
+  notes: ReadonlyArray<{ readonly sound?: NoteSound }>,
+  pianoInstead: string | undefined,
+  setsMissing: string | undefined
+): string[] => [
+  ...(pianoInstead !== undefined &&
+  notes.some((note) => note.sound === undefined)
+    ? [`${pianoInstead}, so the WAV is played on the piano`]
+    : []),
+  ...(setsMissing === undefined ? [] : [setsMissing]),
+]
+
+/**
+What a WAV is played on: every sound its notes play, a sample set by its
+name, and the piano in place of a set that can't be played.
 */
 const playedOn = (
-  sound: SoundName,
-  sampled: ExportRequest['sampled']
-): string =>
-  sound === 'sampled' && sampled
-    ? `the sample set "${sampled.name}"`
-    : `the ${SOUND_LABELS[sound]}`
+  notes: ReadonlyArray<{ readonly sound?: NoteSound }>,
+  selected: NoteSound | undefined,
+  sets: SetLookup
+): string => {
+  const heard = soundsOf(notes, selected).map((sound): NoteSound => {
+    if (sound.name !== 'sampled') {
+      return sound
+    }
+
+    return playedSound(sound, { name: 'piano' }, sets).missing === undefined
+      ? sound
+      : { name: 'piano' }
+  })
+  return soundsText(
+    soundsOf(
+      heard.map((sound) => ({ sound })),
+      undefined
+    )
+  )
+}
 
 /**
 `tpiano export [file]`: write the kept loop to a .wav or .mid file. Returns
@@ -74,6 +145,8 @@ export const runExport = ({
   problem,
   sound,
   sampled,
+  sets: loopSets,
+  setsMissing,
   pianoInstead,
   release,
   samples,
@@ -112,6 +185,9 @@ export const runExport = ({
     return { ok: false, text: `${tooLong}. A .mid file has no limit` }
   }
 
+  // Notes kept without a sound play on the one asked for now.
+  const selected = noteSoundOf(sound, sampled)
+  const sets = withKeysSet(sampled, loopSets)
   const exported = {
     // Kept notes all play from the first pass.
     notes: loop.layers.flat().map((note) => ({ ...note, cycle: 0 })),
@@ -122,14 +198,10 @@ export const runExport = ({
   try {
     const bytes =
       format === 'mid'
-        ? loopToMidi(
-            exported.notes,
-            loop.loopTicks,
-            loop.tempo,
-            SOUND_PROGRAMS[sound]
-          )
+        ? loopToMidi(exported.notes, loop.loopTicks, loop.tempo, selected)
         : loopToWav(exported, sound, samples, {
             sampled: sampled?.instrument,
+            sets,
             release,
           })
     if (file === undefined) {
@@ -152,11 +224,10 @@ export const runExport = ({
     }
   }
 
+  const warnings = wavWarnings(exported.notes, pianoInstead, setsMissing)
   return {
     ok: true,
-    text: `Wrote the loop (${describeLoop(loop)}) on ${playedOn(sound, sampled)} to ${written}`,
-    ...(pianoInstead !== undefined && {
-      warning: `${pianoInstead}, so the WAV is played on the piano`,
-    }),
+    text: `Wrote the loop (${describeLoop(loop)}) on ${playedOn(exported.notes, selected, sets)} to ${written}`,
+    ...(warnings.length > 0 && { warning: warnings.join('\n') }),
   }
 }

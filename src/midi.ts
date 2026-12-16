@@ -1,5 +1,16 @@
 import fs from 'node:fs'
-import { encodeMidi, writeNewFile as writeFile } from '@gfargo/tsoundkit/midi'
+import {
+  DRUM_CHANNEL,
+  encodeMidi,
+  writeNewFile as writeFile,
+  type MidiTrack,
+} from '@gfargo/tsoundkit/midi'
+import {
+  soundKey,
+  soundProgram,
+  soundsOf,
+  type NoteSound,
+} from './audio/note-sound.js'
 import { PPQ, type LoopNote } from './looper.js'
 
 /**
@@ -18,34 +29,56 @@ export const writeNewFile = (
   return writeFile(directory, name, extension, bytes)
 }
 
+const PIANO: NoteSound = { name: 'piano' }
+
 /**
-One pass of the loop as a type-0 Standard MIDI File: a piano on channel 1,
-the tempo, 4/4 time, and an end exactly one loop long so a DAW can loop it.
-Notes that ring past the end are cut there, and each keeps how hard it was
-struck as its velocity. `program` is the General MIDI sound it's set to:
-the piano unless another sound was playing. tSoundKit writes it, the same
-way tDrums and tBand write theirs.
+One pass of the loop as a type-0 Standard MIDI File, like a take: the
+tempo, 4/4 time, and an end exactly one loop long so a DAW can loop it. Each
+sound the loop was played on has its own channel, set to its General MIDI
+program, from channel 1 in the order the sounds were first played, skipping
+channel 10 for drums, as takes do. Each sample set has a channel of its own
+too, so a DAW can tell them apart, though a MIDI file can't carry samples
+and the piano's program stands in for them. A note without a sound of its
+own, from a loop kept before notes kept theirs, is on `selected`: the sound
+the keys play, or the piano. Notes that ring past the end are cut there, and
+each keeps how hard it was struck as its velocity. tSoundKit writes it, the
+same way tDrums and tBand write theirs.
 */
 export const loopToMidi = (
   notes: readonly LoopNote[],
   loopTicks: number,
   tempo: number,
-  // Acoustic Grand Piano.
-  program = 0
-): Uint8Array =>
-  encodeMidi(
-    [
-      {
-        channel: 0,
-        program,
-        notes: notes.map((note) => ({
+  selected?: NoteSound
+): Uint8Array => {
+  const keys = selected ?? PIANO
+  const played = soundsOf(notes, keys)
+  const tracks = (played.length === 0 ? [keys] : played).map(
+    (sound, index): MidiTrack => ({
+      channel: channelFor(index),
+      program: soundProgram(sound),
+      notes: notes
+        .filter((note) => soundKey(note.sound ?? keys) === soundKey(sound))
+        .map((note) => ({
           // A note recorded in the loop's last moment stays in this pass.
           tick: Math.min(Math.round(note.tick), loopTicks - 1),
           note: note.midi,
           velocity: note.velocity,
           duration: note.length,
         })),
-      },
-    ],
-    { tempo, ticksPerBeat: PPQ, name: 'tPiano', end: loopTicks }
+    })
   )
+  return encodeMidi(tracks, {
+    tempo,
+    ticksPerBeat: PPQ,
+    name: 'tPiano',
+    end: loopTicks,
+    format: 0,
+  })
+}
+
+/**
+The channel of the sound played `index`th, from 0: channel 10 is for drums,
+and past the last channel the sounds share it.
+*/
+const channelFor = (index: number): number =>
+  Math.min(index < DRUM_CHANNEL ? index : index + 1, 15)

@@ -7,7 +7,8 @@ import {
   type SyncGrid,
   type SyncRole,
 } from '@gfargo/tsoundkit/sync'
-import type { LoopEngine } from '../looper.js'
+import type { NoteSound } from '../audio/note-sound.js'
+import type { LoopEngine, ScheduledNote } from '../looper.js'
 import type { BeatLink } from '../sync.js'
 
 /**
@@ -117,12 +118,25 @@ export class FakeEngine implements LoopEngine {
   */
   velocities: number[] = []
   clicks: Array<{ frame: number; accent: boolean }> = []
+  /**
+  The sound each scheduled note plays on, in the order of `notes`.
+  */
+  sounds: Array<NoteSound | undefined> = []
   silenced = 0
   silencedNotes: number[] = []
+  /**
+  The sound of each note in `silencedNotes`.
+  */
+  silencedSounds: Array<NoteSound | undefined> = []
 
-  scheduleNote(midi: number, on: number, off: number, velocity: number): void {
+  scheduleNote(
+    { midi, velocity, sound }: ScheduledNote,
+    on: number,
+    off: number
+  ): void {
     this.notes.push({ midi, on, off })
     this.velocities.push(velocity)
+    this.sounds.push(sound)
   }
 
   scheduleClick(frame: number, accent: boolean): void {
@@ -133,8 +147,9 @@ export class FakeEngine implements LoopEngine {
     this.silenced++
   }
 
-  silenceLoopNote(midi: number): void {
+  silenceLoopNote(midi: number, sound?: NoteSound): void {
     this.silencedNotes.push(midi)
+    this.silencedSounds.push(sound)
   }
 
   /**

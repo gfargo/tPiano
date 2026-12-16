@@ -7,6 +7,7 @@ import {
 } from '@gfargo/tsoundkit/quantize'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
+import type { NoteSound } from './audio/note-sound.js'
 import type { KeptLoop } from './loop-file.js'
 import { PLAIN_VELOCITY } from './notes.js'
 
@@ -186,6 +187,12 @@ export type LoopNote = {
   */
   velocity: number
   /**
+  The sound it was played on, which it keeps when V or I change what the
+  keys play. A note from a loop kept before notes kept their sound has none,
+  and plays on whichever sound the keys play.
+  */
+  sound?: NoteSound
+  /**
   The pass it was recorded in. It plays back from the next pass on, so it
   isn't heard twice while it is being recorded.
   */
@@ -203,6 +210,16 @@ export type Layer = {
 What the looper needs from the sound output: a frame clock and a way to put
 notes and clicks at exact frames.
 */
+/**
+A loop note as the engine plays it: its key, how hard it was struck, and the
+sound it was played on, if it kept one.
+*/
+export type ScheduledNote = {
+  readonly midi: number
+  readonly velocity: number
+  readonly sound?: NoteSound | undefined
+}
+
 export type LoopEngine = {
   readonly sampleRate: number
   /**
@@ -215,10 +232,11 @@ export type LoopEngine = {
   */
   onBlock: ((from: number, to: number) => void) | undefined
   /**
-  Play `midi` from frame `on`, fading out from frame `off`, as loud as
-  `velocity` (MIDI, 1-127).
+  Play `note.midi` from frame `on`, fading out from frame `off`, as loud as
+  `note.velocity` (MIDI, 1-127), on `note.sound`: the note's own, or
+  whichever sound the keys play when it has none.
   */
-  scheduleNote(midi: number, on: number, off: number, velocity: number): void
+  scheduleNote(note: ScheduledNote, on: number, off: number): void
   scheduleClick(frame: number, accent: boolean): void
   /**
   The frame the player is hearing now: behind `frame` by the output's
@@ -232,10 +250,10 @@ export type LoopEngine = {
   */
   silenceLoop(): void
   /**
-  Fade out the loop's notes of one pitch and drop any not yet started,
-  leaving the rest of the loop playing.
+  Fade out the loop's notes of one pitch on one sound and drop any not yet
+  started, leaving the rest of the loop playing.
   */
-  silenceLoopNote(midi: number): void
+  silenceLoopNote(midi: number, sound?: NoteSound): void
 }
 
 /**
@@ -719,13 +737,15 @@ export class Looper {
   }
 
   /**
-  A note starts, as hard as `velocity`. While recording, returns a handle to
-  pass to `noteEnd` when it stops sounding.
+  A note starts, as hard as `velocity`, on `sound`, which a recorded note
+  keeps. While recording, returns a handle to pass to `noteEnd` when it
+  stops sounding.
   */
   noteStart(
     midi: number,
     velocity = PLAIN_VELOCITY,
-    heard = this.heard
+    heard = this.heard,
+    sound?: NoteSound
   ): HeldNote | undefined {
     if (this.state === 'armed') {
       // The first note starts the loop. Played close to a click, the loop
@@ -767,7 +787,14 @@ export class Looper {
       cycle = Math.max(cycle, this.cycleAt(heard))
     }
 
-    const note: LoopNote = { midi, tick, length: 0, velocity, cycle }
+    const note: LoopNote = {
+      midi,
+      tick,
+      length: 0,
+      velocity,
+      ...(sound && { sound }),
+      cycle,
+    }
     this.recording ??= { notes: [] }
     this.recording.notes.push(note)
     // What was taken back can't come back once something new is recorded.
@@ -813,7 +840,7 @@ export class Looper {
     )
     const layers = [...this.layers, ...(this.recording ? [this.recording] : [])]
       .map((layer) =>
-        layer.notes.map(({ midi, tick, length, velocity }, index) => {
+        layer.notes.map(({ midi, tick, length, velocity, sound }, index) => {
           const start = held.get(layer.notes[index]!)
           const sounded =
             start === undefined
@@ -824,6 +851,7 @@ export class Looper {
             tick,
             length: Math.min(this.loopTicks, Math.max(1, sounded)),
             velocity,
+            ...(sound && { sound }),
           }
         })
       )
@@ -916,7 +944,7 @@ export class Looper {
     })
 
     // Only this pitch stops; the rest of the loop plays on.
-    this.engine.silenceLoopNote(note.midi)
+    this.engine.silenceLoopNote(note.midi, note.sound)
     this.changed()
     return { result: 'undone', note: { ...note } }
   }
@@ -1103,12 +1131,7 @@ export class Looper {
 
       const length = note.length > 0 ? note.length : loop
       const off = this.frameAt(due + Math.max(length, MIN_LENGTH))
-      this.engine.scheduleNote(
-        note.midi,
-        this.engine.frame,
-        Math.round(off),
-        note.velocity
-      )
+      this.engine.scheduleNote(note, this.engine.frame, Math.round(off))
     }
   }
 
@@ -1360,8 +1383,8 @@ export class Looper {
 
     // In time order, so a note struck again replaces the earlier one.
     due.sort((a, b) => a.on - b.on)
-    for (const { midi, on, off, velocity } of due) {
-      this.engine.scheduleNote(midi, on, off, velocity)
+    for (const { midi, on, off, velocity, sound } of due) {
+      this.engine.scheduleNote({ midi, velocity, sound }, on, off)
     }
   }
 
@@ -1389,6 +1412,7 @@ export class Looper {
         on: Math.round(this.frameAt(tick)),
         off: Math.round(this.frameAt(tick + length)),
         velocity: note.velocity,
+        sound: note.sound,
       })
     }
   }
@@ -1397,7 +1421,13 @@ export class Looper {
 /**
 A note due to play in the block being scheduled.
 */
-type Due = { midi: number; on: number; off: number; velocity: number }
+type Due = {
+  midi: number
+  on: number
+  off: number
+  velocity: number
+  sound: NoteSound | undefined
+}
 
 const wrap = (value: number, size: number): number =>
   ((value % size) + size) % size

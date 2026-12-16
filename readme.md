@@ -99,11 +99,11 @@ Record a short part, then play over it while it repeats. The looper works like [
 | `5`         | Click on / off while the loop plays (it always counts in)                                                               |
 | `8`         | Snap new notes to a grid: off, 1/4, 1/8, 1/16 or 1/32 (default off), kept in the [settings file](#settings)             |
 | `*`         | `Shift`+`8`: snap the notes already in the loop to that grid, as if you'd played them on it. `Backspace` puts them back |
-| `9`         | Save the loop as MIDI and WAV files: one pass at the loop's tempo, with the sound you're playing                        |
+| `9`         | Save the loop as MIDI and WAV files: one pass at the loop's tempo, each note on the sound you played it with            |
 
 `9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file. The MIDI file is one pass long, so a DAW can loop it as it is. Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
-The WAV file is the loop as you hear it: one pass on the sound you're playing, with each note's level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later while you keep playing; the message line then names both and where they went. A loop over 20 minutes long gets the MIDI file only.
+The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later while you keep playing; the message line then names both and where they went. A loop over 20 minutes long gets the MIDI file only.
 
 #### Exporting from the command line
 
@@ -116,7 +116,7 @@ tpiano export idea.mid       # one pass as MIDI
 tpiano export idea.wav --sound organ --tempo 110
 ```
 
-The WAV is played with `--sound`, or the sound `V` keeps in the settings file, and the MIDI file is set to that sound's program. A [sample set](#sample-sets) you kept, or name with `--slices`, plays in the WAV too; if a kept set has gone, the WAV is played on the piano and tPiano says so. A `--tempo` you type wins over the loop's own. A file you name is never replaced unless you add `--force`.
+Each note is played on the sound you recorded it with, in the WAV and on its own channel in the MIDI file, as `9` does. A loop kept before notes kept their sound is played with `--sound`, or the sound `V` keeps in the settings file. A [sample set](#sample-sets) you kept, or name with `--slices`, plays in the WAV too; if a set has gone, its notes are played on the piano and tPiano says so. A `--tempo` you type wins over the loop's own. A file you name is never replaced unless you add `--force`.
 
 #### Your loop is kept
 
@@ -315,7 +315,7 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
 - **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
 
-Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. The loop plays its notes with whichever sound you're playing, and `9` saves it, like `C` saves a take, with that sound's General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2), and its WAV file with the sound itself. The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. Each note in the loop keeps the sound you played it with, so you can record a pad, press `V` for the organ and record over it, and hear both. `9` saves the loop like `C` saves a take: each sound on its own channel with its General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2), from channel 1 in the order you first played them, and the WAV file with each sound itself. A loop kept before notes kept their sound plays them with whichever sound you're playing, as it did then. The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
 
 ### Sample sets
 
@@ -324,7 +324,7 @@ Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tS
 - **Pitched** (the default): one sound on every key, higher or lower, the way a sampler plays it. Each slice that has a note covers the keys nearest it, so a set of a few notes spreads across the keyboard; a set without notes plays its first slice, taken to be middle C. Keys more than three octaves from a slice are silent.
 - **Keys**: each slice on a key of its own, at its own pitch: slice 1 on middle C (the `A` key at the starting octave), slice 2 on the key above, and so on. The keys past the last slice are silent.
 
-The header names the set, as in `hum (sampled)`, and `V` goes round to it after the pad. tPiano keeps the set and the way it plays in the [settings file](#settings), so it's there at the next start; `--slices hum` plays a set straight away and `--slice-mode keys` plays it a slice to a key. If a kept set has gone, tPiano says so and starts on the piano. A slice plays once, like a piano note: it dies away on its own and fades out quickly when you let go of its key and the pedal. Sets are turned up or down so the loudest slice plays about as loud as the piano. The loop's WAV file (`9` or `tpiano export`) plays the set, as you hear it. A MIDI file can't hold the samples, so the loop's MIDI file and takes (`C`) played on a set have the piano's program in their place. Like the other sounds, sample sets need a player that streams audio.
+The header names the set, as in `hum (sampled)`, and `V` goes round to it after the pad. tPiano keeps the set and the way it plays in the [settings file](#settings), so it's there at the next start; `--slices hum` plays a set straight away and `--slice-mode keys` plays it a slice to a key. If a kept set has gone, tPiano says so and starts on the piano. A slice plays once, like a piano note: it dies away on its own and fades out quickly when you let go of its key and the pedal. Sets are turned up or down so the loudest slice plays about as loud as the piano. Notes you record on a set keep it in the loop, and the loop's WAV file (`9` or `tpiano export`) plays the set, as you hear it. If a set the loop was played on has gone when the loop opens, tPiano says so and plays its notes on the piano. A MIDI file can't hold the samples, so the loop's MIDI file and takes (`C`) played on a set have the piano's program in their place. Like the other sounds, sample sets need a player that streams audio.
 
 ## Development
 
