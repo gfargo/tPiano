@@ -297,6 +297,10 @@ export type TestSet = {
   kind?: SliceKind
   notes?: ReadonlyArray<number | undefined>
   level?: number
+  /**
+  Each slice's own level, in place of `level`.
+  */
+  levels?: readonly number[]
   sampleRate?: number
 }
 
@@ -307,12 +311,22 @@ folder name.
 export const saveTestSet = (
   directory: string,
   name: string,
-  { frequencies, kind, notes, level = 0.8, sampleRate = 22_050 }: TestSet
+  {
+    frequencies,
+    kind,
+    notes,
+    level = 0.8,
+    levels = [],
+    sampleRate = 22_050,
+  }: TestSet
 ): string => {
   const length = Math.round(sampleRate / 3)
   const data = new Float32Array(length * frequencies.length)
   for (const [index, frequency] of frequencies.entries()) {
-    data.set(sine(frequency, 1 / 3, sampleRate, level), index * length)
+    data.set(
+      sine(frequency, 1 / 3, sampleRate, levels[index] ?? level),
+      index * length
+    )
   }
 
   const markers = frequencies.slice(1).map((_, index) => (index + 1) * length)

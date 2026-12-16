@@ -77,7 +77,7 @@ import {
 import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
-import { isSnapLoopKey, KEYS, LOOP_ACTIONS } from './keys.js'
+import { KEYS, LOOP_ACTIONS } from './keys.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -183,16 +183,16 @@ export type AppProps = {
   readonly onSoundChange?: (sound: SoundName) => string | undefined
   /**
   The sample set the `sampled` sound plays, loaded at the start from
-  --slices or the settings file. I picks another.
+  --slices or the settings file. ` picks another.
   */
   readonly sampled?: SampleSource
   /**
-  Where I looks for sample sets. Default: the slices folder every app
+  Where ` looks for sample sets. Default: the slices folder every app
   shares.
   */
   readonly sampleDirectory?: string
   /**
-  Keeps a sample set picked with I, and how it plays. Returns why it
+  Keeps a sample set picked with `, and how it plays. Returns why it
   couldn't, if it couldn't.
   */
   readonly onSampledChange?: (choice: {
@@ -254,16 +254,20 @@ const OCTAVE_STEPS: Readonly<Record<string, 1 | -1>> = {
 }
 
 /**
-The keys that act once a press, by the letter `onePress` knows them by: `
-moves the roll on as R does, as in tBand.
+The letters that act once a press. ` opens the sample sets, as a shared
+key, and acts once a press too.
 */
-const ONE_PRESS_KEYS: Readonly<Record<string, string>> = {
-  r: 'r',
-  '`': 'r',
-  c: 'c',
-  v: 'v',
-  i: 'i',
-}
+const ONE_PRESS_KEYS: ReadonlySet<string> = new Set(['r', 'c', 'v'])
+
+/**
+The key a press acts on once, by the name `onePress` knows it by, if it's
+one of them.
+*/
+const onePressKey = (
+  action: SharedAction | undefined,
+  char: string
+): string | undefined =>
+  action === 'sampleSets' ? '`' : ONE_PRESS_KEYS.has(char) ? char : undefined
 
 const FOOTER = "A–' play  W–P sharps  N pedal  Z X octave  ? help"
 const NARROW_FOOTER = 'N pedal  Z X octave  ? help'
@@ -897,7 +901,7 @@ export default function App({
     setMessage(problem === undefined ? text : `${text}. ${problem}`)
   }
 
-  // Play a set picked with I, and keep the choice.
+  // Play a set picked with `, and keep the choice.
   const playSet = (source: SampleSource) => {
     liveRef.current.sampled = source
     liveRef.current.sound = 'sampled'
@@ -919,7 +923,7 @@ export default function App({
     },
   })
 
-  // I opens the sample sets, on the one playing now.
+  // ` opens the sample sets, on the one playing now.
   const openPicker = () => {
     if (output.setSound) {
       setShowHelp(false)
@@ -929,27 +933,23 @@ export default function App({
     }
   }
 
-  // Letters that act once a press: R (or `) moves the roll on, C starts or
-  // saves a take, V moves on to the next sound, I opens the sample sets.
+  // Keys that act once a press: R moves the roll on, C starts or saves a
+  // take, V moves on to the next sound, ` opens the sample sets.
   const onePress: Record<string, () => void> = {
     r() {
       changeRoll(nextRollSetting(liveRef.current.roll))
     },
     c: toggleTake,
     v: nextSound,
-    i: openPicker,
+    '`': openPicker,
   }
 
   // Holding one of them where releases are estimated sends a stream of it:
   // one press acts once.
-  const pressOnce = (
-    letter: string,
-    character: string,
-    type: Key['eventType']
-  ) => {
+  const pressOnce = (letter: string, type: Key['eventType']) => {
     const act = onePress[letter]!
     if (type === undefined) {
-      tapFilter.tap(character, act)
+      tapFilter.tap(letter, act)
     } else {
       act()
     }
@@ -1122,14 +1122,14 @@ export default function App({
       return
     }
 
-    if (isSnapLoopKey(input, key)) {
+    if (action === 'snapLoop') {
       changeConfirmClear(false)
       setMessage(looper ? snapLoopNow(looper) : 'Nothing to snap yet')
       return
     }
 
     const step = OCTAVE_STEPS[press.char]
-    const letter = ONE_PRESS_KEYS[press.char]
+    const letter = onePressKey(action, press.char)
     if (step !== undefined) {
       const act = () => {
         changeOctave(liveRef.current.octave + step)
@@ -1143,7 +1143,7 @@ export default function App({
         act()
       }
     } else if (letter !== undefined) {
-      pressOnce(letter, press.char, type)
+      pressOnce(letter, type)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
@@ -2236,6 +2236,7 @@ const actOnLoop = (
 
     case 'exportMidi':
     case 'snapLoop':
+    case 'sampleSets':
     case 'help':
     case 'silence':
     case 'suspend':

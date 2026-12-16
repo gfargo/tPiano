@@ -1,22 +1,28 @@
 import {
   formatBinding,
   keyMap,
-  matchesBinding,
   type ActionKeys,
   type KeyMap,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
-import type { Key } from 'ink'
-import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { KEY_OFFSETS } from './notes.js'
 
 /**
 The keys tPiano shares with tDrums and tBand, from tSoundKit's key map.
 Space plays and stops the loop, as in the other apps; the sustain pedal is
-on N. `?` and plain `/` open the help, and `*` snaps the loop to the grid.
+on N. `?` also opens the help unshifted, as `/`, the way it always has here.
+` opens the sample sets and * snaps the loop to the grid, both shared
+keys.
 */
-export const KEYS: Partial<KeyMap> = keyMap()
+export const KEYS: Partial<KeyMap> = keyMap({
+  help: {
+    keys: [
+      { char: '/', shift: true },
+      { char: '/', shift: false },
+    ],
+  },
+})
 
 /**
 The shared actions that work the loop.
@@ -65,20 +71,10 @@ export const APP_KEYS: Record<string, ActionKeys> = {
     label: 'Show fewer / more octaves',
   },
   mute: { keys: [{ char: 'm' }], label: 'Mute' },
-  roll: { keys: [{ char: 'r' }, { char: '`' }], label: 'Piano roll layout' },
+  roll: { keys: [{ char: 'r' }], label: 'Piano roll layout' },
   take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
   sound: { keys: [{ char: 'v' }], label: 'Next sound' },
-  samples: { keys: [{ char: 'i' }], label: 'Play a sample set' },
 }
-
-/**
-Whether a press is * (Shift+8), which snaps the notes already in the loop
-to the grid. 8 alone picks the grid.
-*/
-export const isSnapLoopKey = (input: string, key: Key): boolean =>
-  (KEYS.snapLoop?.keys ?? []).some((binding) =>
-    matchesBinding(binding, normalizeKey(input, key))
-  )
 
 /**
 A row of the help screen: tPiano's own keys as written, or shared actions
@@ -147,8 +143,7 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
         text: 'click on / off, save as MIDI and WAV',
       },
       {
-        keys: '8  *',
-        also: ['quantize', 'snapLoop'],
+        keys: [['quantize'], ['snapLoop']],
         text: `${SNAP_TEXT}, snap the loop to it`,
       },
     ],
@@ -156,12 +151,12 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
   {
     title: 'More',
     rows: [
-      { keys: 'R  or  `', text: 'piano roll: auto, below, beside or off' },
+      { keys: 'R', text: 'piano roll: auto, below, beside or off' },
       {
         keys: 'M  C  V',
         text: 'mute, record or save a take, next sound',
       },
-      { keys: 'I', text: 'play a sample set from tSampler' },
+      { keys: [['sampleSets']], text: 'play a sample set from tSampler' },
       { keys: [['silence']], text: 'all notes off, or close this help' },
       { keys: [['help']], text: 'show or hide this help' },
       { keys: [['suspend']], text: 'suspend (type fg to come back)' },

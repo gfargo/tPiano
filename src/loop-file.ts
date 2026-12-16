@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { configDirectory } from '@gfargo/tsoundkit/settings'
+import { isSetName } from '@gfargo/tsoundkit/sample-sets'
 import type { NoteSound } from './audio/note-sound.js'
-import { isSampleMode, isSetName } from './audio/sample-sets.js'
+import { isSampleMode } from './audio/sample-sets.js'
 import { isSound } from './audio/sounds.js'
 import {
   BAR_TICKS,
