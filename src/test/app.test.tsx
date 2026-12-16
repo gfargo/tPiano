@@ -967,6 +967,51 @@ test('9 saves a loop played on the organ with the organ program', async (t) => {
   }
 })
 
+test('a loop recorded on two sounds saves each on its own channel', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    sound: 'organ',
+    exportDirectory: directory,
+  })
+  try {
+    t.true(await reading(stdin))
+    stdin.write('\u{1B}[13u') // Enter: count in
+    await delay(20)
+    engine.advance(9600)
+    stdin.write('\u{1B}[97u') // A down, on the organ
+    engine.advance(4800)
+    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write('\u{1B}[118u') // V down: the pad
+    t.true(await eventually(() => lastFrame()?.includes('pad')))
+    stdin.write('\u{1B}[118;1:3u') // V up
+    stdin.write('\u{1B}[100u') // D down, on the pad
+    await delay(20)
+    engine.advance(4800)
+    stdin.write('\u{1B}[100;1:3u') // D up
+    engine.advance(9600 * 2)
+    stdin.write('\u{1B}[13u') // Enter: close the loop
+    await delay(20)
+    stdin.write('9')
+    t.true(
+      await eventually(() =>
+        lastFrame()?.includes('Saved tpiano-loop.mid and .wav')
+      )
+    )
+    const file = fs.readFileSync(path.join(directory, 'tpiano-loop.mid'))
+    // Drawbar Organ on channel 1, then Pad 2 on channel 2.
+    t.true(file.includes(Buffer.from([0xc0, 16])))
+    t.true(file.includes(Buffer.from([0xc1, 89])))
+    t.true(file.includes(Buffer.from([0x90, 60])))
+    t.true(file.includes(Buffer.from([0x91, 64])))
+  } finally {
+    unmount()
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 /**
 A take's notes as `[tick, note on or off, note, velocity]`.
 */

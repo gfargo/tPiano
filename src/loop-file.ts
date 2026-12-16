@@ -1,6 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { configDirectory } from '@gfargo/tsoundkit/settings'
+import type { NoteSound } from './audio/note-sound.js'
+import { isSampleMode, isSetName } from './audio/sample-sets.js'
+import { isSound } from './audio/sounds.js'
 import {
   BAR_TICKS,
   MAX_TEMPO,
@@ -22,9 +25,13 @@ The file's name in tPiano's config folder.
 export const LOOP_FILE = 'loop.json'
 
 /**
-The file's format, so a later tPiano can read an older file.
+The file's format, so a later tPiano can read an older file. Version 2
+keeps each note's sound; a version 1 note has none and plays on whichever
+sound the keys play. An older tPiano says a version 2 file is from a newer
+one and keeps it aside, rather than opening it on one sound and saving it
+back without the rest.
 */
-const VERSION = 1
+export const VERSION = 2
 
 /**
 The most bars a kept loop can have: far more than anyone records, but a
@@ -33,13 +40,59 @@ limit, so a broken file can't ask for a huge loop.
 const MAX_BARS = 1024
 
 /**
-One kept note: where it starts in the loop and for how long, in ticks.
+One kept note: where it starts in the loop and for how long, in ticks, and
+the sound it was played on, if it was kept with one.
 */
 export type KeptNote = {
   midi: number
   tick: number
   length: number
   velocity: number
+  sound?: NoteSound
+}
+
+/**
+A note's sound as the file holds it: the sound's name, and for a sample set
+its name and how the keys played it.
+*/
+const soundFields = (sound: NoteSound | undefined) => {
+  if (sound === undefined) {
+    return {}
+  }
+
+  return sound.name === 'sampled'
+    ? { sound: sound.name, set: sound.set, mode: sound.mode }
+    : { sound: sound.name }
+}
+
+/**
+A note's sound read from the file: none for a note kept without one. Throws
+for one tPiano can't play.
+*/
+const readSound = (note: Record<string, unknown>): NoteSound | undefined => {
+  const { sound, set, mode } = note
+  if (sound === undefined) {
+    return undefined
+  }
+
+  if (typeof sound !== 'string' || !isSound(sound)) {
+    throw new Error("a note's sound isn't one tPiano plays")
+  }
+
+  if (sound !== 'sampled') {
+    return { name: sound }
+  }
+
+  if (
+    typeof set !== 'string' ||
+    typeof mode !== 'string' ||
+    !isSetName(set) ||
+    !isSampleMode(mode)
+  ) {
+    throw new Error("a sampled note doesn't say which set it plays")
+  }
+
+  return { name: sound, set, mode }
 }
 
 /**
@@ -84,11 +137,12 @@ export const serializeLoop = (loop: KeptLoop): string =>
       click: loop.click,
       bars: loop.loopTicks / BAR_TICKS,
       layers: loop.layers.map((layer) =>
-        layer.map(({ midi, tick, length, velocity }) => ({
+        layer.map(({ midi, tick, length, velocity, sound }) => ({
           midi,
           tick,
           length,
           velocity,
+          ...soundFields(sound),
         }))
       ),
     },
@@ -185,11 +239,13 @@ export const parseLoop = (text: string): KeptLoop => {
         throw new Error('a note is out of range')
       }
 
+      const sound = readSound(note)
       return {
         midi: note['midi'],
         tick: note['tick'],
         length: note['length'],
         velocity: note['velocity'],
+        ...(sound && { sound }),
       }
     })
   })

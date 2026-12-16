@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { decodeMidi } from '@gfargo/tsoundkit/midi'
 import { BAR_TICKS, PPQ } from '../looper.js'
 import { loopToMidi, writeNewFile } from '../midi.js'
 import { readMidi } from './helpers.js'
@@ -206,11 +207,64 @@ test('a loop played with another sound is saved with its General MIDI program', 
       [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }],
       BAR_TICKS,
       96,
-      16
+      { name: 'organ' }
     )
   )
   t.deepEqual(
     events.find((event) => event.bytes[0] === 0xc0)?.bytes,
     [0xc0, 16]
+  )
+})
+
+test('each sound in the loop has a channel of its own, in the order first played', (t) => {
+  const decoded = decodeMidi(
+    loopToMidi(
+      [
+        {
+          midi: 60,
+          tick: 0,
+          length: PPQ,
+          velocity: 96,
+          cycle: 0,
+          sound: { name: 'pad' },
+        },
+        { midi: 64, tick: PPQ, length: PPQ, velocity: 96, cycle: 0 },
+        {
+          midi: 67,
+          tick: PPQ * 2,
+          length: PPQ,
+          velocity: 96,
+          cycle: 1,
+          sound: { name: 'sampled', set: 'hum', mode: 'pitched' },
+        },
+        {
+          midi: 72,
+          tick: PPQ * 3,
+          length: PPQ,
+          velocity: 96,
+          cycle: 1,
+          sound: { name: 'pad' },
+        },
+      ],
+      BAR_TICKS,
+      120,
+      { name: 'organ' }
+    )
+  )
+  // One track, like a take, with each sound on its own channel.
+  t.is(decoded.format, 0)
+  // The pad on channel 1, the organ the keys play for the note with no sound
+  // of its own on channel 2, and the set on channel 3 as the piano.
+  t.deepEqual(
+    decoded.tracks.map((track) => [
+      track.channel,
+      track.program,
+      track.notes.map((note) => note.note),
+    ]),
+    [
+      [0, 89, [60, 72]],
+      [1, 16, [64]],
+      [2, 0, [67]],
+    ]
   )
 })
