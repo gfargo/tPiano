@@ -19,7 +19,14 @@ import {
   SAMPLE_RATE,
   SilentOutput,
   type NoteOutput,
+  type NoteToPrepare,
 } from './audio/output.js'
+import {
+  noteSoundOf,
+  setKey,
+  soundKey,
+  type NoteSound,
+} from './audio/note-sound.js'
 import {
   playedText,
   type SampleMode,
@@ -150,6 +157,16 @@ export type AppProps = {
   */
   readonly openLastLoop?: boolean
   /**
+  The sample sets `lastLoop`'s notes were played on, loaded, so each note
+  plays on its own.
+  */
+  readonly loopSets?: readonly SampleSource[]
+  /**
+  What to say when `lastLoop` opens about sample sets its notes were played
+  on that can't be played now, whose notes play on the piano.
+  */
+  readonly loopSetsMissing?: string
+  /**
   Keeps the loop between sessions, given the looper once it's made, and
   how to tell the player about it. Returns what to call when the piano
   closes.
@@ -256,6 +273,37 @@ No notes sounding, typed so the mirror can take any set later.
 */
 const noNotes: ReadonlySet<number> = new Set()
 
+const noSets: readonly SampleSource[] = []
+
+/**
+Each pitch of the loop once for each sound it plays on, to get ready.
+*/
+const uniqueNotes = (
+  notes: ReadonlyArray<{ midi: number; sound?: NoteSound }>
+): NoteToPrepare[] => {
+  const seen = new Set<string>()
+  const unique: NoteToPrepare[] = []
+  for (const { midi, sound } of notes) {
+    // A note without a sound plays on the keys' one, as a key does.
+    const key = `${sound ? soundKey(sound) : 'keys'} ${midi}`
+    if (seen.has(key)) {
+      continue
+    }
+
+    seen.add(key)
+    unique.push(sound ? { midi, sound } : midi)
+  }
+
+  return unique
+}
+
+/**
+What opening the last loop says, then why some of its notes play on the
+piano, if they do.
+*/
+const afterOpened = (text: string, missing: string | undefined): string =>
+  missing === undefined ? text : `${text}. ${missing}`
+
 /**
 What R says it set the roll to.
 */
@@ -284,6 +332,8 @@ export default function App({
   onQuantizeChange,
   lastLoop,
   openLastLoop,
+  loopSets = noSets,
+  loopSetsMissing,
   keepLoop,
   takeClock,
   // Piano unless another sound is asked for.
@@ -316,7 +366,10 @@ export default function App({
   const [message, setMessage] = useState<string | undefined>(() => {
     const text =
       opened && output.loopEngine
-        ? `Opened your last loop: ${describeLoop(opened)}`
+        ? afterOpened(
+            `Opened your last loop: ${describeLoop(opened)}`,
+            loopSetsMissing
+          )
         : soundMissing(wantedSound, output)
     return text === undefined ? undefined : afterNotice(notice, text)
   })
@@ -341,6 +394,7 @@ export default function App({
     loop: offer,
     // Following another app, the loop takes its tempo, as --last-loop does.
     following: () => sync?.role === 'follower',
+    missing: loopSetsMissing,
     say(text) {
       setMessage(afterNotice(notice, text))
     },
@@ -377,20 +431,51 @@ export default function App({
     liveRef.current.muted = muted
   }, [octave, sustain, muted])
 
+  // Every sample set the loop's notes might play, by name and mode: the
+  // last loop's, and each set picked since, as notes recorded on it keep it.
+  // A set is added to the output as it's added here, so the loop can play it.
+  const setsRef = useRef<Map<string, SampleSource> | undefined>(undefined)
+  const addSet = useCallback(
+    (set: SampleSource) => {
+      setsRef.current ??= new Map()
+      setsRef.current.set(setKey(set.name, set.mode), set)
+      output.addSampleSet?.(set.name, set.mode, set.instrument)
+    },
+    [output]
+  )
+  useEffect(() => {
+    for (const set of loopSets) {
+      addSet(set)
+    }
+    // The loop's sets are only loaded at the start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addSet])
+  const findSet = useCallback(
+    (set: string, played: SampleMode) =>
+      setsRef.current?.get(setKey(set, played))?.instrument,
+    []
+  )
+
   useEffect(() => {
     liveRef.current.sound = sound
+    if (sampled) {
+      addSet(sampled)
+    }
+
     output.setSampled?.(sampled?.instrument)
     output.setSound?.(sound)
-  }, [output, sound, sampled])
+  }, [output, addSet, sound, sampled])
 
   // Get the notes the loop and the letter keys play ready before they are
-  // needed: the loop's first, since they are made while the sound plays.
+  // needed: the loop's first, on their own sounds, since they are made while
+  // the sound plays. A note kept without a sound plays on the keys' one, so
+  // V gets it ready again.
   useEffect(() => {
-    const loopNotes = looper?.notes().map(({ midi }) => midi) ?? []
+    const loopNotes = uniqueNotes(looper?.notes() ?? [])
     const keyNotes = Object.values(KEY_OFFSETS).map(
       (offset) => midiFor('C', octave) + offset
     )
-    output.prepare?.([...new Set([...loopNotes, ...keyNotes])])
+    output.prepare?.([...loopNotes, ...keyNotes])
   }, [output, looper, sound, sampled, octave])
 
   // Keep the mirror current at once, so a key event that lands before the
@@ -554,7 +639,13 @@ export default function App({
       // Striking a ringing key again ends the note it replaces.
       endRecorded(midi)
       output.noteOn(midi, velocity)
-      const handle = looper?.noteStart(midi, velocity)
+      // The note keeps the sound it's played on, whatever V does next.
+      const handle = looper?.noteStart(
+        midi,
+        velocity,
+        undefined,
+        noteSoundOf(liveRef.current.sound, liveRef.current.sampled)
+      )
       if (handle) {
         liveRef.current.recorded.set(midi, handle)
       }
@@ -893,7 +984,8 @@ export default function App({
     const saving = saveLoop(playing, {
       directory: exportDirectory ?? process.cwd(),
       sound: liveRef.current.sound,
-      sampled: liveRef.current.sampled?.instrument,
+      sampled: liveRef.current.sampled,
+      sets: findSet,
       release,
       samples: samples ?? BUILT_IN_PIANO,
       say: setMessage,
@@ -1858,6 +1950,10 @@ type LoopOfferOptions = {
   Whether another app sets the tempo now.
   */
   readonly following: () => boolean
+  /**
+  What to say about sample sets the loop was played on that can't play.
+  */
+  readonly missing?: string
   readonly say: (text: string) => void
 }
 
@@ -1866,7 +1962,13 @@ The loop from last time, offered at the start: Space opens and plays it, and
 any other key starts fresh and then does what it always does, so the offer
 never gets in the way of playing. The help and suspend keys leave it open.
 */
-const useLoopOffer = ({ looper, loop, following, say }: LoopOfferOptions) => {
+const useLoopOffer = ({
+  looper,
+  loop,
+  following,
+  missing,
+  say,
+}: LoopOfferOptions) => {
   const [offer, setOffer] = useState(loop)
   const offered = looper === undefined ? undefined : offer
   /**
@@ -1883,11 +1985,10 @@ const useLoopOffer = ({ looper, loop, following, say }: LoopOfferOptions) => {
       const keepTempo = following()
       looper.open(offered, { keepTempo })
       looper.play()
-      say(
-        `Opened your last loop: ${describeLoop(
-          keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
-        )}`
+      const opened = describeLoop(
+        keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
       )
+      say(afterOpened(`Opened your last loop: ${opened}`, missing))
       return true
     }
 

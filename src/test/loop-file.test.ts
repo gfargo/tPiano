@@ -40,7 +40,7 @@ test('a kept loop reads back as it was written', (t) => {
   const text = serializeLoop(LOOP)
   t.deepEqual(parseLoop(text), LOOP)
   const data = JSON.parse(text) as Record<string, unknown>
-  t.is(data['version'], 1)
+  t.is(data['version'], 2)
   t.is(data['bars'], 2)
   t.is(data['ticksPerQuarter'], 96)
 })
@@ -63,7 +63,7 @@ test('says what is wrong with a broken loop', (t) => {
     JSON.stringify({ ...JSON.parse(serializeLoop(LOOP)), ...change })
   t.throws(() => parseLoop('{'), { message: "it isn't JSON" })
   t.throws(() => parseLoop('[]'), { message: "it isn't a loop" })
-  t.throws(() => parseLoop(broken({ version: 2 })), {
+  t.throws(() => parseLoop(broken({ version: 3 })), {
     message: 'it was saved by a newer tPiano',
   })
   // A file with no version, or a version that's no number, is not from a
@@ -147,5 +147,63 @@ test('describes a loop in a few words', (t) => {
       layers: [[LOOP.layers[0]![0]!]],
     }),
     '1 bar, 1 note at 110 bpm'
+  )
+})
+
+const SOUNDED: KeptLoop = {
+  ...LOOP,
+  layers: [
+    [
+      { midi: 60, tick: 0, length: 96, velocity: 80, sound: { name: 'pad' } },
+      { midi: 64, tick: 192, length: 48, velocity: 120 },
+    ],
+    [
+      {
+        midi: 67,
+        tick: 400,
+        length: 300,
+        velocity: 80,
+        sound: { name: 'sampled', set: 'hum', mode: 'keys' },
+      },
+    ],
+  ],
+}
+
+test('each note keeps the sound it was played on, and its sample set', (t) => {
+  const text = serializeLoop(SOUNDED)
+  const kept = JSON.parse(text) as {
+    layers: Array<Array<Record<string, unknown>>>
+  }
+  t.is(kept.layers[0]![0]!['sound'], 'pad')
+  t.false('sound' in kept.layers[0]![1]!)
+  t.like(kept.layers[1]![0]!, { sound: 'sampled', set: 'hum', mode: 'keys' })
+  t.deepEqual(parseLoop(text), SOUNDED)
+})
+
+test('a loop kept before notes kept their sounds opens with none', (t) => {
+  const kept = JSON.parse(serializeLoop(LOOP)) as Record<string, unknown>
+  const opened = parseLoop(JSON.stringify({ ...kept, version: 1 }))
+  t.deepEqual(opened, LOOP)
+  t.false(opened.layers.flat().some((note) => 'sound' in note))
+})
+
+test('a note on a sound tPiano does not play is a broken loop', (t) => {
+  const withNote = (note: Record<string, unknown>) => {
+    const kept = JSON.parse(serializeLoop(LOOP)) as {
+      layers: Array<Array<Record<string, unknown>>>
+    }
+    kept.layers[0]![0] = { ...kept.layers[0]![0], ...note }
+    return JSON.stringify(kept)
+  }
+
+  t.throws(() => parseLoop(withNote({ sound: 'kazoo' })), {
+    message: "a note's sound isn't one tPiano plays",
+  })
+  t.throws(() => parseLoop(withNote({ sound: 'sampled' })), {
+    message: "a sampled note doesn't say which set it plays",
+  })
+  t.throws(
+    () => parseLoop(withNote({ sound: 'sampled', set: '../x', mode: 'keys' })),
+    { message: "a sampled note doesn't say which set it plays" }
   )
 })

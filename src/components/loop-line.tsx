@@ -1,6 +1,7 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
-import { firstFitting } from '../fit.js'
+import { barWait, barWaitChoices, type BarWait } from '@gfargo/tsoundkit/sync'
+import { firstFitting, textWidth } from '../fit.js'
 import type { Looper, LooperState, Quantize } from '../looper.js'
 
 /**
@@ -18,6 +19,11 @@ export type LoopView = {
   beat: number
   metronome: boolean
   quantize: Quantize
+  /**
+  In time with other apps, the wait for the grid's next bar, until the loop
+  starts playing on it.
+  */
+  wait?: BarWait
 }
 
 export const loopView = (looper: Looper): LoopView => {
@@ -34,6 +40,7 @@ export const loopView = (looper: Looper): LoopView => {
     beat,
     metronome: looper.metronome,
     quantize: looper.quantize,
+    wait: looper.barWait(),
   }
 }
 
@@ -84,9 +91,13 @@ type Shown = {
   */
   hint: string
   shortHint?: string
+  /**
+  Set while play waits for the grid's next bar: the text is the countdown.
+  */
+  wait?: BarWait
 }
 
-const shown = (view: LoopView): Shown => {
+const stateShown = (view: LoopView): Shown => {
   const where = `${progress(view.position)} ${view.bar}.${view.beat}`
   switch (view.state) {
     case 'stopped': {
@@ -144,16 +155,45 @@ const shown = (view: LoopView): Shown => {
 }
 
 /**
+What the line shows: the loop's state, or, while play waits for the grid's
+next bar, the beats until it in place of where the loop is, as the other
+apps word it.
+*/
+const shown = (view: LoopView): Shown => {
+  const state = stateShown(view)
+  const [wording] = view.wait ? barWaitChoices(view.wait) : []
+  if (wording === undefined) {
+    return state
+  }
+
+  return {
+    ...state,
+    text: wording,
+    size:
+      view.bars > 0
+        ? `${plural(view.bars, 'bar')}  ${plural(view.layers, 'layer')}`
+        : undefined,
+    wait: view.wait,
+  }
+}
+
+/**
 The loop line's parts for a line `width` columns wide. Where they don't all
 fit, the click and grid settings go, then the layer count, then the hint
 gets shorter, then the tempo goes, then the hint, so nothing is cut off
-mid-word. Exported for tests.
+mid-word. Last, a countdown to the next bar shortens. Exported for tests.
 */
 export const loopLineParts = (
   view: LoopView,
   width: number
-): { mark: string; color?: string; text: string; dim: string } => {
-  const { mark, color, text, size, hint, shortHint = hint } = shown(view)
+): {
+  mark: string
+  color?: string
+  text: string
+  textColor?: string
+  dim: string
+} => {
+  const { mark, color, text, size, hint, shortHint = hint, wait } = shown(view)
   const sized = size === undefined ? text : `${text}  ${size}`
   const [tempo, ...settings] = details(view)
   type Choice = { text: string; dim: Array<string | undefined> }
@@ -173,12 +213,25 @@ export const loopLineParts = (
     { text, dim: [shortHint] },
     { text, dim: [] }
   )
+  if (wait) {
+    // Narrower still, the countdown shortens to fit, as in the other apps.
+    const room = width - textWidth(mark) - 1
+    choices.push({ text: barWait({ ...wait, room }) ?? text, dim: [] })
+  }
+
   const dim = (choice: Choice) =>
     choice.dim.filter((part) => part !== undefined).join('  ')
   const best = firstFitting(choices, width, (choice) =>
     [`${mark} ${choice.text}`, dim(choice)].filter(Boolean).join('  ')
   )
-  return { mark, color, text: best.text, dim: dim(best) }
+  return {
+    mark,
+    color,
+    text: best.text,
+    // Waiting for the bar shows in yellow, as in the other apps.
+    textColor: wait ? 'yellow' : undefined,
+    dim: dim(best),
+  }
 }
 
 export type LoopLineProps = {
@@ -193,13 +246,14 @@ export type LoopLineProps = {
 One line with where the loop is and what Enter does next.
 */
 export default function LoopLine({ view, width }: LoopLineProps) {
-  const { mark, color, text, dim } = loopLineParts(view, width)
+  const { mark, color, text, textColor, dim } = loopLineParts(view, width)
   return (
     <Text wrap="truncate-end">
       <Text bold color={color}>
         {mark}
       </Text>
-      <Text>{` ${text}${dim === '' ? '' : '  '}`}</Text>
+      <Text color={textColor}>{` ${text}`}</Text>
+      <Text>{dim === '' ? '' : '  '}</Text>
       <Text dimColor>{dim}</Text>
     </Text>
   )

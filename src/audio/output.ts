@@ -22,7 +22,7 @@ import {
   type Timers,
 } from '@gfargo/tsoundkit/stream'
 import { resample } from '@gfargo/tsoundkit/wav'
-import type { LoopEngine } from '../looper.js'
+import type { LoopEngine, ScheduledNote } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
@@ -32,6 +32,14 @@ import {
   type SoundName,
   type SoundNote,
 } from './sounds.js'
+import {
+  playedSound,
+  setKey,
+  soundKey,
+  type NoteSound,
+  type PlayedSound,
+} from './note-sound.js'
+import type { SampleMode } from './sample-sets.js'
 
 /**
 The rate tPiano mixes at, which is the rate its piano samples are stored at.
@@ -70,6 +78,20 @@ Mixer groups for the loop's notes and clicks start with this, which keeps
 them apart from the keys being played.
 */
 const LOOP_GROUP = 'loop '
+
+/**
+The mixer group of a loop note: one per sound and pitch, so a piano C4 and
+an organ C4 in the loop both play. A note with no sound of its own plays on
+the keys' sound, in a group of its own.
+*/
+const loopGroup = (midi: number, sound: NoteSound | undefined): string =>
+  `${LOOP_GROUP}${sound ? soundKey(sound) : 'keys'} ${midi}`
+
+/**
+A note to get ready ahead: a key on the keys' sound, or a loop note on its
+own.
+*/
+export type NoteToPrepare = number | { midi: number; sound?: NoteSound }
 
 /**
 The mixer group of a sample set heard in the picker: one at a time.
@@ -206,15 +228,26 @@ export type NoteOutput = {
   */
   setSampled?(instrument: SampledInstrument | undefined): void
   /**
+  Keep the sample set `set`, played in `mode`, for loop notes that were
+  played on it, whichever sound the keys play now. Outputs with `setSound`
+  have it too.
+  */
+  addSampleSet?(
+    set: string,
+    mode: SampleMode,
+    instrument: SampledInstrument
+  ): void
+  /**
   Play `sound` (mono, at the output's rate) once, as a set heard in the
   picker, in place of the one heard before; with none, stop that one.
   Outputs with `setSound` have it too.
   */
   preview?(sound: Float32Array | undefined): void
   /**
-  Get notes of the sound being played ready before their keys are pressed.
+  Get notes ready before they are played: keys on the sound being played,
+  and loop notes on their own.
   */
-  prepare?(notes: readonly number[]): void
+  prepare?(notes: readonly NoteToPrepare[]): void
   /**
   Where a looper can schedule notes, for outputs that keep exact time.
   */
@@ -318,6 +351,11 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   What the `sampled` sound plays.
   */
   private sampled: SampledInstrument | undefined
+  /**
+  Every sample set loop notes play, by `setKey`, kept loaded for as long as
+  the loop might play them.
+  */
+  private readonly sets = new Map<string, SampledInstrument>()
   private preparing: ReturnType<typeof setImmediate> | undefined
 
   constructor(options: StreamOutputOptions) {
@@ -417,7 +455,11 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   setting, or the sound's own.
   */
   private get releaseSeconds(): number {
-    return this.release ?? SOUND_RELEASES[this.sound]
+    return this.releaseOf(this.sound)
+  }
+
+  private releaseOf(sound: SoundName): number {
+    return this.release ?? SOUND_RELEASES[sound]
   }
 
   /**
@@ -439,6 +481,14 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.sampled = instrument
   }
 
+  addSampleSet(
+    set: string,
+    mode: SampleMode,
+    instrument: SampledInstrument
+  ): void {
+    this.sets.set(setKey(set, mode), instrument)
+  }
+
   /**
   Play `sound` once now, fading out the preview still sounding; with none,
   only fade that one out.
@@ -456,38 +506,48 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   of the event loop so keys pressed meanwhile aren't held up. A new call
   replaces the notes still waiting.
   */
-  prepare(notes: readonly number[]): void {
+  prepare(notes: readonly NoteToPrepare[]): void {
     this.stopPreparing()
     const waiting = [...notes]
     const next = () => {
-      const midi = waiting.shift()
-      if (midi === undefined) {
+      const note = waiting.shift()
+      if (note === undefined) {
         this.preparing = undefined
         return
       }
 
-      this.noteFor(midi)
+      if (typeof note === 'number') {
+        this.noteFor(note)
+      } else {
+        this.noteFor(note.midi, note.sound)
+      }
+
       this.preparing = setImmediate(next)
     }
 
     this.preparing = setImmediate(next)
   }
 
-  scheduleNote(midi: number, on: number, off: number, velocity: number): void {
-    const note = this.noteFor(midi)
+  scheduleNote(
+    { midi, velocity, sound }: ScheduledNote,
+    on: number,
+    off: number
+  ): void {
+    const played = this.playedFor(sound)
+    const note = this.soundOf(played, midi)
     if (!note) {
       return
     }
 
     const voice = this.mixer.play(note.samples, on, {
-      group: LOOP_GROUP + String(midi),
+      group: loopGroup(midi, sound),
       gain: noteGain(velocity),
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
       loopFrom: note.loopFrom,
     })
     if (voice) {
-      this.mixer.releaseVoice(voice, off, this.releaseSeconds)
+      this.mixer.releaseVoice(voice, off, this.releaseOf(played.name))
     }
   }
 
@@ -505,8 +565,8 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     )
   }
 
-  silenceLoopNote(midi: number): void {
-    const group = LOOP_GROUP + String(midi)
+  silenceLoopNote(midi: number, sound?: NoteSound): void {
+    const group = loopGroup(midi, sound)
     this.mixer.stopGroups((name) => name === group, LOOP_STOP_FADE)
   }
 
@@ -584,10 +644,26 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   set's from its slices, the others rendered. Undefined for a key the sound
   has nothing for, which plays nothing.
   */
-  private noteFor(midi: number): SoundNote | undefined {
-    return soundNote(this.sound, midi, this.sampleRate, {
+  private noteFor(midi: number, sound?: NoteSound): SoundNote | undefined {
+    return this.soundOf(this.playedFor(sound), midi)
+  }
+
+  /**
+  What a note on `sound` plays: its own sound, or the keys' for none. A
+  sample set that isn't kept plays on the piano.
+  */
+  private playedFor(sound: NoteSound | undefined): PlayedSound {
+    return playedSound(
+      sound,
+      { name: this.sound, sampled: this.sampled },
+      (set, mode) => this.sets.get(setKey(set, mode))
+    )
+  }
+
+  private soundOf(played: PlayedSound, midi: number): SoundNote | undefined {
+    return soundNote(played.name, midi, this.sampleRate, {
       samples: this.samples,
-      sampled: this.sampled,
+      sampled: played.sampled,
     })
   }
 

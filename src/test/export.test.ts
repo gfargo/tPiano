@@ -325,3 +325,42 @@ test('a free name has neither a MIDI nor a WAV file yet', (t) => {
     fs.rmSync(directory, { recursive: true, force: true })
   }
 })
+
+test('each note is rendered on the sound it was played on', (t) => {
+  const padNote = { ...note(60, 0, PPQ), sound: { name: 'pad' as const } }
+  const plain = oneBar([note(60, 0, PPQ)])
+  // A note that kept its sound plays it, whatever the keys play now.
+  t.deepEqual(
+    renderLoop(oneBar([padNote]), 'organ', BUILT_IN_PIANO),
+    renderLoop(plain, 'pad', BUILT_IN_PIANO)
+  )
+  // The same key on two sounds plays both.
+  const both = renderLoop(
+    oneBar([padNote, ...plain.notes]),
+    'organ',
+    BUILT_IN_PIANO
+  )
+  const organ = renderLoop(plain, 'organ', BUILT_IN_PIANO)
+  t.notDeepEqual(both, organ)
+  t.true(peak(both) > peak(organ) * 0.5)
+})
+
+test('a note on a sample set plays that set, or the piano when it is gone', (t) => {
+  const humNote = {
+    ...note(69, 0, PPQ),
+    sound: { name: 'sampled' as const, set: 'hum', mode: 'pitched' as const },
+  }
+  const loop = oneBar([humNote])
+  const hum = humSet(SAMPLE_RATE)
+  const audio = renderLoop(loop, 'piano', BUILT_IN_PIANO, {
+    sets: (set, mode) =>
+      set === 'hum' && mode === 'pitched' ? hum : undefined,
+  })
+  const heard = leftOf(audio).slice(200, 2200)
+  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  const plain = oneBar([note(69, 0, PPQ)])
+  t.deepEqual(
+    renderLoop(loop, 'organ', BUILT_IN_PIANO),
+    renderLoop(plain, 'piano', BUILT_IN_PIANO)
+  )
+})

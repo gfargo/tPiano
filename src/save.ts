@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import { SOUND_PROGRAMS, type SoundName } from './audio/sounds.js'
+import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
+import type { SampleMode } from './audio/sample-sets.js'
+import type { SoundName } from './audio/sounds.js'
 import {
   freeBase,
   loopToWavInSlices,
@@ -14,10 +16,11 @@ import { loopToMidi, writeNewFile } from './midi.js'
 import { takeToMidi, type Take } from './take.js'
 
 /**
-Save one pass of the loop as a MIDI file at once, then as a WAV file played
-with `sound` (and `sampled`, the sample set the sampled sound plays),
-rendered a second at a time so playing goes on meanwhile. The
-two share a name that no file in `directory` has yet. Says what it did
+Save one pass of the loop as a MIDI file at once, then as a WAV file,
+rendered a second at a time so playing goes on meanwhile. Each note plays
+on the sound it was played on, found among `sets` for a sample set; a note
+without a sound of its own plays on `sound` (and `sampled`, the sample set
+the sampled sound plays), as in the loop. The two share a name that no file in `directory` has yet. Says what it did
 through `say`, for the MIDI and again for the WAV. Returns a promise that
 settles once the WAV is written or has failed, or nothing when no WAV is
 being written.
@@ -28,13 +31,19 @@ export const saveLoop = (
     directory,
     sound,
     sampled,
+    sets,
     release,
     samples,
     say,
   }: {
     directory: string
     sound: SoundName
-    sampled?: SampledInstrument
+    sampled?: {
+      readonly name: string
+      readonly mode: SampleMode
+      readonly instrument: SampledInstrument
+    }
+    sets?: SetLookup
     release?: number
     samples: PianoSamples
     say: (text: string) => void
@@ -56,7 +65,12 @@ export const saveLoop = (
     base = freeBase(directory, 'tpiano-loop', ['.mid', '.wav'])
     fs.writeFileSync(
       path.join(directory, `${base}.mid`),
-      loopToMidi(loop.notes, loop.loopTicks, loop.tempo, SOUND_PROGRAMS[sound]),
+      loopToMidi(
+        loop.notes,
+        loop.loopTicks,
+        loop.tempo,
+        noteSoundOf(sound, sampled)
+      ),
       { flag: 'wx' }
     )
   } catch (error) {
@@ -75,7 +89,8 @@ export const saveLoop = (
   return (async () => {
     try {
       const wav = await loopToWavInSlices(loop, sound, samples, {
-        sampled,
+        sampled: sampled?.instrument,
+        sets,
         release,
       })
       await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {

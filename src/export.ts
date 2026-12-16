@@ -13,6 +13,12 @@ import {
   type NoteSamples,
 } from './audio/output.js'
 import { PIANO_RATE, pianoNote } from './audio/piano.js'
+import {
+  playedSound,
+  soundKey,
+  type NoteSound,
+  type SetLookup,
+} from './audio/note-sound.js'
 import { SOUND_RELEASES, type SoundName } from './audio/sounds.js'
 import { MIN_LENGTH, PPQ } from './looper.js'
 
@@ -25,6 +31,7 @@ export type LoopToExport = {
     tick: number
     length: number
     velocity: number
+    sound?: NoteSound
   }>
   loopTicks: number
   tempo: number
@@ -37,12 +44,15 @@ export type PianoSamples = Pick<NoteSamples, 'sound'>
 
 /**
 How a loop is rendered: the rate, the sample set the `sampled` sound
-plays, at its own rate (converted when that isn't the render's), and how
-long notes take to die away, in seconds, in place of the sound's own.
+plays for notes without a sound of their own, the sample sets notes were
+played on, each at its own rate (converted when that isn't the render's),
+and how long notes take to die away, in seconds, in place of each sound's
+own. A note on a set `sets` doesn't have plays on the piano.
 */
 export type RenderOptions = {
   sampleRate?: number
   sampled?: SampledInstrument
+  sets?: SetLookup
   release?: number
 }
 
@@ -110,7 +120,8 @@ const BLOCK_FRAMES = 512
 /**
 Render one pass of the loop, plus the ring of its last notes, a slice at a
 time, yielding between slices. Each note is played as the loop plays it:
-the same sound, level, pan and release.
+the same sound, level, pan and release. `sound` is for notes without a
+sound of their own.
 */
 function* renderSlices(
   loop: LoopToExport,
@@ -119,34 +130,49 @@ function* renderSlices(
   {
     sampleRate = SAMPLE_RATE,
     sampled,
-    release = SOUND_RELEASES[sound],
+    sets = () => undefined,
+    release: releaseSetting,
   }: RenderOptions
 ): Generator<void, Float32Array> {
   const framesPerTick = (sampleRate * 60) / (loop.tempo * PPQ)
-  const releaseFrames = Math.ceil(release * sampleRate)
   const queue: Array<{
     midi: number
+    group: string
     on: number
     off: number
     velocity: number
+    release: number
     samples: Float32Array
     loopFrom: number | undefined
   }> = []
   // The file lasts the loop, or until the last note has died away.
   let frames = Math.round(loop.loopTicks * framesPerTick)
-  // Each key's note is made once, and the first time a key comes up it may
-  // be made from scratch: a pause after each, so playing goes on.
-  const made = new Map<number, ReturnType<typeof soundNote>>()
-  for (const { midi, tick, length, velocity } of loop.notes) {
-    if (!made.has(midi)) {
-      made.set(midi, soundNote(sound, midi, sampleRate, { samples, sampled }))
+  // Each key's note on each sound is made once, and the first time it comes
+  // up it may be made from scratch: a pause after each, so playing goes on.
+  const made = new Map<string, ReturnType<typeof soundNote>>()
+  for (const { midi, tick, length, velocity, sound: own } of loop.notes) {
+    const played = playedSound(own, { name: sound, sampled }, sets)
+    // Notes on one sound cut each other off, as in the loop; notes on two
+    // sounds both play.
+    const group = `${own ? soundKey(own) : 'keys'} ${midi}`
+    if (!made.has(group)) {
+      made.set(
+        group,
+        soundNote(played.name, midi, sampleRate, {
+          samples,
+          sampled: played.sampled,
+        })
+      )
       yield
     }
 
-    const note = made.get(midi)
+    const note = made.get(group)
     if (!note) {
       continue
     }
+
+    const release = releaseSetting ?? SOUND_RELEASES[played.name]
+    const releaseFrames = Math.ceil(release * sampleRate)
 
     const on = Math.round(tick * framesPerTick)
     const off = Math.round(
@@ -154,9 +180,11 @@ function* renderSlices(
     )
     queue.push({
       midi,
+      group,
       on,
       off,
       velocity,
+      release,
       samples: note.samples,
       loopFrom: note.loopFrom,
     })
@@ -185,14 +213,14 @@ function* renderSlices(
       while (next < queue.length && queue[next]!.on < block + count) {
         const note = queue[next++]!
         const voice = mixer.play(note.samples, note.on, {
-          group: String(note.midi),
+          group: note.group,
           gain: noteGain(note.velocity),
           pan: panFor(note.midi),
           replaceFade: RESTRIKE_FADE,
           loopFrom: note.loopFrom,
         })
         if (voice) {
-          mixer.releaseVoice(voice, note.off, release)
+          mixer.releaseVoice(voice, note.off, note.release)
         }
       }
 
@@ -275,7 +303,7 @@ const breathe = async () =>
 
 /**
 One pass of the loop as interleaved stereo, plus the ring of its last notes,
-with `sound` at `sampleRate`.
+at `sampleRate`: each note on its own sound, and on `sound` if it has none.
 */
 export const renderLoop = (
   loop: LoopToExport,
