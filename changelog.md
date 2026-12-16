@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.20.0](https://github.com/gfargo/tPiano/compare/v0.19.0...v0.20.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* count down the beats while play waits for the next bar ([c1a6886](https://github.com/gfargo/tPiano/commit/c1a6886d1a521d53facb3efdd6d26cbf317be825))
+* count down the beats while play waits for the next bar ([fd8bec7](https://github.com/gfargo/tPiano/commit/fd8bec7503b2aaefff43a83deacc12cdf829a974))
+* keep each loop note's sound ([c0736aa](https://github.com/gfargo/tPiano/commit/c0736aa95897d8fb1d3aef5a5bbe6abf9cb5f895))
+* keep each loop note's sound ([913f521](https://github.com/gfargo/tPiano/commit/913f521b0b30bc97cb94d74f75622fd44ecf9155)), refs [#115](https://github.com/gfargo/tPiano/issues/115)
+
+
+### 🎨 Styles
+
+* satisfy xo ([cc790a3](https://github.com/gfargo/tPiano/commit/cc790a3f724d92395ae0ef0d75006f0304d82cb7))
+
 ## [0.19.0](https://github.com/gfargo/tPiano/compare/v0.18.0...v0.19.0) (2026-12-15)
 
 
