@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.0](https://github.com/gfargo/tPiano/compare/v0.20.0...v0.21.0) (2026-12-16)
+
+
+### 🌟 New Features
+
+* a sample set's held notes keep ringing through their loop ([1314a13](https://github.com/gfargo/tPiano/commit/1314a13f81e6a27a05f70b20b2a7b4ccfd1e02f1))
+* pick sample sets with tSoundKit's shared picker on ` ([0bde0a2](https://github.com/gfargo/tPiano/commit/0bde0a264f829b5d63337d446de01095a9903fe0))
+
 ## [0.20.0](https://github.com/gfargo/tPiano/compare/v0.19.0...v0.20.0) (2026-12-16)
 
 
