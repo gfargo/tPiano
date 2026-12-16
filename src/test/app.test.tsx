@@ -2010,6 +2010,83 @@ test.serial(
   }
 )
 
+/**
+A one-bar loop at 60 bpm, opened stopped: Space plays it.
+*/
+const ONE_BAR: KeptLoop = {
+  tempo: 60,
+  quantize: 'off',
+  click: false,
+  loopTicks: BAR_TICKS,
+  layers: [[{ midi: 60, tick: 0, length: 96, velocity: 80 }]],
+}
+
+test.serial(
+  'with --sync, Space counts down the beats to the shared bar, then plays',
+  async (t) => {
+    const engine = fakeLoopEngine()
+    const { output } = recordingOutput('stream', engine)
+    // Frame 0 is heard at 1000 s, and the next shared bar is at 1003.5 s,
+    // heard from frame 33 600: three and a half beats away at 60 bpm.
+    const link = new FakeLink(
+      'leader',
+      { tempo: 60, anchor: LINK_START + 3.5 },
+      ['tpiano', 'tdrums']
+    )
+    const { lastFrame, stdin, unmount } = renderApp({
+      output: {
+        ...output,
+        loopEngine: engine,
+        frameClock: {
+          heardAt: (frame) => LINK_START + frame / engine.sampleRate,
+          frameHeardAt: (time) => (time - LINK_START) * engine.sampleRate,
+        },
+      },
+      loop: { tempo: 60 },
+      sync: link,
+      lastLoop: ONE_BAR,
+      openLastLoop: true,
+    })
+    t.true(await shows(lastFrame, 'Space plays'))
+    await reading(stdin)
+    stdin.write('\u{1B}[32u') // Space
+    t.true(await shows(lastFrame, 'starts on the next bar, in 4 beats'))
+    // The screen redraws as the beats go by.
+    engine.advance(engine.sampleRate)
+    t.true(await shows(lastFrame, 'starts on the next bar, in 3 beats'))
+    engine.advance(2 * engine.sampleRate)
+    t.true(await shows(lastFrame, 'starts on the next bar, in 1 beat'))
+    // From the downbeat on, the line shows where the loop is.
+    engine.advance(engine.sampleRate)
+    t.true(await shows(lastFrame, '1.1  1 bar'))
+    t.false(lastFrame()?.includes('next bar'))
+    unmount()
+  }
+)
+
+test('without --sync, Space plays at once with no countdown', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    loop: { tempo: 60 },
+    lastLoop: ONE_BAR,
+    openLastLoop: true,
+  })
+  t.true(await shows(lastFrame, 'Space plays'))
+  await reading(stdin)
+  stdin.write('\u{1B}[32u') // Space
+  t.true(await shows(lastFrame, 'Enter overdubs'))
+  // The engine's clock stands still, 10 ms before the loop starts, over
+  // more than one redraw: still no countdown.
+  await delay(250)
+  const frame = lastFrame() ?? ''
+  t.true(frame.includes('Enter overdubs'))
+  t.false(frame.includes('next bar'))
+  t.false(/\bin \d/.test(frame))
+  unmount()
+})
+
 test('without a stream player there is no loop to offer', async (t) => {
   const { output } = recordingOutput('file')
   const { lastFrame, unmount } = renderApp({ output, lastLoop: LAST_LOOP })

@@ -5,6 +5,7 @@ import {
   snapTick,
   type Quantize,
 } from '@gfargo/tsoundkit/quantize'
+import type { BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { KeptLoop } from './loop-file.js'
@@ -468,6 +469,28 @@ export class Looper {
     return {
       bar: Math.floor(beats / BEATS_PER_BAR) + 1,
       beat: wrap(beats, BEATS_PER_BAR) + 1,
+    }
+  }
+
+  /**
+  In time with other apps, the loop starts playing on the grid's next bar,
+  up to a bar away. Until that bar is heard, when it starts and the time
+  now, in seconds, for the screen to count down the beats. Nothing once it
+  has started, or without a grid, where it starts at once. The count-in
+  never waits: its clicks start on the grid's next beat, and the first note
+  starts the loop.
+  */
+  barWait(frame = this.heard): BarWait | undefined {
+    const waits = this.state === 'playing' || this.state === 'overdub'
+    if (!this.grid || !waits || this.tickAt(frame) >= 0) {
+      return undefined
+    }
+
+    const { sampleRate } = this.engine
+    return {
+      startsAt: this.frameAt(0) / sampleRate,
+      now: frame / sampleRate,
+      tempo: this.tempo,
     }
   }
 

@@ -36,7 +36,7 @@ export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
 In time with other apps, under the help's keys.
 */
 const SYNC_NOTE =
-  'In time with other apps (--sync): the loop starts on their bar, and a tempo change goes to all of them.'
+  'In time with other apps (--sync): the loop starts on their next bar, counting down the beats, and a tempo change goes to all of them.'
 
 type HelpOptions = {
   readonly quantize: Quantize | undefined

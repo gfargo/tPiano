@@ -1,5 +1,10 @@
 import test from 'ava'
-import type { SyncGrid, SyncRole } from '@gfargo/tsoundkit/sync'
+import {
+  barWait,
+  beatsUntil,
+  type SyncGrid,
+  type SyncRole,
+} from '@gfargo/tsoundkit/sync'
 import type { FrameClock } from '../audio/output.js'
 import { BAR_TICKS, Looper, PPQ } from '../looper.js'
 import { LoopSync, syncStatus } from '../sync.js'
@@ -269,4 +274,78 @@ test('let go of, the looper keeps its own time again', (t) => {
   t.is(looper.grid, undefined)
   looper.setTempo(80)
   t.deepEqual(link.tempos, [])
+})
+
+/**
+Beats the looper says are left before play starts on the grid's bar, or
+nothing when it isn't waiting.
+*/
+const beatsLeft = (looper: Looper): number | undefined => {
+  const wait = looper.barWait()
+  return wait && beatsUntil(wait.startsAt, wait.now, wait.tempo)
+}
+
+test('Space waits for the next grid bar with a countdown, then plays', (t) => {
+  const { engine, looper } = setup()
+  const loopStart = recordOnGrid(engine, looper)
+  looper.stop()
+  t.is(looper.barWait(), undefined)
+  // Half way through the second beat of a grid bar: 2.5 beats to go.
+  engine.advanceTo(loopStart + 3 * BAR + 1.5 * BEAT)
+  looper.play()
+  t.is(looper.state, 'playing')
+  t.is(
+    barWait({ ...looper.barWait()!, room: 40 }),
+    'starts on the next bar, in 3 beats'
+  )
+  engine.advance(BEAT)
+  t.is(beatsLeft(looper), 2)
+  engine.advanceTo(loopStart + 4 * BAR - 100)
+  t.is(beatsLeft(looper), 1)
+  // From the first downbeat on, it no longer waits.
+  engine.advanceTo(loopStart + 4 * BAR + 100)
+  t.is(looper.barWait(), undefined)
+  t.is(looper.state, 'playing')
+  // Enter on a stopped loop overdubs from the next bar, and waits too.
+  looper.stop()
+  looper.record()
+  t.is(looper.state, 'overdub')
+  t.is(beatsLeft(looper), 4)
+})
+
+test('the count-in never waits: its clicks start on the next grid beat', (t) => {
+  // The grid's next bar is three and a half beats away, heard from frame
+  // (3.53 - 0.07) * 9600 = 33 216; its beats come every 9600 frames.
+  const { engine, looper } = setup('follower', { anchor: START + 3.53 })
+  looper.record()
+  t.is(looper.state, 'armed')
+  t.is(looper.barWait(), undefined)
+  engine.advanceTo(BEAT)
+  t.is(engine.clicks[0]?.frame, 33_216 - 3 * BEAT)
+  t.is(looper.barWait(), undefined)
+})
+
+test('without a grid, play starts at once and never counts down', (t) => {
+  // The output is heard 100 ms after a frame is mixed, so play, which
+  // starts 10 ms after the frame being mixed, is heard a little later than
+  // now: no wait for a bar all the same.
+  const engine = Object.assign(new FakeEngine(), {
+    heardFrame(this: FakeEngine) {
+      return this.frame - 960
+    },
+  })
+  const looper = new Looper(engine, { tempo: 60 })
+  looper.record()
+  engine.advance(BEAT)
+  looper.noteStart(60)
+  engine.advance(BAR)
+  looper.record()
+  t.is(looper.loopTicks, BAR_TICKS)
+  looper.stop()
+  looper.play()
+  t.is(looper.state, 'playing')
+  t.true(looper.tickAt(looper.heard) < 0)
+  t.is(looper.barWait(), undefined)
+  engine.advance(BEAT / 4)
+  t.is(looper.barWait(), undefined)
 })
