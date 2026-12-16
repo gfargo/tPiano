@@ -1260,3 +1260,99 @@ test('with take-backs off, the snap message offers no Backspace', (t) => {
     'Snapped 3 notes to 1/32; Backspace puts them back'
   )
 })
+
+const PAD = { name: 'pad' } as const
+const ORGAN = { name: 'organ' } as const
+const HUM = { name: 'sampled', set: 'hum', mode: 'pitched' } as const
+
+test('each note keeps the sound it was played on, whatever plays next', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  const loopStart = firstBeat + BEAT
+  looper.noteEnd(looper.noteStart(60, undefined, undefined, PAD))
+  engine.advanceTo(loopStart + BAR - 500)
+  looper.record()
+  // The sound changes, and the next pass adds organ and sample set notes.
+  engine.advanceTo(loopStart + BAR + BEAT)
+  looper.noteEnd(looper.noteStart(60, undefined, undefined, ORGAN))
+  engine.advanceTo(loopStart + BAR + 2 * BEAT)
+  looper.noteEnd(looper.noteStart(64, undefined, undefined, HUM))
+  t.deepEqual(
+    looper.notes().map(({ midi, sound }) => ({ midi, sound })),
+    [
+      { midi: 60, sound: PAD },
+      { midi: 60, sound: ORGAN },
+      { midi: 64, sound: HUM },
+    ]
+  )
+  // Each plays back on its own.
+  engine.notes = []
+  engine.sounds = []
+  engine.advanceTo(loopStart + 3 * BAR)
+  const played = engine.notes.map(({ midi }, index) => ({
+    midi,
+    sound: engine.sounds[index],
+  }))
+  t.deepEqual(played.slice(0, 3), [
+    { midi: 60, sound: PAD },
+    { midi: 60, sound: ORGAN },
+    { midi: 64, sound: HUM },
+  ])
+  // And is kept with it.
+  t.deepEqual(
+    looper.kept()?.layers.map((layer) => layer.map(({ sound }) => sound)),
+    [[PAD], [ORGAN, HUM]]
+  )
+})
+
+test('a note taken back and brought back keeps its sound', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  engine.advanceTo(loopStart + BAR + BEAT)
+  looper.noteEnd(looper.noteStart(62, undefined, undefined, ORGAN))
+  const undone = looper.undoNote()
+  t.deepEqual(undone.result === 'undone' && undone.note.sound, ORGAN)
+  // Only that pitch on that sound stops.
+  t.deepEqual(engine.silencedNotes, [62])
+  t.deepEqual(engine.silencedSounds, [ORGAN])
+  const back = looper.bringBack()
+  t.deepEqual(back.result === 'note' && back.note.sound, ORGAN)
+  t.true(looper.undoLayer())
+  t.is(looper.bringBack().result, 'layer')
+  t.deepEqual(
+    looper.notes().map(({ sound }) => sound),
+    [undefined, ORGAN]
+  )
+})
+
+test('a snap moves notes and keeps their sounds', (t) => {
+  const { engine, looper } = newLooper()
+  const loopStart = recordOneBar(engine, looper)
+  engine.advanceTo(loopStart + BAR + BEAT + 7 * TICK)
+  looper.noteEnd(looper.noteStart(62, undefined, undefined, PAD))
+  looper.quantize = '1/4'
+  t.is(looper.snapLoop().result, 'snapped')
+  const pad = looper.notes().find(({ midi }) => midi === 62)
+  t.is(pad?.tick, PPQ)
+  t.deepEqual(pad?.sound, PAD)
+})
+
+test('an opened loop plays each note on the sound it was kept with', (t) => {
+  const { engine, looper } = newLooper()
+  looper.open({
+    tempo: 60,
+    quantize: 'off',
+    click: false,
+    loopTicks: BAR_TICKS,
+    layers: [
+      [{ midi: 60, tick: 0, length: PPQ, velocity: 80, sound: PAD }],
+      // Kept before notes kept their sound: it plays on the keys' one.
+      [{ midi: 62, tick: PPQ, length: PPQ, velocity: 80 }],
+    ],
+  })
+  looper.play()
+  engine.advance(BAR)
+  t.deepEqual(engine.sounds.slice(0, 2), [PAD, undefined])
+})

@@ -5,7 +5,9 @@ import test from 'ava'
 import {
   isSampleMode,
   KEYS_FIRST_NOTE,
+  loadLoopSets,
   loadSampleSource,
+  missingSetsText,
   playedText,
   SET_LEVEL,
   sourceText,
@@ -253,4 +255,47 @@ test('the sampled sound rings out like the piano and saves as the piano', (t) =>
   t.true(RINGS_OUT.sampled)
   t.is(SOUND_PROGRAMS.sampled, SOUND_PROGRAMS.piano)
   t.is(SOUND_RELEASES.sampled, SOUND_RELEASES.piano)
+})
+
+test('the sets a loop was played on are loaded, and those that cannot be are named', (t) => {
+  const directory = folder(t)
+  saveTestSet(directory, 'hum', { frequencies: [A3] })
+  const options = { sampleRate: SAMPLE_RATE, directory }
+  const loaded = loadSampleSource('hum', 'keys', options)
+  const { sets, missing } = loadLoopSets(
+    [
+      { sound: { name: 'sampled', set: 'hum', mode: 'pitched' } },
+      { sound: { name: 'pad' } },
+      {},
+      { sound: { name: 'sampled', set: 'hum', mode: 'keys' } },
+      { sound: { name: 'sampled', set: 'gone', mode: 'pitched' } },
+      { sound: { name: 'sampled', set: 'gone', mode: 'keys' } },
+    ],
+    { ...options, loaded }
+  )
+  t.deepEqual(
+    sets.map(({ name, mode }) => [name, mode]),
+    [
+      ['hum', 'pitched'],
+      ['hum', 'keys'],
+    ]
+  )
+  // The set already loaded for the keys isn't loaded again.
+  t.is(sets[1], loaded)
+  t.deepEqual(missing, [{ name: 'gone', reason: 'not a slice set' }])
+})
+
+test("says which of the loop's sets play on the piano instead", (t) => {
+  t.is(
+    missingSetsText([{ name: 'gone', reason: 'not a slice set' }]),
+    'The sample set "gone" in the loop isn\'t there any more, so the piano plays its notes'
+  )
+  t.is(
+    missingSetsText([
+      { name: 'a', reason: 'not a slice set' },
+      { name: 'b', reason: 'it is silent' },
+      { name: 'c', reason: 'not a slice set' },
+    ]),
+    'The sample sets "a", "b" and "c" in the loop can\'t be played, so the piano plays their notes'
+  )
 })

@@ -196,6 +196,38 @@ test('the loop line drops its settings, layers and tempo before its hint', (t) =
   )
 })
 
+/**
+Play waits for the shared bar, two and a half beats away at 96 bpm.
+*/
+const WAIT = { startsAt: 1001.5625, now: 1000, tempo: 96 }
+
+test('waiting for the shared bar, the loop line counts down the beats', (t) => {
+  const waiting = { ...VIEW, wait: WAIT }
+  t.is(
+    line(loopLineParts(waiting, 100)),
+    '▶ starts on the next bar, in 3 beats  2 bars  2 layers  96 bpm  click off  snap 1/8  Enter overdubs'
+  )
+  t.is(
+    line(loopLineParts(waiting, 60)),
+    '▶ starts on the next bar, in 3 beats  96 bpm  Enter overdubs'
+  )
+  t.is(line(loopLineParts(waiting, 40)), '▶ starts on the next bar, in 3 beats')
+  // Narrower, the countdown shortens as it does in the other apps.
+  t.is(line(loopLineParts(waiting, 30)), '▶ starts on the next bar')
+  t.is(line(loopLineParts(waiting, 20)), '▶ starts in 3 beats')
+  t.is(loopLineParts(waiting, 60).textColor, 'yellow')
+  t.is(
+    line(loopLineParts({ ...waiting, state: 'overdub' }, 60)),
+    '● starts on the next bar, in 3 beats  96 bpm  Enter stops'
+  )
+  // From the downbeat on, the line is as it was.
+  t.is(
+    line(loopLineParts({ ...VIEW, wait: { ...WAIT, now: 1001.5625 } }, 42)),
+    '▶ ━━━━──────── 1.3  2 bars  Enter overdubs'
+  )
+  t.is(loopLineParts(VIEW, 60).textColor, undefined)
+})
+
 test('every loop line fits, in every state, at every width from the smallest', (t) => {
   const states: LoopView[] = [
     { ...VIEW, state: 'stopped', bars: 0, layers: 0 },
@@ -204,6 +236,8 @@ test('every loop line fits, in every state, at every width from the smallest', (
     { ...VIEW, state: 'first', recordedBars: 12, closingBars: 16 },
     VIEW,
     { ...VIEW, state: 'overdub', layers: 12 },
+    { ...VIEW, wait: WAIT },
+    { ...VIEW, state: 'overdub', layers: 12, wait: WAIT },
   ]
   for (const view of states) {
     for (let width = 34; width <= 100; width++) {

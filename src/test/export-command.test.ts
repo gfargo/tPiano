@@ -139,6 +139,7 @@ test('writes a WAV played on the sample set, and MIDI with the piano for it', (t
   withFolder((folder, request) => {
     const sampled = {
       name: 'hum',
+      mode: 'pitched' as const,
       instrument: new SampledInstrument(
         [{ sound: sine(220, 0.5, SAMPLE_RATE), note: 57 }],
         { sampleRate: SAMPLE_RATE }
@@ -186,5 +187,55 @@ test('says when a WAV is played on the piano in place of a set it could not load
     const mid = runExport({ ...request, file: 'mine.mid', pianoInstead })
     t.true(mid.ok)
     t.is(mid.warning, undefined)
+  })
+})
+
+test('names every sound the loop was played on, and sets it could not load', (t) => {
+  withFolder((folder, request) => {
+    const loop: KeptLoop = {
+      ...LOOP,
+      layers: [
+        [
+          {
+            midi: 60,
+            tick: 0,
+            length: PPQ,
+            velocity: 96,
+            sound: { name: 'pad' },
+          },
+        ],
+        [
+          {
+            midi: 64,
+            tick: PPQ * 2,
+            length: PPQ,
+            velocity: 120,
+            sound: { name: 'sampled', set: 'hum', mode: 'pitched' },
+          },
+        ],
+      ],
+    }
+    const setsMissing =
+      'The sample set "hum" in the loop isn\'t there any more, so the piano plays its notes'
+    const wav = runExport({
+      ...request,
+      loop,
+      sound: 'organ',
+      file: 'both.wav',
+      setsMissing,
+    })
+    t.deepEqual(wav, {
+      ok: true,
+      text: `Wrote the loop (1 bar, 2 notes at 120 bpm) on the pad and the piano to ${path.join(folder, 'both.wav')}`,
+      warning: setsMissing,
+    })
+    // Every note kept its sound, so a set the keys can't play doesn't matter.
+    const kept = runExport({
+      ...request,
+      loop,
+      file: 'kept.wav',
+      pianoInstead: 'The sample set "gone" isn\'t there any more',
+    })
+    t.is(kept.warning, undefined)
   })
 })
