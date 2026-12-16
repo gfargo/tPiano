@@ -70,12 +70,12 @@ const cli = readFlags(() =>
     --roll         Where the piano roll of the loop goes: auto, below, beside
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
-                   small one). R or ${'`'} changes it and keeps your choice.
+                   small one). R changes it and keeps your choice.
     --sound        What the keys play: piano, electric-piano, organ, pad or
                    sampled (default piano). V changes it and keeps your
                    choice. The other sounds need a player that streams audio.
     --slices       Play a sample set saved in tSampler, by its name (the
-                   sampled sound). I picks one and keeps your choice.
+                   sampled sound). ${'`'} picks one and keeps your choice.
     --slice-mode   How the keys play the set: pitched (default: its sound on
                    every key, higher or lower; slices with a note each cover
                    the keys nearest it) or keys (slice 1 on middle C, slice 2
@@ -123,10 +123,11 @@ const cli = readFlags(() =>
   Sample sets
     Sets recorded and cut in tSampler are saved in
     ${slicesFolder}
-    (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). I lists
+    (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). ${'`'} lists
     them, sets made to play as notes first: ↑ ↓ choose and play a bit of
-    each, Tab switches between pitched and keys, Enter plays the set. V then
-    goes round to it too.
+    each, as loud as the set plays, Tab switches between pitched and keys,
+    Enter plays the set, and ${'`'} or Esc closes the list. A set that can't
+    play says why. V then goes round to it too.
     Keys the set can't reach are silent. WAV files play the set; MIDI files
     of loops and takes have the piano in its place.
 
@@ -168,13 +169,13 @@ const cli = readFlags(() =>
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid: off,
                                 1/4, 1/8, 1/16 or 1/32
-    R or ${'`'}                      piano roll: auto, below, beside or off
+    R                           piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
     V                           next sound: piano, electric piano, organ, pad
-                                and a sample set picked with I
-    I                           play a sample set from tSampler
+                                and a sample set picked with ${'`'}
+    ${'`'}                           play a sample set from tSampler
     9                           save the loop as MIDI and WAV files
                                 (tpiano-loop.mid and .wav, never over an
                                 existing file)
@@ -340,7 +341,7 @@ if (command === 'export') {
 const sampleProblem =
   pianoInstead === undefined
     ? unplayableSet
-    : `${pianoInstead}, so tPiano plays the piano. I picks a set`
+    : `${pianoInstead}, so tPiano plays the piano. \` picks a set`
 
 // The loop kept from last time, with the tempo, grid and click typed now
 // in place of its own.

@@ -346,7 +346,7 @@ test('with no sets saved, the picker offers only Esc', async (t) => {
     20
   )
   t.true(await reading(stdin))
-  stdin.write('i')
+  stdin.write('`')
   t.true(await eventually(() => lastFrame()?.includes('No sample sets')))
   t.is(lastFrame()?.trimEnd().split('\n').at(-1)?.trim(), 'Esc close')
   unmount()

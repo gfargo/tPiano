@@ -62,10 +62,10 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Space`                           | Loop: play / stop                      |
 | `Backspace`                       | Loop: take back the last note          |
 | `Ctrl+Y`                          | Loop: bring back what was taken back   |
-| `R` or `` ` ``                    | Piano roll: auto, below, beside or off |
+| `R`                               | Piano roll: auto, below, beside or off |
 | `C`                               | Record a take as MIDI, `C` again saves |
 | `V`                               | Next sound: electric piano, organ, pad |
-| `I`                               | Play a sample set from tSampler        |
+| `` ` ``                           | Play a sample set from tSampler        |
 | `M`                               | Mute                                   |
 | `Esc`                             | All notes off, or close help           |
 | `?`                               | Show or hide the help                  |
@@ -73,7 +73,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Ctrl+Z`                          | Suspend (`fg` brings it back)          |
 | `Ctrl+C`                          | Quit                                   |
 
-The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave and `` ` `` moves the piano roll on, as they do in tBand. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave, as they do in tBand, and `` ` `` opens the sample sets, the key tSoundKit shares for them. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
 
 ### Looping
 
@@ -146,7 +146,7 @@ Notes keep the length you played them, the sustain pedal included, and each one 
 
 The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. With a grid on, the roll's columns line up with it, so notes on the grid sit evenly apart, at 1/32 too. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
 
-`R` (or `` ` ``) moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
+`R` moves the roll between four places, and tPiano keeps your choice in the [settings file](#settings) for next time:
 
 - **auto** (the default): beside the keyboard when the window is wide enough for both (113 columns with two octaves, 78 with one), below it when the window is tall enough (21 rows), and otherwise the loop's lanes, a tiny roll of one row per octave
 - **below**: under the loop line, as tall as the loop needs and the window allows
@@ -248,7 +248,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `exportFolder`   | Where takes and loop exports are saved, as a full path (default: the folder you started tPiano in) |
 | `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)      |
 
-Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `I`. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
+Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `` ` ``. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
@@ -319,7 +319,7 @@ Where your terminal doesn't report key releases, organ and pad notes stop at the
 
 ### Sample sets
 
-Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) can be played on the keys. Press `I` for the sets saved in tSoundKit's shared slices folder (`~/.config/tsoundkit/slices` on Linux; set `TSOUNDKIT_SLICES_DIR` to a full path to use another). Sets made to play as notes come first, then sets of hits, newest first, each with how many slices it has and the notes they sound at where tSampler found them. `↑` and `↓` choose, `Tab` switches between the two ways to play it, `Enter` plays it and `Esc` or `I` closes the list. Moving to a set plays its first slice once, at its own note and for at most two seconds, so you hear a set before you load it. A set plays in one of two ways:
+Sounds you record and cut into slices in [tSampler](https://github.com/gfargo/tSampler) can be played on the keys. Press `` ` `` for the sets saved in tSoundKit's shared slices folder (`~/.config/tsoundkit/slices` on Linux; set `TSOUNDKIT_SLICES_DIR` to a full path to use another). Sets made to play as notes come first, then sets of hits, newest first, each with how many slices it has and the notes they sound at where tSampler found them. `↑` and `↓` choose, `Tab` switches between the two ways to play it, `Enter` plays it and `Esc` or `` ` `` closes the list. Moving to a set plays its first slice once, at its own note and for at most two seconds, turned up or down as the whole set is once it's loaded, so you hear a set before you load it, as loud as it will play. A set that can't be heard or loaded stays in the list and says why. A set plays in one of two ways:
 
 - **Pitched** (the default): one sound on every key, higher or lower, the way a sampler plays it. Each slice that has a note covers the keys nearest it, so a set of a few notes spreads across the keyboard; a set without notes plays its first slice, taken to be middle C. Keys more than three octaves from a slice are silent.
 - **Keys**: each slice on a key of its own, at its own pitch: slice 1 on middle C (the `A` key at the starting octave), slice 2 on the key above, and so on. The keys past the last slice are silent.
@@ -362,7 +362,7 @@ src/
 ├── components/piano-roll.tsx  Draws the loop on a piano roll
 ├── roll-layout.ts             Puts the roll beside or below the keyboard
 ├── components/calibrate.tsx   The latency check (--calibrate)
-├── components/sample-picker.tsx  Picks a sample set to play (I)
+├── components/sample-picker.tsx  Picks a sample set to play (`)
 ├── looper.ts                  Records and plays back the loop
 ├── loop-file.ts               Reads and writes the loop kept between sessions
 ├── keep-loop.ts               Saves the loop as it changes and on quit
