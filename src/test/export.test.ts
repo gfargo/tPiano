@@ -218,6 +218,38 @@ test('the sampled sound plays its set at each key’s pitch', (t) => {
   t.is(peak(without), 0)
 })
 
+test('a sampled note with a loop rings for as long as it is held', (t) => {
+  const looping = new SampledInstrument(
+    [
+      {
+        sound: sine(220, 0.5, SAMPLE_RATE),
+        note: 57,
+        loop: { start: 2000, end: 10_000 },
+      },
+    ],
+    { sampleRate: SAMPLE_RATE }
+  )
+  // Held for four beats, four times as long as the slice.
+  const held = oneBar([note(69, 0, PPQ * 4)])
+  const audio = leftOf(
+    renderLoop(held, 'sampled', BUILT_IN_PIANO, { sampled: looping })
+  )
+  const heldUntil = Math.round(SAMPLE_RATE * 2)
+  const late = audio.slice(heldUntil - 2200, heldUntil - 200)
+  t.true(peak(late) > 0.1)
+  t.true(Math.abs(pitchOf(late, SAMPLE_RATE) - 440) < 15)
+  // Then it fades with the release.
+  const sounding = audio.findLastIndex((value) => Math.abs(value) > 1e-3)
+  t.true(sounding < heldUntil + SAMPLE_RATE * 0.5)
+  // Without the loop the same note stops when its slice runs out.
+  const once = leftOf(
+    renderLoop(held, 'sampled', BUILT_IN_PIANO, {
+      sampled: humSet(SAMPLE_RATE),
+    })
+  )
+  t.true(once.findLastIndex((value) => Math.abs(value) > 1e-3) < heldUntil / 2)
+})
+
 test('a set loaded at another rate is played at the render’s', (t) => {
   const audio = renderLoop(
     oneBar([note(69, 0, PPQ)]),
