@@ -92,7 +92,8 @@ export type NoteSamples = Pick<SampleLibrary, 'file' | 'sound'>
 
 /**
 A note of `sound` at `sampleRate`: the piano's from its samples, a sample
-set's from `sampled`, the others rendered. Undefined for a key the sound has
+set's from `sampled` (repeating its loop while held, where a slice has one),
+the others rendered. Undefined for a key the sound has
 nothing for, which plays nothing; `sampled` with no set plays nothing at
 all. Playing and exporting both take their notes from here, so a WAV sounds
 as the loop does.
@@ -112,18 +113,28 @@ export const soundNote = (
   }
 
   if (sound === 'sampled') {
-    const set = sampled?.soundFor(midi)
-    if (!sampled || !set) {
+    // A slice with a loop repeats it while the key is held.
+    const held = sampled?.noteFor(midi)
+    if (!sampled || !held) {
       return undefined
     }
 
     // A set is loaded at the mixer's rate; one at another rate is converted.
-    return {
-      samples:
-        sampled.sampleRate === sampleRate
-          ? set
-          : resample(set, sampled.sampleRate, sampleRate),
+    if (sampled.sampleRate === sampleRate) {
+      return held.loopFrom === undefined
+        ? { samples: held.sound }
+        : { samples: held.sound, loopFrom: held.loopFrom }
     }
+
+    const converted = resample(held.sound, sampled.sampleRate, sampleRate)
+    return held.loopFrom === undefined
+      ? { samples: converted }
+      : {
+          samples: converted,
+          loopFrom: Math.round(
+            (held.loopFrom * sampleRate) / sampled.sampleRate
+          ),
+        }
   }
 
   return synthNote(sound, midi, sampleRate)
