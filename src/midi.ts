@@ -11,7 +11,7 @@ import {
   soundsOf,
   type NoteSound,
 } from './audio/note-sound.js'
-import { PPQ, type LoopNote } from './looper.js'
+import { BEATS_PER_BAR, PPQ, type LoopNote } from './looper.js'
 
 /**
 Write a file that doesn't exist yet in `directory`: `name.ext`, or
@@ -33,7 +33,8 @@ const PIANO: NoteSound = { name: 'piano' }
 
 /**
 One pass of the loop as a type-0 Standard MIDI File, like a take: the
-tempo, 4/4 time, and an end exactly one loop long so a DAW can loop it. Each
+tempo, the loop's time (4/4 unless it has another number of beats to a
+bar), and an end exactly one loop long so a DAW can loop it. Each
 sound the loop was played on has its own channel, set to its General MIDI
 program, from channel 1 in the order the sounds were first played, skipping
 channel 10 for drums, as takes do. Each sample set has a channel of its own
@@ -48,7 +49,10 @@ export const loopToMidi = (
   notes: readonly LoopNote[],
   loopTicks: number,
   tempo: number,
-  selected?: NoteSound
+  {
+    selected,
+    beatsPerBar = BEATS_PER_BAR,
+  }: { selected?: NoteSound; beatsPerBar?: number } = {}
 ): Uint8Array => {
   const keys = selected ?? PIANO
   const played = soundsOf(notes, keys)
@@ -73,6 +77,7 @@ export const loopToMidi = (
     name: 'tPiano',
     end: loopTicks,
     format: 0,
+    timeSignature: [beatsPerBar, 4],
   })
 }
 

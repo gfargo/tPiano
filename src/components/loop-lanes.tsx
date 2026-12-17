@@ -1,7 +1,8 @@
 import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
-import { BAR_TICKS, BEATS_PER_BAR, type LoopNote } from '../looper.js'
+import { barTicksFor, BEATS_PER_BAR, type LoopNote } from '../looper.js'
 import { octaveOf } from '../notes.js'
+import { ink } from '../theme.js'
 
 /**
 A note as the lanes draw it: its pitch, where it starts, and whether it is
@@ -33,6 +34,10 @@ export type LoopLanesProps = {
   Most rows to use. Notes are split into lanes by octave, highest on top.
   */
   lanes: number
+  /**
+  Beats to a bar of the loop. Default 4.
+  */
+  beatsPerBar?: number
 }
 
 type Cell = {
@@ -48,9 +53,12 @@ Columns for the lane's label, such as "C4 ".
 */
 const LABEL_WIDTH = 3
 /**
-Cells per bar to try, finest first: one cell is a 1/32 note at most.
+Cells per bar to try for `beatsPerBar` beats, finest first: one cell is a
+1/32 note at most, then two cells or one to a bar.
 */
-const CELLS_PER_BAR = [32, 16, 8, 4, 2, 1]
+const cellsPerBarFor = (beatsPerBar: number): number[] => [
+  ...new Set([...[8, 4, 2, 1].map((cells) => cells * beatsPerBar), 2, 1]),
+]
 
 const NEWEST_START = '●'
 const OLDER_START = '•'
@@ -64,9 +72,10 @@ the separators and spreads its cells across the width.
 */
 const fitGrid = (
   bars: number,
-  columns: number
+  columns: number,
+  beatsPerBar: number
 ): { cells: number; perBar: number | undefined } => {
-  const perBar = CELLS_PER_BAR.find(
+  const perBar = cellsPerBarFor(beatsPerBar).find(
     (cells) => bars * (cells + 1) + 1 <= columns
   )
   return perBar === undefined
@@ -135,15 +144,16 @@ export const layoutLoopLanes = ({
   recording = false,
   width,
   lanes,
+  beatsPerBar = BEATS_PER_BAR,
 }: LoopLanesProps): Cell[][] => {
   if (loopTicks <= 0 || lanes < 1 || width <= LABEL_WIDTH + 2) {
     return []
   }
 
-  const bars = Math.max(1, Math.round(loopTicks / BAR_TICKS))
-  const { cells, perBar } = fitGrid(bars, width - LABEL_WIDTH)
+  const bars = Math.max(1, Math.round(loopTicks / barTicksFor(beatsPerBar)))
+  const { cells, perBar } = fitGrid(bars, width - LABEL_WIDTH, beatsPerBar)
   const ticksPerCell = loopTicks / cells
-  const cellsPerBeat = perBar === undefined ? 1 : perBar / BEATS_PER_BAR
+  const cellsPerBeat = perBar === undefined ? 1 : perBar / beatsPerBar
   const playhead =
     position === undefined
       ? undefined
@@ -220,7 +230,7 @@ export default function LoopLanes(props: LoopLanesProps) {
                 bold={run.bold}
                 dimColor={run.dim}
                 inverse={run.inverse}
-                color={run.color}
+                color={ink(run.color)}
               >
                 {run.char}
               </Text>

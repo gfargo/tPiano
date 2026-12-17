@@ -1,26 +1,36 @@
 import test from 'ava'
 import meow from 'meow'
-import { repeatedFlagProblem, wholeNumberProblem } from '../flags.js'
+import { flagName, repeatedFlagProblem } from '../flags.js'
+import { optionProblem } from '../options.js'
 
 test('accepts whole numbers in range', (t) => {
-  t.is(wholeNumberProblem('octave', 0, 0, 7), undefined)
-  t.is(wholeNumberProblem('octave', 7, 0, 7), undefined)
+  t.is(optionProblem('octave', 0), undefined)
+  t.is(optionProblem('octave', 7), undefined)
 })
 
 test('rejects numbers that are not whole, not numbers or out of range', (t) => {
   for (const value of [NaN, 2.5, -1, 8, Infinity]) {
     t.is(
-      wholeNumberProblem('octave', value, 0, 7),
+      optionProblem('octave', value),
       '--octave must be a whole number from 0 to 7'
     )
   }
 })
 
 test('the tempo flag uses the loop tempo range', (t) => {
-  t.is(wholeNumberProblem('tempo', 40, 40, 240), undefined)
+  t.is(optionProblem('tempo', 40), undefined)
   t.is(
-    wholeNumberProblem('tempo', 300, 40, 240),
+    optionProblem('tempo', 300),
     '--tempo must be a whole number from 40 to 240'
+  )
+})
+
+test('a flag is named as it is typed', (t) => {
+  t.is(flagName('sliceMode'), '--slice-mode')
+  t.is(flagName('tempo'), '--tempo')
+  t.is(
+    optionProblem('sliceMode', 'loud'),
+    '--slice-mode must be one of: pitched, keys'
   )
 })
 

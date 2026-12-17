@@ -65,12 +65,10 @@ export const saveLoop = (
     base = freeBase(directory, 'tpiano-loop', ['.mid', '.wav'])
     fs.writeFileSync(
       path.join(directory, `${base}.mid`),
-      loopToMidi(
-        loop.notes,
-        loop.loopTicks,
-        loop.tempo,
-        noteSoundOf(sound, sampled)
-      ),
+      loopToMidi(loop.notes, loop.loopTicks, loop.tempo, {
+        selected: noteSoundOf(sound, sampled),
+        beatsPerBar: looper.beatsPerBar,
+      }),
       { flag: 'wx' }
     )
   } catch (error) {

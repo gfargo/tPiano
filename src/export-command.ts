@@ -198,7 +198,10 @@ export const runExport = ({
   try {
     const bytes =
       format === 'mid'
-        ? loopToMidi(exported.notes, loop.loopTicks, loop.tempo, selected)
+        ? loopToMidi(exported.notes, loop.loopTicks, loop.tempo, {
+            selected,
+            beatsPerBar: loop.beatsPerBar,
+          })
         : loopToWav(exported, sound, samples, {
             sampled: sampled?.instrument,
             sets,

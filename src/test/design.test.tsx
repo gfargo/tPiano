@@ -294,6 +294,7 @@ const LOOP: KeptLoop = {
   tempo: 110,
   quantize: 'off',
   click: false,
+  beatsPerBar: 4,
   loopTicks: BAR_TICKS * 2,
   layers: [
     [

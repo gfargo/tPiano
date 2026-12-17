@@ -86,3 +86,15 @@ test('draws nothing without a loop or room', (t) => {
   // An empty loop still shows its grid.
   t.is(layoutLoopLanes({ ...base, notes: [], loopTicks: BAR_TICKS }).length, 1)
 })
+
+test('in 3/4, a bar line every 3 beats', (t) => {
+  const rows = layoutLoopLanes({
+    notes: [note(midiFor('C', 4), 0)],
+    loopTicks: 2 * 3 * PPQ,
+    beatsPerBar: 3,
+    position: undefined,
+    width: 40,
+    lanes: 1,
+  })
+  t.is(text(rows[0]!), 'C4 │•   ·   ·   │·   ·   ·   │')
+})

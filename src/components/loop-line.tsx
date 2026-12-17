@@ -3,6 +3,7 @@ import { Text } from '@gfargo/tsoundkit/ink'
 import { barWait, barWaitChoices, type BarWait } from '@gfargo/tsoundkit/sync'
 import { firstFitting, textWidth } from '../fit.js'
 import type { Looper, LooperState, Quantize } from '../looper.js'
+import { ink } from '../theme.js'
 
 /**
 What the loop line shows, read from the looper when the app draws.
@@ -249,10 +250,10 @@ export default function LoopLine({ view, width }: LoopLineProps) {
   const { mark, color, text, textColor, dim } = loopLineParts(view, width)
   return (
     <Text wrap="truncate-end">
-      <Text bold color={color}>
+      <Text bold color={ink(color)}>
         {mark}
       </Text>
-      <Text color={textColor}>{` ${text}`}</Text>
+      <Text color={ink(textColor)}>{` ${text}`}</Text>
       <Text>{dim === '' ? '' : '  '}</Text>
       <Text dimColor>{dim}</Text>
     </Text>

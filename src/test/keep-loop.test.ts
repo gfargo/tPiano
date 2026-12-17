@@ -139,6 +139,7 @@ test('opening a kept loop and changing nothing writes nothing', async (t) => {
     tempo: 60,
     quantize: 'off' as const,
     click: true,
+    beatsPerBar: 4,
     loopTicks: BAR_TICKS,
     layers: [[{ midi: 62, tick: 96, length: 48, velocity: 80 }]],
   }
@@ -184,6 +185,7 @@ const KEPT = {
   tempo: 60,
   quantize: 'off' as const,
   click: true,
+  beatsPerBar: 4,
   loopTicks: BAR_TICKS,
   layers: [[{ midi: 62, tick: 96, length: 48, velocity: 80 }]],
 }

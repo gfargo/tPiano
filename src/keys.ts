@@ -2,16 +2,31 @@ import {
   formatBinding,
   keyMap,
   type ActionKeys,
+  type KeyBinding,
   type KeyMap,
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
-import { KEY_OFFSETS } from './notes.js'
+import {
+  currentLayout,
+  keyAt,
+  keyLabel,
+  keyLabels,
+  noteKeys,
+  plainOnly,
+  type Layout,
+} from './layout.js'
+
+/**
+The places of the white and the black note keys, by the QWERTY key there.
+*/
+const WHITE_PLACES = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'"]
+const BLACK_PLACES = ['w', 'e', 't', 'y', 'u', 'o', 'p']
 
 /**
 The keys tPiano shares with tDrums and tBand, from tSoundKit's key map.
 Space plays and stops the loop, as in the other apps; the sustain pedal is
-on N. `?` also opens the help unshifted, as `/`, the way it always has here.
+on N (in its place on other layouts). `?` also opens the help unshifted, as `/`, the way it always has here.
 ` opens the sample sets and * snaps the loop to the grid, both shared
 keys.
 */
@@ -43,38 +58,64 @@ export const LOOP_ACTIONS: ReadonlySet<SharedAction> = new Set([
 ])
 
 /**
-The keys only tPiano has, which must stay clear of the shared ones.
+The keys of some places in a layout, for a binding: those the layout uses.
 */
-export const APP_KEYS: Record<string, ActionKeys> = {
-  notes: {
-    keys: Object.keys(KEY_OFFSETS).map((char) => ({ char, shift: false })),
-    label: 'Play notes',
-  },
-  accent: {
-    keys: Object.keys(KEY_OFFSETS).map((char) => ({ char, shift: true })),
-    label: 'Play a note louder',
-  },
-  pedal: { keys: [{ char: 'n', shift: false }], label: 'Sustain pedal' },
-  octave: {
-    keys: [
-      { char: 'z' },
-      { char: 'x' },
-      { char: '[' },
-      { char: ']' },
-      { name: 'down' },
-      { name: 'up' },
-    ],
-    label: 'Octave down / up',
-  },
-  octaves: {
-    keys: [{ name: 'left' }, { name: 'right' }],
-    label: 'Show fewer / more octaves',
-  },
-  mute: { keys: [{ char: 'm' }], label: 'Mute' },
-  roll: { keys: [{ char: 'r' }], label: 'Piano roll layout' },
-  take: { keys: [{ char: 'c' }], label: 'Record a take as MIDI' },
-  sound: { keys: [{ char: 'v' }], label: 'Next sound' },
+const bindingsAt = (
+  places: readonly string[],
+  layout: Layout,
+  shift?: boolean
+): KeyBinding[] =>
+  places
+    .filter((place) => keyAt(place, layout) !== undefined)
+    .map((place) => {
+      const plain = shift ?? (plainOnly(place, layout) ? false : undefined)
+      return {
+        char: keyAt(place, layout)!,
+        ...(plain !== undefined && { shift: plain }),
+      }
+    })
+
+/**
+The keys only tPiano has, in a keyboard layout, which must stay clear of
+the shared ones. They sit in the same places on every layout.
+*/
+export const appKeys = (
+  layout: Layout = currentLayout()
+): Record<string, ActionKeys> => {
+  const notes = Object.keys(noteKeys(layout))
+  return {
+    notes: {
+      keys: notes.map((char) => ({ char, shift: false })),
+      label: 'Play notes',
+    },
+    accent: {
+      keys: notes.map((char) => ({ char, shift: true })),
+      label: 'Play a note louder',
+    },
+    pedal: { keys: bindingsAt(['n'], layout, false), label: 'Sustain pedal' },
+    octave: {
+      keys: [
+        ...bindingsAt(['z', 'x', '[', ']'], layout),
+        { name: 'down' },
+        { name: 'up' },
+      ],
+      label: 'Octave down / up',
+    },
+    octaves: {
+      keys: [{ name: 'left' }, { name: 'right' }],
+      label: 'Show fewer / more octaves',
+    },
+    mute: { keys: bindingsAt(['m'], layout), label: 'Mute' },
+    roll: { keys: bindingsAt(['r'], layout), label: 'Piano roll layout' },
+    take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
+    sound: { keys: bindingsAt(['v'], layout), label: 'Next sound' },
+  }
 }
+
+/**
+TPiano's own keys on a QWERTY keyboard, as tSoundKit knows them.
+*/
+export const APP_KEYS: Record<string, ActionKeys> = appKeys('qwerty')
 
 /**
 A row of the help screen: tPiano's own keys as written, or shared actions
@@ -109,14 +150,33 @@ the pedal works in this terminal.
 */
 export const PEDAL_TEXT = 'sustain pedal'
 
-export const HELP_GROUPS: readonly HelpGroup[] = [
+/**
+The keys in some places, as the help writes them in a layout.
+*/
+const named = (places: readonly string[], layout: Layout): string =>
+  keyLabels(places, layout)
+
+/**
+The help screen's groups, with tPiano's own keys as a layout types them.
+*/
+export const helpGroups = (
+  layout: Layout = currentLayout()
+): readonly HelpGroup[] => [
   {
     title: 'Play',
     rows: [
-      { keys: "A S D F G H J K L ; '", text: 'play notes (Shift: louder)' },
-      { keys: 'W E T Y U O P', text: 'play the sharps' },
-      { keys: 'N', text: PEDAL_TEXT },
-      { keys: 'Z X  [ ]  or  ↓ ↑', text: 'octave down / up' },
+      {
+        keys: named(WHITE_PLACES, layout),
+        text: 'play notes (Shift: louder)',
+      },
+      { keys: named(BLACK_PLACES, layout), text: 'play the sharps' },
+      { keys: named(['n'], layout), text: PEDAL_TEXT },
+      {
+        keys: [named(['z', 'x'], layout), named(['[', ']'], layout), 'or  ↓ ↑']
+          .filter((group) => group !== '')
+          .join('  '),
+        text: 'octave down / up',
+      },
       { keys: '← →', text: 'show fewer / more octaves' },
     ],
   },
@@ -151,9 +211,12 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
   {
     title: 'More',
     rows: [
-      { keys: 'R', text: 'piano roll: auto, below, beside or off' },
       {
-        keys: 'M  C  V',
+        keys: named(['r'], layout),
+        text: 'piano roll: auto, below, beside or off',
+      },
+      {
+        keys: ['m', 'c', 'v'].map((place) => named([place], layout)).join('  '),
         text: 'mute, record or save a take, next sound',
       },
       { keys: [['sampleSets']], text: 'play a sample set from tSampler' },
@@ -164,6 +227,28 @@ export const HELP_GROUPS: readonly HelpGroup[] = [
     ],
   },
 ]
+
+/**
+The help screen's groups on a QWERTY keyboard.
+*/
+export const HELP_GROUPS: readonly HelpGroup[] = helpGroups('qwerty')
+
+/**
+The footer's words for the main keys, as a keyboard layout types them:
+`A–' play  W–P sharps  N pedal  Z X octave  ? help` on QWERTY, and the
+narrow window's few.
+*/
+export const footerText = (
+  layout: Layout = currentLayout()
+): { full: string; narrow: string } => {
+  const label = (place: string) => keyLabel(place, layout)!
+  const highest = Object.keys(noteKeys(layout)).at(-1)!.toUpperCase()
+  const keys = `${label('n')} pedal  ${keyLabels(['z', 'x'], layout)} octave  ? help`
+  return {
+    full: `${label('a')}–${highest} play  ${label('w')}–${label('p')} sharps  ${keys}`,
+    narrow: keys,
+  }
+}
 
 /**
 The first key of a shared action, as the help writes it.
@@ -184,7 +269,7 @@ export const helpSections = ({
 }: { quantize?: Quantize; pedal?: string } = {}): Array<
   [string, Array<[string, string]>]
 > =>
-  HELP_GROUPS.map(({ title, rows }) => [
+  helpGroups().map(({ title, rows }) => [
     title,
     rows.map(({ keys, text }): [string, string] => [
       typeof keys === 'string'

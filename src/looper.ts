@@ -58,9 +58,28 @@ Ticks per quarter note, as in tBand.
 */
 export const PPQ = 96
 
+/**
+Beats to a bar, unless the beatsPerBar setting or a kept loop says
+otherwise: 4/4.
+*/
 export const BEATS_PER_BAR = 4
 
-export const BAR_TICKS = PPQ * BEATS_PER_BAR
+/**
+The fewest and most beats to a bar a loop can have. 6/8 is 6 beats of
+eighths at twice the tempo.
+*/
+export const MIN_BEATS_PER_BAR = 2
+export const MAX_BEATS_PER_BAR = 7
+
+/**
+Ticks in a bar of `beatsPerBar` beats.
+*/
+export const barTicksFor = (beatsPerBar: number): number => PPQ * beatsPerBar
+
+/**
+Ticks in a bar of 4/4.
+*/
+export const BAR_TICKS = barTicksFor(BEATS_PER_BAR)
 
 export const MIN_TEMPO = 40
 export const MAX_TEMPO = 240
@@ -100,6 +119,11 @@ export type LoopSettings = {
   0 turns note-by-note undo off.
   */
   undoNotes?: number
+  /**
+  Beats to a bar for a new loop: the click's accent, the bars it closes on
+  and the bar lines it's drawn with. Default 4.
+  */
+  beatsPerBar?: number
 }
 
 /**
@@ -319,6 +343,11 @@ export class Looper {
   quantize: Quantize = 'off'
   metronome = true
   /**
+  Beats to a bar of this loop: a kept loop's own, or the start's for a new
+  one.
+  */
+  beatsPerBar = BEATS_PER_BAR
+  /**
   With sound muted, nothing is scheduled but the loop keeps time.
   */
   muted = false
@@ -371,6 +400,10 @@ export class Looper {
   last, so they can be brought back. The notes themselves are in `history`.
   */
   private takenBack: TakenBack[] = []
+  /**
+  Beats to a bar a new loop starts with, after the loop is cleared.
+  */
+  private readonly startBeatsPerBar: number
 
   constructor(
     private readonly engine: LoopEngine,
@@ -379,6 +412,8 @@ export class Looper {
     this.tempo = clampTempo(settings.tempo ?? this.tempo)
     this.quantize = settings.quantize ?? this.quantize
     this.metronome = settings.metronome ?? this.metronome
+    this.startBeatsPerBar = settings.beatsPerBar ?? BEATS_PER_BAR
+    this.beatsPerBar = this.startBeatsPerBar
     this.history = new UndoHistory(settings.undoNotes)
     engine.onBlock = (from, to) => {
       this.block(from, to)
@@ -449,8 +484,15 @@ export class Looper {
     return this.loopTicks > 0
   }
 
+  /**
+  Ticks in one of this loop's bars.
+  */
+  get barTicks(): number {
+    return barTicksFor(this.beatsPerBar)
+  }
+
   get bars(): number {
-    return this.loopTicks / BAR_TICKS
+    return this.loopTicks / this.barTicks
   }
 
   /**
@@ -485,8 +527,8 @@ export class Looper {
 
     const beats = Math.floor(tick / PPQ)
     return {
-      bar: Math.floor(beats / BEATS_PER_BAR) + 1,
-      beat: wrap(beats, BEATS_PER_BAR) + 1,
+      bar: Math.floor(beats / this.beatsPerBar) + 1,
+      beat: wrap(beats, this.beatsPerBar) + 1,
     }
   }
 
@@ -516,7 +558,7 @@ export class Looper {
   Length of the first loop so far, in bars, rounded up, as it is heard.
   */
   recordedBars(frame = this.heard): number {
-    return Math.max(1, Math.ceil(this.tickAt(frame) / BAR_TICKS))
+    return Math.max(1, Math.ceil(this.tickAt(frame) / this.barTicks))
   }
 
   /**
@@ -525,7 +567,7 @@ export class Looper {
   it is heard, so that is where this counts to.
   */
   closingBars(frame = this.heard): number {
-    return Math.max(1, Math.round(this.tickAt(frame) / BAR_TICKS))
+    return Math.max(1, Math.round(this.tickAt(frame) / this.barTicks))
   }
 
   setTempo(tempo: number): void {
@@ -887,14 +929,15 @@ export class Looper {
       tempo: clampTempo(this.tempo),
       quantize: this.quantize,
       click: this.metronome,
+      beatsPerBar: this.beatsPerBar,
       loopTicks: this.loopTicks,
       layers,
     }
   }
 
   /**
-  Open a kept loop in place of this one, stopped, with its tempo, grid and
-  click. Its notes can be taken back newest first, as if just recorded.
+  Open a kept loop in place of this one, stopped, with its tempo, grid,
+  click and beats to a bar. Its notes can be taken back newest first, as if just recorded.
   With `keepTempo`, as when following another app's tempo, the loop plays
   at the tempo there is now.
   */
@@ -903,6 +946,7 @@ export class Looper {
     this.forgetTakenBack()
     this.recording = undefined
     this.stop()
+    this.beatsPerBar = loop.beatsPerBar
     this.loopTicks = loop.loopTicks
     this.layers = loop.layers.map((layer) => ({
       notes: layer.map((note) => ({ ...note, cycle: -1 })),
@@ -1055,7 +1099,8 @@ export class Looper {
   }
 
   /**
-  Forget the loop: every layer and its length.
+  Forget the loop: every layer and its length. A new loop has the beats to
+  a bar the start had.
   */
   clear(): void {
     this.held.clear()
@@ -1064,6 +1109,7 @@ export class Looper {
     this.stop()
     this.layers = []
     this.loopTicks = 0
+    this.beatsPerBar = this.startBeatsPerBar
     this.changed()
   }
 
@@ -1083,7 +1129,7 @@ export class Looper {
 
   private closeFirstLoop(heard: number): void {
     const end = this.tickAt(heard)
-    const loop = this.closingBars(heard) * BAR_TICKS
+    const loop = this.closingBars(heard) * this.barTicks
     this.finishHeld(heard)
     this.loopTicks = loop
     for (const note of this.recording?.notes ?? []) {
@@ -1336,8 +1382,8 @@ export class Looper {
     }
 
     // Bars line up when both count the same beats to a bar; otherwise beats.
-    const unit = this.grid.beatsPerBar === BEATS_PER_BAR ? 'bar' : 'beat'
-    const unitTicks = unit === 'bar' ? BAR_TICKS : PPQ
+    const unit = this.grid.beatsPerBar === this.beatsPerBar ? 'bar' : 'beat'
+    const unitTicks = unit === 'bar' ? this.barTicks : PPQ
     const tick = this.scheduledTick ?? this.tickAt(start)
     const line = Math.ceil(tick / unitTicks) * unitTicks
     const frame = this.frameAt(line)
@@ -1383,7 +1429,7 @@ export class Looper {
 
     if (this.metronome || this.state === 'armed') {
       for (const { beat, accent } of beatsBetween(fromTick, toTick, {
-        beatsPerBar: BEATS_PER_BAR,
+        beatsPerBar: this.beatsPerBar,
         ticksPerBeat: PPQ,
       })) {
         this.engine.scheduleClick(Math.round(this.frameAt(beat * PPQ)), accent)

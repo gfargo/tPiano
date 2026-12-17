@@ -2,7 +2,8 @@ import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { textWidth } from '../fit.js'
 import {
-  BAR_TICKS,
+  barTicksFor,
+  BEATS_PER_BAR,
   PPQ,
   quantizeTicks,
   type LoopNote,
@@ -16,6 +17,7 @@ import {
   LOWEST_MIDI,
   noteLabel,
 } from '../notes.js'
+import { ink } from '../theme.js'
 
 /**
 A note as the roll draws it: its pitch, where it starts, how long it is,
@@ -68,6 +70,10 @@ export type PianoRollProps = {
   How hard a plain key strikes: notes struck harder are drawn as accents.
   */
   readonly plainVelocity?: number
+  /**
+  Beats to a bar of the loop: where the bar lines go. Default 4.
+  */
+  readonly beatsPerBar?: number
 }
 
 type Cell = {
@@ -89,10 +95,16 @@ Columns for a row's name, such as "C#4+ ".
 */
 export const ROLL_LABEL_WIDTH = 5
 /**
-Cells per bar to try, finest first, each a whole number of cells per beat
-from 4 down.
+Cells per bar to try for `beatsPerBar` beats, finest first: a whole number
+of cells per beat, then two cells or one to a bar.
 */
-const CELLS_PER_BAR = [64, 48, 32, 24, 16, 12, 8, 4, 2, 1]
+const cellsPerBarFor = (beatsPerBar: number): number[] => [
+  ...new Set([
+    ...[16, 12, 8, 6, 4, 3, 2, 1].map((cells) => cells * beatsPerBar),
+    2,
+    1,
+  ]),
+]
 
 /**
 Cells per bar for `bars` bars in `columns` columns: the finest that fits and,
@@ -102,9 +114,12 @@ grid sit evenly apart. Undefined when not even one cell a bar fits.
 const cellsPerBar = (
   bars: number,
   columns: number,
-  lines: number
+  lines: number,
+  beatsPerBar: number
 ): number | undefined => {
-  const fitting = CELLS_PER_BAR.filter((cells) => bars * cells <= columns)
+  const fitting = cellsPerBarFor(beatsPerBar).filter(
+    (cells) => bars * cells <= columns
+  )
   return (
     fitting.find(
       (cells) => lines === 0 || cells % lines === 0 || lines % cells === 0
@@ -189,11 +204,15 @@ const lineIn = (start: number, end: number, step: number): boolean =>
 /**
 What an empty cell shows: a bar line, a beat line, a snap line or nothing.
 */
-const gridCell = (cell: number, ticksPerCell: number, snap: number): Cell => {
+const gridCell = (
+  cell: number,
+  { ticksPerCell, barTicks }: Pick<Grid, 'ticksPerCell' | 'barTicks'>,
+  snap: number
+): Cell => {
   const start = cell * ticksPerCell
   const end = start + ticksPerCell
   const line: Cell = { char: ' ', color: 'gray', dim: true }
-  if (lineIn(start, end, BAR_TICKS)) {
+  if (lineIn(start, end, barTicks)) {
     return { ...line, char: BAR }
   }
 
@@ -285,6 +304,10 @@ How the loop spreads over the roll's columns.
 type Grid = {
   loopTicks: number
   bars: number
+  /**
+  Ticks in a bar.
+  */
+  barTicks: number
   cells: number
   ticksPerCell: number
   playhead: number | undefined
@@ -300,6 +323,7 @@ The bar numbers where they fit, and ▼ over the playhead.
 */
 const headerRow = ({
   bars,
+  barTicks,
   cells,
   ticksPerCell,
   playhead,
@@ -311,7 +335,7 @@ const headerRow = ({
   )
   let free = 0
   for (let bar = 0; bar < bars; bar++) {
-    const cell = Math.ceil((bar * BAR_TICKS) / ticksPerCell - EPSILON)
+    const cell = Math.ceil((bar * barTicks) / ticksPerCell - EPSILON)
     const number = String(bar + 1)
     if (cell < free || cell + number.length > cells) {
       continue
@@ -437,6 +461,7 @@ export const layoutPianoRoll = ({
   height,
   hint,
   plainVelocity = PLAIN_VELOCITY,
+  beatsPerBar = BEATS_PER_BAR,
 }: PianoRollProps): Cell[][] => {
   const columns = width - ROLL_LABEL_WIDTH
   if (columns < 4 || height < 2) {
@@ -444,14 +469,21 @@ export const layoutPianoRoll = ({
   }
 
   // Before there is a loop, an empty bar.
-  const loop = loopTicks > 0 ? loopTicks : BAR_TICKS
-  const bars = Math.max(1, Math.round(loop / BAR_TICKS))
+  const barTicks = barTicksFor(beatsPerBar)
+  const loop = loopTicks > 0 ? loopTicks : barTicks
+  const bars = Math.max(1, Math.round(loop / barTicks))
   const snap = quantizeTicks(quantize)
-  const perBar = cellsPerBar(bars, columns, snap > 0 ? BAR_TICKS / snap : 0)
+  const perBar = cellsPerBar(
+    bars,
+    columns,
+    snap > 0 ? barTicks / snap : 0,
+    beatsPerBar
+  )
   const cells = perBar === undefined ? columns : bars * perBar
   const shape: Grid = {
     loopTicks: loop,
     bars,
+    barTicks,
     cells,
     ticksPerCell: loop / cells,
     playhead:
@@ -464,7 +496,7 @@ export const layoutPianoRoll = ({
   const grid = Array.from({ length: cells }, (_, cell) =>
     cell === shape.playhead
       ? { char: PLAYHEAD, color: shape.playColor, bold: true }
-      : gridCell(cell, shape.ticksPerCell, snap)
+      : gridCell(cell, shape, snap)
   )
   const header = headerRow(shape)
   const rows = loopTicks > 0 ? pitchRows(notes, height - 1) : []
@@ -522,7 +554,7 @@ export default function PianoRoll(props: PianoRollProps) {
                 bold={run.bold}
                 dimColor={run.dim}
                 inverse={run.inverse}
-                color={run.color}
+                color={ink(run.color)}
               >
                 {run.char}
               </Text>

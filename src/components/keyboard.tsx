@@ -4,12 +4,13 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import {
   isBlackKey,
   isInRange,
-  KEY_OFFSETS,
   keyForMidi,
   midiFor,
   noteName,
   octaveOf,
 } from '../notes.js'
+import { noteKeys } from '../layout.js'
+import { ink, paper } from '../theme.js'
 
 /**
 Width of one white key, including its left border.
@@ -133,14 +134,15 @@ const lastDrawn = (startOctave: number, octaves: number): number =>
 /**
 Notes the computer keys play that lie past the right edge of the drawn
 keyboard, lowest first. A narrow window shows one octave, so L, ; and '
-(and O, P) can play notes that aren't on screen.
+(and O, P), or the keys in their places, can play notes that aren't on
+screen.
 */
 export const notesPastEdge = (
   startOctave: number,
   octaves: number,
   playOctave: number
 ): number[] =>
-  Object.values(KEY_OFFSETS)
+  Object.values(noteKeys())
     .map((offset) => midiFor('C', playOctave) + offset)
     .filter((midi) => midi > lastDrawn(startOctave, octaves) && isInRange(midi))
     .toSorted((a, b) => a - b)
@@ -288,6 +290,22 @@ const sameStyle = (a: Cell, b: Cell) =>
   a.bold === b.bold &&
   a.inverse === b.inverse
 
+/**
+A cell's colours in the current theme. Text on a key keeps the key's own
+colours, white and black, in either theme; text on the terminal's own
+background, like the octave markers, follows the theme.
+*/
+export const cellColors = ({
+  color,
+  backgroundColor,
+}: Pick<Cell, 'color' | 'backgroundColor'>): {
+  color?: string
+  backgroundColor?: string
+} =>
+  backgroundColor === undefined
+    ? { color: ink(color) }
+    : { color, backgroundColor: paper(backgroundColor) }
+
 function Row({ cells }: { readonly cells: Cell[] }) {
   const runs: Cell[] = []
   for (const cell of cells) {
@@ -306,8 +324,7 @@ function Row({ cells }: { readonly cells: Cell[] }) {
           key={index}
           bold={run.bold}
           inverse={run.inverse}
-          color={run.color}
-          backgroundColor={run.backgroundColor}
+          {...cellColors(run)}
         >
           {run.char}
         </Text>

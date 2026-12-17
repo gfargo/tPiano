@@ -1,26 +1,39 @@
 import path from 'node:path'
-import { commandProblem } from '@gfargo/tsoundkit/players'
-import { parseQuantize, quantizeProblem } from '@gfargo/tsoundkit/quantize'
+import { parseQuantize, quantizeReason } from '@gfargo/tsoundkit/quantize'
 import {
+  latencyProblem,
   loadSettings,
   mergeOptions,
+  rangeCheck,
   settingsPath,
+  SHARED_SETTING_CHECKS,
   SHARED_SETTINGS,
+  type SettingCheck,
+  type SettingChecks,
   type SettingValues,
   updateSettings,
 } from '@gfargo/tsoundkit/settings'
-import { DEFAULT_UNDO_STEPS, undoBudgetProblem } from '@gfargo/tsoundkit/undo'
+import { DEFAULT_UNDO_STEPS, undoBudgetReason } from '@gfargo/tsoundkit/undo'
 import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
-  rollProblem,
-  secondsProblem,
-  sliceModeProblem,
-  slicesProblem,
-  soundProblem,
-  wholeNumberProblem,
+  flagName,
+  oneOf,
+  rollReason,
+  secondsCheck,
+  sliceModeReason,
+  slicesReason,
+  soundReason,
 } from './flags.js'
-import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
+import { LAYOUTS, type Layout } from './layout.js'
+import {
+  BEATS_PER_BAR,
+  MAX_BEATS_PER_BAR,
+  MAX_TEMPO,
+  MIN_BEATS_PER_BAR,
+  MIN_TEMPO,
+  type Quantize,
+} from './looper.js'
 import {
   ACCENT_VELOCITY,
   MAX_OCTAVE,
@@ -28,16 +41,12 @@ import {
   PLAIN_VELOCITY,
 } from './notes.js'
 import type { RollSetting } from './roll-layout.js'
+import { THEMES, type Theme } from './theme.js'
 
 /**
 The name tPiano's settings folder goes by.
 */
 export const APP = 'tpiano'
-
-/**
-Most output latency, in seconds, that --latency and the settings file take.
-*/
-export const MAX_LATENCY = 2
 
 /**
 Most release, in seconds, that the settings file takes.
@@ -53,6 +62,7 @@ export const SETTINGS = {
   octave: 'number',
   octaves: 'number',
   tempo: 'number',
+  beatsPerBar: 'number',
   quantize: 'string',
   click: 'boolean',
   undo: 'number',
@@ -65,6 +75,8 @@ export const SETTINGS = {
   accentVelocity: 'number',
   exportFolder: 'string',
   release: 'number',
+  layout: 'string',
+  theme: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -73,6 +85,10 @@ export type Options = {
   octave: number
   octaves: number
   tempo: number
+  /**
+  Beats to a bar of a new loop.
+  */
+  beatsPerBar: number
   quantize: Quantize
   click: boolean
   undo: number
@@ -109,6 +125,14 @@ export type Options = {
   in seconds, in place of each sound's own.
   */
   release?: number
+  /**
+  The computer keyboard's layout, so the keys stay in their places.
+  */
+  layout: Layout
+  /**
+  The colours: `dark` for a dark terminal, `light` for a white or pale one.
+  */
+  theme: Theme
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -125,6 +149,7 @@ export const DEFAULT_OPTIONS: Options = {
   octave: 4,
   octaves: 2,
   tempo: 96,
+  beatsPerBar: BEATS_PER_BAR,
   quantize: 'off',
   click: true,
   undo: DEFAULT_UNDO_STEPS,
@@ -134,100 +159,84 @@ export const DEFAULT_OPTIONS: Options = {
   mute: false,
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
+  layout: 'qwerty',
+  theme: 'dark',
 }
 
-/**
-The checks for settings that hold one of a few words or a name.
-*/
-const WORD_CHECKS = {
-  roll: rollProblem,
-  sound: soundProblem,
-  slices: slicesProblem,
-  sliceMode: sliceModeProblem,
-} as const
-
-type WordSetting = keyof typeof WORD_CHECKS
-
-const isWordSetting = (name: keyof Settings): name is WordSetting =>
-  Object.hasOwn(WORD_CHECKS, name)
+const wholeNumber = (min: number, max: number) =>
+  rangeCheck(min, max, { wholeNumber: true })
 
 /**
-Why an option's value can't be used, named after the flag, or nothing when
-it is fine or not set.
+Why each setting's value can't be used, worded to follow its name, such as
+`must be a whole number from 40 to 240`. The settings file and the flags go
+through the same checks, so they always agree: `loadSettings` puts the
+setting's name and the file in front, and `optionProblem` the flag. The
+commands and the latency are checked as every tSoundKit app checks them.
 */
-export const optionProblem = (
-  name: keyof Settings,
-  value: Settings[keyof Settings]
+export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
+  ...SHARED_SETTING_CHECKS,
+  octave: wholeNumber(MIN_OCTAVE, MAX_OCTAVE),
+  octaves: wholeNumber(1, 4),
+  tempo: wholeNumber(MIN_TEMPO, MAX_TEMPO),
+  beatsPerBar: wholeNumber(MIN_BEATS_PER_BAR, MAX_BEATS_PER_BAR),
+  quantize: quantizeReason,
+  undo: undoBudgetReason,
+  roll: rollReason,
+  sound: soundReason,
+  slices: slicesReason,
+  sliceMode: sliceModeReason,
+  velocity: wholeNumber(1, 127),
+  accentVelocity: wholeNumber(1, 127),
+  exportFolder: (value) =>
+    path.isAbsolute(value)
+      ? undefined
+      : 'must be a full path, starting from the top of the disk',
+  release: secondsCheck(MAX_RELEASE),
+  layout: oneOf(LAYOUTS),
+  theme: oneOf(THEMES),
+}
+
+type SettingName = keyof typeof SETTINGS
+
+const checkFor = (name: SettingName): SettingCheck<unknown> | undefined =>
+  SETTING_CHECKS[name] as SettingCheck<unknown> | undefined
+
+/**
+The checks the settings file goes through: a word left blank in the file
+would be taken as not set and pass every check, so it is turned down first.
+*/
+const FILE_CHECKS = Object.fromEntries(
+  (Object.keys(SETTINGS) as SettingName[]).map((name) => {
+    const check = checkFor(name)
+    return [
+      name,
+      SETTINGS[name] === 'string'
+        ? (value: string) => (value.trim() === '' ? 'is empty' : check?.(value))
+        : check,
+    ]
+  })
+) as SettingChecks<typeof SETTINGS>
+
+/**
+Why an option's value can't be used, named after the flag, such as
+`--slice-mode must be one of: pitched, keys`, or nothing when it is fine or
+not set.
+*/
+export const optionProblem = <K extends SettingName>(
+  name: K,
+  value: Settings[K]
 ): string | undefined => {
   if (value === undefined) {
     return undefined
   }
 
-  if (isWordSetting(name)) {
-    return WORD_CHECKS[name](value as string)
+  if (name === 'latency') {
+    return latencyProblem(value as number)
   }
 
-  switch (name) {
-    case 'octave': {
-      return wholeNumberProblem(name, value as number, MIN_OCTAVE, MAX_OCTAVE)
-    }
-
-    case 'octaves': {
-      return wholeNumberProblem(name, value as number, 1, 4)
-    }
-
-    case 'tempo': {
-      return wholeNumberProblem(name, value as number, MIN_TEMPO, MAX_TEMPO)
-    }
-
-    case 'undo': {
-      return undoBudgetProblem(value as number)
-    }
-
-    case 'quantize': {
-      return quantizeProblem(value)
-    }
-
-    case 'velocity':
-    case 'accentVelocity': {
-      return wholeNumberProblem(name, value as number, 1, 127)
-    }
-
-    case 'exportFolder': {
-      return path.isAbsolute(value as string)
-        ? undefined
-        : `--${name} must be a full path, starting from the top of the disk`
-    }
-
-    case 'latency': {
-      return secondsProblem(name, value as number, MAX_LATENCY)
-    }
-
-    case 'release': {
-      return secondsProblem(name, value as number, MAX_RELEASE)
-    }
-
-    case 'stream':
-    case 'player': {
-      return commandProblem(`--${name}`, value as string)
-    }
-
-    case 'output':
-    case 'mute':
-    case 'click': {
-      return undefined
-    }
-  }
+  const reason = checkFor(name)?.(value)
+  return reason === undefined ? undefined : `${flagName(name)} ${reason}`
 }
-
-/**
-The flag a problem names a setting by: as it's typed, such as --slice-mode
-for sliceMode, unless the problem names it as the setting is spelt.
-*/
-const flagIn = (problem: string, name: string): string =>
-  problem.includes(`--${name}`)
-    ? `--${name}`
-    : `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)}`
 
 const nonEmpty = (value: string | undefined): string | undefined =>
   value === undefined || value.trim() === '' ? undefined : value
@@ -275,26 +284,10 @@ export const resolveOptions = ({
   environment = {},
   file = settingsPath(APP),
 }: OptionSources): ResolvedOptions => {
-  const loaded = loadSettings(file, SETTINGS)
-  const fileProblems = [...loaded.problems]
-  const fromFile: Settings = {}
-  for (const [name, value] of Object.entries(loaded.values) as Array<
-    [keyof Settings, Settings[keyof Settings]]
-  >) {
-    // A blank string would be taken as not set and pass every check, so it
-    // is skipped here rather than stored.
-    const problem =
-      typeof value === 'string' && nonEmpty(value) === undefined
-        ? `--${name} was empty`
-        : optionProblem(name, value)
-    if (problem === undefined) {
-      Object.assign(fromFile, { [name]: value })
-    } else {
-      fileProblems.push(
-        `${problem.replace(flagIn(problem, name), () => `"${name}" in ${file}`)}, so it was skipped`
-      )
-    }
-  }
+  const { values: fromFile, problems } = loadSettings(file, SETTINGS, {
+    checks: FILE_CHECKS,
+  })
+  const fileProblems = [...problems]
 
   const fromEnvironment: Settings = {
     stream: nonEmpty(environment['TPIANO_STREAM']),
@@ -311,11 +304,15 @@ export const resolveOptions = ({
       Object.entries(typed) as Array<[keyof Settings, Settings[keyof Settings]]>
     ).map(([name, value]) => optionProblem(name, value)),
     // The environment's commands are checked as their own.
-    ...(['stream', 'player'] as const).map((name) =>
-      typed[name] === undefined
-        ? commandProblem(`TPIANO_${name.toUpperCase()}`, fromEnvironment[name])
-        : undefined
-    ),
+    ...(['stream', 'player'] as const).map((name) => {
+      const command =
+        typed[name] === undefined ? fromEnvironment[name] : undefined
+      const reason =
+        command === undefined ? undefined : SHARED_SETTING_CHECKS[name](command)
+      return reason === undefined
+        ? undefined
+        : `TPIANO_${name.toUpperCase()} ${reason}`
+    }),
   ].filter((problem) => problem !== undefined)
   // Each layer holds only values that were checked, and tPiano stops on a
   // flag that failed, so every value here can be used. A grid can be typed

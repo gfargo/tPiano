@@ -1,72 +1,63 @@
 import { isSetName } from '@gfargo/tsoundkit/sample-sets'
 import { isSampleMode, SAMPLE_MODES } from './audio/sample-sets.js'
-import { isSound, SOUNDS } from './audio/sounds.js'
-import { isRollSetting, ROLL_SETTINGS } from './roll-layout.js'
+import { SOUNDS } from './audio/sounds.js'
+import { ROLL_SETTINGS } from './roll-layout.js'
 
 /**
-Checks a whole-number flag. Returns why it can't be used, or nothing when it
-is fine.
+A check for a setting or flag that holds one of a few words. Returns why a
+value can't be used, worded to follow its name, such as `must be one of:
+auto, below, beside, off`, or nothing when it is fine.
 */
-export const wholeNumberProblem = (
-  name: string,
-  value: number,
-  min: number,
-  max: number
-): string | undefined =>
-  Number.isSafeInteger(value) && value >= min && value <= max
-    ? undefined
-    : `--${name} must be a whole number from ${min} to ${max}`
+export const oneOf =
+  (choices: readonly string[]) =>
+  (value: string): string | undefined =>
+    choices.includes(value)
+      ? undefined
+      : `must be one of: ${choices.join(', ')}`
 
 /**
-Checks --roll. Returns why it can't be used, or nothing when it is fine or
-not set.
+Why --roll can't be used, worded to follow its name, or nothing when it is
+fine.
 */
-export const rollProblem = (value: string | undefined): string | undefined =>
-  value === undefined || isRollSetting(value)
-    ? undefined
-    : `--roll must be ${ROLL_SETTINGS.slice(0, -1).join(', ')} or ${ROLL_SETTINGS.at(-1)!}`
+export const rollReason = oneOf(ROLL_SETTINGS)
 
 /**
-Checks --sound. Returns why it can't be used, or nothing when it is fine or
-not set.
+Why --sound can't be used, worded to follow its name, or nothing when it is
+fine.
 */
-export const soundProblem = (value: string | undefined): string | undefined =>
-  value === undefined || isSound(value)
-    ? undefined
-    : `--sound must be ${SOUNDS.slice(0, -1).join(', ')} or ${SOUNDS.at(-1)!}`
+export const soundReason = oneOf(SOUNDS)
 
 /**
-Checks --slices, a sample set's name. Returns why it can't be used, or
-nothing when it is fine or not set.
-*/
-export const slicesProblem = (value: string | undefined): string | undefined =>
-  value === undefined || isSetName(value)
-    ? undefined
-    : '--slices must be the name of a sample set, not a path'
-
-/**
-Checks --slice-mode. Returns why it can't be used, or nothing when it is
-fine or not set.
-*/
-export const sliceModeProblem = (
-  value: string | undefined
-): string | undefined =>
-  value === undefined || isSampleMode(value)
-    ? undefined
-    : `--slice-mode must be ${SAMPLE_MODES.join(' or ')}`
-
-/**
-Checks a flag in seconds, such as --latency. Returns why it can't be used,
+Why --slices, a sample set's name, can't be used, worded to follow its name,
 or nothing when it is fine.
 */
-export const secondsProblem = (
-  name: string,
-  value: number,
-  max: number
-): string | undefined =>
-  Number.isFinite(value) && value >= 0 && value <= max
-    ? undefined
-    : `--${name} must be a number of seconds from 0 to ${max}`
+export const slicesReason = (value: string): string | undefined =>
+  isSetName(value) ? undefined : 'must be the name of a sample set, not a path'
+
+/**
+Why --slice-mode can't be used, worded to follow its name, or nothing when
+it is fine.
+*/
+export const sliceModeReason = (value: string): string | undefined =>
+  isSampleMode(value) ? undefined : `must be one of: ${SAMPLE_MODES.join(', ')}`
+
+/**
+A check for a number of seconds from 0 to `max`, such as --release. Returns
+why a value can't be used, worded to follow its name, or nothing when it is
+fine.
+*/
+export const secondsCheck =
+  (max: number) =>
+  (value: number): string | undefined =>
+    Number.isFinite(value) && value >= 0 && value <= max
+      ? undefined
+      : `must be a number of seconds from 0 to ${max}`
+
+/**
+The flag that sets a setting, as it's typed: --slice-mode for sliceMode.
+*/
+export const flagName = (name: string): string =>
+  `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)}`
 
 /**
 What to say when the flag parser stopped on a flag typed more than once,
@@ -80,5 +71,5 @@ export const repeatedFlagProblem = (error: unknown): string | undefined => {
       : undefined
   return name === undefined
     ? undefined
-    : `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)} can be given only once`
+    : `${flagName(name)} can be given only once`
 }
