@@ -214,6 +214,20 @@ test('the release comes from the file, as seconds from 0 to 10', (t) => {
   long.remove()
 })
 
+test('the keyboard layout comes from the file, and is one tPiano knows', (t) => {
+  t.is(DEFAULT_OPTIONS.layout, 'qwerty')
+  const { file, remove } = withFile(JSON.stringify({ layout: 'azerty' }))
+  t.is(resolveOptions({ flags: {}, file }).options.layout, 'azerty')
+  remove()
+  const wrong = withFile(JSON.stringify({ layout: 'colemak' }))
+  const resolved = resolveOptions({ flags: {}, file: wrong.file })
+  t.is(resolved.options.layout, 'qwerty')
+  t.deepEqual(resolved.fileProblems, [
+    `"layout" in ${wrong.file} must be qwerty, qwertz, azerty or dvorak, so it was skipped`,
+  ])
+  wrong.remove()
+})
+
 test('the sound is the piano unless the file or --sound says otherwise', (t) => {
   const { file, remove } = withFile(JSON.stringify({ sound: 'organ' }))
   t.is(DEFAULT_OPTIONS.sound, 'piano')

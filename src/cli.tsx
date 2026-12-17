@@ -27,6 +27,7 @@ import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
+import { setLayout } from './layout.js'
 import { RENDER_OPTIONS } from './render-options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -136,8 +137,10 @@ const cli = readFlags(() =>
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
     quantize, click, undo, roll, sound, slices, sliceMode, mute, velocity,
-    accentVelocity, exportFolder and release (how long notes take to die
-    away after you let go, in seconds). Typed options win over the file. A
+    accentVelocity, exportFolder, release (how long notes take to die
+    away after you let go, in seconds) and layout (qwerty, qwertz, azerty
+    or dvorak: the keys stay in their places on your keyboard, and the
+    screen names them as it types them). Typed options win over the file. A
     file with a mistake in its JSON is copied to settings.json.bak before
     R, V, I, 8 or --calibrate save into it.
 
@@ -149,7 +152,7 @@ const cli = readFlags(() =>
     PowerShell (Windows): slower to start, and notes ring out. Install SoX for
     the best sound: brew install sox, apt install sox, or winget install sox.
 
-  Keys
+  Keys (on a US keyboard; the layout setting keeps them in their places)
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
     N                           sustain pedal
@@ -243,6 +246,9 @@ if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
 }
+
+// The keys stay in their places on the keyboard the settings file names.
+setLayout(options.layout)
 
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.

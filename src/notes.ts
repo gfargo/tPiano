@@ -1,3 +1,5 @@
+import { noteKeys } from './layout.js'
+
 export const NOTE_NAMES = [
   'C',
   'C#',
@@ -27,32 +29,6 @@ export const HIGHEST_MIDI = 108
 export const MIN_OCTAVE = 0
 export const MAX_OCTAVE = 7
 
-/**
- Computer keyboard layout, as semitone offsets from the C of the current
- octave. Same layout Ableton and most DAWs use: the home row plays the white
- keys and the row above it plays the black keys.
- */
-export const KEY_OFFSETS: Readonly<Record<string, number>> = {
-  a: 0,
-  w: 1,
-  s: 2,
-  e: 3,
-  d: 4,
-  f: 5,
-  t: 6,
-  g: 7,
-  y: 8,
-  h: 9,
-  u: 10,
-  j: 11,
-  k: 12,
-  o: 13,
-  l: 14,
-  p: 15,
-  ';': 16,
-  "'": 17,
-}
-
 export const midiFor = (name: NoteName, octave: number): number =>
   12 * (octave + 1) + NOTE_NAMES.indexOf(name)
 
@@ -78,25 +54,27 @@ export const sampleFileName = (midi: number): string =>
   `${noteName(midi).replace('#', 'sharp')}${octaveOf(midi)}.wav`
 
 /**
-The note a computer key plays in the given octave, if it plays one.
+The note a computer key plays in the given octave in the keyboard layout,
+if it plays one.
 */
 export const midiForKey = (
   key: string,
   baseOctave: number
 ): number | undefined => {
-  const offset = KEY_OFFSETS[key]
+  const offset = noteKeys()[key]
   return offset === undefined ? undefined : midiFor('C', baseOctave) + offset
 }
 
 /**
-The computer key that plays a note in the given octave, if any.
+The computer key that plays a note in the given octave in the keyboard
+layout, if any.
 */
 export const keyForMidi = (
   midi: number,
   baseOctave: number
 ): string | undefined => {
   const offset = midi - midiFor('C', baseOctave)
-  return Object.entries(KEY_OFFSETS).find(([, o]) => o === offset)?.[0]
+  return Object.entries(noteKeys()).find(([, o]) => o === offset)?.[0]
 }
 
 export const clampOctave = (octave: number): number =>

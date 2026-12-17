@@ -6,6 +6,7 @@ import {
   octavesThatFit,
   stepOctaves,
 } from '../components/keyboard.js'
+import { setLayout } from '../layout.js'
 import { midiFor } from '../notes.js'
 
 const text = (row: Array<{ char: string }>) =>
@@ -40,6 +41,21 @@ test('puts black key labels between the white keys', (t) => {
   t.is(labels.indexOf('W'), 5)
   t.is(labels.indexOf('E'), 10)
   t.is(labels.indexOf('T'), 20)
+})
+
+test.serial('labels the keys as the keyboard layout types them', (t) => {
+  setLayout('azerty')
+  const rows = layoutKeyboard({
+    startOctave: 4,
+    octaves: 2,
+    playOctave: 4,
+    stateOf: () => 'idle',
+  })
+  setLayout('qwerty')
+  t.regex(text(rows[4]!), /^│ Q {2}│ S {2}│ D {2}│ F {2}│/v)
+  t.is(text(rows[2]!).indexOf('Z'), 5)
+  // ; and ' are M and Ù on AZERTY.
+  t.regex(text(rows[4]!), /│ L {2}│ M {2}│ Ù {2}│/v)
 })
 
 test('colors pressed keys', (t) => {

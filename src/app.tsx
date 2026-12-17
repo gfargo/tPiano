@@ -66,7 +66,6 @@ import {
   clampOctave,
   DEFAULT_VELOCITIES,
   isInRange,
-  KEY_OFFSETS,
   MAX_OCTAVE,
   midiFor,
   midiForKey,
@@ -77,7 +76,8 @@ import {
 import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
-import { KEYS, LOOP_ACTIONS } from './keys.js'
+import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
+import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
@@ -223,9 +223,10 @@ A take being recorded with C: waiting for its first note, or under way.
 type Taking = 'off' | 'waiting' | 'recording'
 
 /**
-The sustain pedal's key: plain N. Shift+N does nothing.
+The sustain pedal's key: plain N, or the key in its place on another
+keyboard layout. Shift+N does nothing.
 */
-const PEDAL = 'n'
+const pedalKey = (): string => keyAt('n')!
 const NO_SOUND = new SilentOutput()
 const MAX_DISPLAY_OCTAVES = 4
 
@@ -243,8 +244,8 @@ export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
 
 /**
-The keys that move the octave, by how far: Z and X, and [ and ] as in tBand.
-Shift does the same.
+The keys that move the octave, by how far, by their places: Z and X, and
+[ and ] as in tBand. Shift does the same.
 */
 const OCTAVE_STEPS: Readonly<Record<string, 1 | -1>> = {
   z: -1,
@@ -254,8 +255,14 @@ const OCTAVE_STEPS: Readonly<Record<string, 1 | -1>> = {
 }
 
 /**
-The letters that act once a press. ` opens the sample sets, as a shared
-key, and acts once a press too.
+How far a key in a place moves the octave, if it moves it.
+*/
+const octaveStep = (place: string | undefined): 1 | -1 | undefined =>
+  place === undefined ? undefined : OCTAVE_STEPS[place]
+
+/**
+The letters that act once a press, by their places. ` opens the sample
+sets, as a shared key, and acts once a press too.
 */
 const ONE_PRESS_KEYS: ReadonlySet<string> = new Set(['r', 'c', 'v'])
 
@@ -265,12 +272,13 @@ one of them.
 */
 const onePressKey = (
   action: SharedAction | undefined,
-  char: string
+  place: string | undefined
 ): string | undefined =>
-  action === 'sampleSets' ? '`' : ONE_PRESS_KEYS.has(char) ? char : undefined
-
-const FOOTER = "A–' play  W–P sharps  N pedal  Z X octave  ? help"
-const NARROW_FOOTER = 'N pedal  Z X octave  ? help'
+  action === 'sampleSets'
+    ? '`'
+    : place !== undefined && ONE_PRESS_KEYS.has(place)
+      ? place
+      : undefined
 
 /**
 No notes sounding, typed so the mirror can take any set later.
@@ -476,7 +484,7 @@ export default function App({
   // V gets it ready again.
   useEffect(() => {
     const loopNotes = uniqueNotes(looper?.notes() ?? [])
-    const keyNotes = Object.values(KEY_OFFSETS).map(
+    const keyNotes = Object.values(noteKeys()).map(
       (offset) => midiFor('C', octave) + offset
     )
     output.prepare?.([...loopNotes, ...keyNotes])
@@ -705,7 +713,7 @@ export default function App({
       // eslint-disable-next-line react-hooks/refs
       new KeyTracker({
         onDown(key) {
-          if (key === PEDAL) {
+          if (key === pedalKey()) {
             changeSustain(true)
             return
           }
@@ -720,7 +728,7 @@ export default function App({
           startNote(midi, velocityFor(liveRef.current.accent, velocities))
         },
         onUp(key) {
-          if (key === PEDAL) {
+          if (key === pedalKey()) {
             changeSustain(false)
             stopUnheldNotes()
             return
@@ -852,7 +860,7 @@ export default function App({
     if (!take) {
       liveRef.current.take = new Take(takeClock)
       setTaking('waiting')
-      setMessage('Your next note starts a take. C saves it')
+      setMessage(`Your next note starts a take. ${keyLabel('c')!} saves it`)
       return
     }
 
@@ -871,7 +879,7 @@ export default function App({
 
     // The take goes on, so nothing played is lost: C tries again.
     setMessage(
-      `Couldn't save the take, so it goes on and C tries again: ${saved.problem}`
+      `Couldn't save the take, so it goes on and ${keyLabel('c')!} tries again: ${saved.problem}`
     )
   }
 
@@ -1059,11 +1067,11 @@ export default function App({
         // Without key releases the pedal can't be held, so N toggles it.
         tracker.noteLegacyInput()
         setMode(tracker.mode)
-        tapFilter.tap(PEDAL, togglePedal)
+        tapFilter.tap(pedalKey(), togglePedal)
         return
       }
 
-      tracker.handle(PEDAL, type)
+      tracker.handle(pedalKey(), type)
       setMode(tracker.mode)
       return
     }
@@ -1128,8 +1136,10 @@ export default function App({
       return
     }
 
-    const step = OCTAVE_STEPS[press.char]
-    const letter = onePressKey(action, press.char)
+    // TPiano's own keys sit in the same places on every keyboard layout.
+    const place = placeOf(press.char)
+    const step = octaveStep(place)
+    const letter = onePressKey(action, place)
     if (step !== undefined) {
       const act = () => {
         changeOctave(liveRef.current.octave + step)
@@ -1152,7 +1162,7 @@ export default function App({
       changeOctaves(1)
     } else if (key.leftArrow) {
       changeOctaves(-1)
-    } else if (character === 'm') {
+    } else if (placeOf(character) === 'm') {
       if (!hasSound) {
         return
       }
@@ -1639,8 +1649,10 @@ The sync status, and a notice after it if there is one.
 const restingWith = (status: string, notice: string): string =>
   notice.trim() === '' ? status : `${status}  ${notice}`
 
-const footer = (width: number): string =>
-  width >= FOOTER.length ? FOOTER : NARROW_FOOTER
+const footer = (width: number): string => {
+  const { full, narrow } = footerText()
+  return width >= full.length ? full : narrow
+}
 
 function without<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   if (!set.has(value)) {
@@ -2030,7 +2042,7 @@ Whether a key works the pedal: plain N. N coming up always counts, even with
 Shift pressed since, or the pedal would stay down.
 */
 const worksPedal = (char: string, key: Key, shifted: boolean): boolean =>
-  char === PEDAL &&
+  char === pedalKey() &&
   (key.eventType === 'release' || (!shifted && !key.ctrl && !key.meta))
 
 /**

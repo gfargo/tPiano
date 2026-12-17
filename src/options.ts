@@ -18,12 +18,14 @@ import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
   flagName,
+  oneOf,
   rollReason,
   secondsCheck,
   sliceModeReason,
   slicesReason,
   soundReason,
 } from './flags.js'
+import { LAYOUTS, type Layout } from './layout.js'
 import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
 import {
   ACCENT_VELOCITY,
@@ -64,6 +66,7 @@ export const SETTINGS = {
   accentVelocity: 'number',
   exportFolder: 'string',
   release: 'number',
+  layout: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -108,6 +111,10 @@ export type Options = {
   in seconds, in place of each sound's own.
   */
   release?: number
+  /**
+  The computer keyboard's layout, so the keys stay in their places.
+  */
+  layout: Layout
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -133,6 +140,7 @@ export const DEFAULT_OPTIONS: Options = {
   mute: false,
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
+  layout: 'qwerty',
 }
 
 const wholeNumber = (min: number, max: number) =>
@@ -163,6 +171,7 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
       ? undefined
       : 'must be a full path, starting from the top of the disk',
   release: secondsCheck(MAX_RELEASE),
+  layout: oneOf(LAYOUTS),
 }
 
 type SettingName = keyof typeof SETTINGS

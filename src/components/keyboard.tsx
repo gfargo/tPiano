@@ -4,12 +4,12 @@ import { Box, Text } from '@gfargo/tsoundkit/ink'
 import {
   isBlackKey,
   isInRange,
-  KEY_OFFSETS,
   keyForMidi,
   midiFor,
   noteName,
   octaveOf,
 } from '../notes.js'
+import { noteKeys } from '../layout.js'
 
 /**
 Width of one white key, including its left border.
@@ -133,14 +133,15 @@ const lastDrawn = (startOctave: number, octaves: number): number =>
 /**
 Notes the computer keys play that lie past the right edge of the drawn
 keyboard, lowest first. A narrow window shows one octave, so L, ; and '
-(and O, P) can play notes that aren't on screen.
+(and O, P), or the keys in their places, can play notes that aren't on
+screen.
 */
 export const notesPastEdge = (
   startOctave: number,
   octaves: number,
   playOctave: number
 ): number[] =>
-  Object.values(KEY_OFFSETS)
+  Object.values(noteKeys())
     .map((offset) => midiFor('C', playOctave) + offset)
     .filter((midi) => midi > lastDrawn(startOctave, octaves) && isInRange(midi))
     .toSorted((a, b) => a - b)
