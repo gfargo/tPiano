@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.21.1](https://github.com/gfargo/tPiano/compare/v0.21.0...v0.21.1) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([7a0ba4f](https://github.com/gfargo/tPiano/commit/7a0ba4f0b579e97889ba834ba58d1efdc9e85677))
+* **deps:** move to tSoundKit 0.18.1 so the countdown keeps its beat count ([0b0d677](https://github.com/gfargo/tPiano/commit/0b0d67770117dd15427941bbde10a04384fdf419))
+
+
+### ✅ Tests
+
+* the narrower countdown keeps its beat count ([3d409c0](https://github.com/gfargo/tPiano/commit/3d409c0bcd13f097246a0b073f9aa54bac76d88b))
+
 ## [0.21.0](https://github.com/gfargo/tPiano/compare/v0.20.0...v0.21.0) (2026-12-16)
 
 

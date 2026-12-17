@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tpiano",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "A playable piano for your terminal, built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tPiano",
@@ -47,7 +47,7 @@
     "keyboard"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.18.0",
+    "@gfargo/tsoundkit": "^0.18.1",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"
