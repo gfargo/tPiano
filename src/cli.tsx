@@ -28,6 +28,7 @@ import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { setLayout } from './layout.js'
+import { setTheme } from './theme.js'
 import { RENDER_OPTIONS } from './render-options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -143,12 +144,12 @@ const cli = readFlags(() =>
     It takes output, stream, player, latency, octave, octaves, tempo,
     beatsPerBar, quantize, click, undo, roll, sound, slices, sliceMode,
     mute, velocity, accentVelocity, exportFolder, release (how long notes
-    take to die away after you let go, in seconds) and layout (qwerty,
+    take to die away after you let go, in seconds), layout (qwerty,
     qwertz, azerty or dvorak: the keys stay in their places on your
-    keyboard, and the screen names them as it types them). Typed options
-    win over the file. A
-    file with a mistake in its JSON is copied to settings.json.bak before
-    R, V, I, 8 or --calibrate save into it.
+    keyboard, and the screen names them as it types them) and theme (dark,
+    or light for a white or pale terminal). Typed options win over the
+    file. A file with a mistake in its JSON is copied to settings.json.bak
+    before R, V, I, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:
@@ -194,8 +195,10 @@ const cli = readFlags(() =>
     Ctrl+C                      quit
 
   Colors
-    Set NO_COLOR=1 to draw without colors: black keys in inverse video and
-    held keys shaded.
+    On a white or pale terminal, set "theme": "light" in the settings file
+    for darker colors that read on it. Set NO_COLOR=1 to draw without
+    colors, in either theme: black keys in inverse video and held keys
+    shaded.
 
   Holding and releasing notes needs a terminal that reports key releases
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
@@ -254,8 +257,10 @@ if (flagProblems.length > 0) {
   process.exit(1)
 }
 
-// The keys stay in their places on the keyboard the settings file names.
+// The keys stay in their places on the keyboard the settings file names,
+// and the colours suit the terminal's background.
 setLayout(options.layout)
+setTheme(options.theme)
 
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.

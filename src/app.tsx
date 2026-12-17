@@ -91,6 +91,7 @@ import {
   type RollPlacement,
   type RollSetting,
 } from './roll-layout.js'
+import { ink } from './theme.js'
 
 export type AppProps = {
   readonly initialOctave?: number
@@ -1373,7 +1374,7 @@ A take being recorded, on the header: `○ take` until its first note, then
 */
 function TakeMark({ taking }: { readonly taking: Taking }) {
   return taking === 'off' ? null : (
-    <Text bold color="red">
+    <Text bold color={ink('red')}>
       {taking === 'recording' ? '  ● take' : '  ○ take'}
     </Text>
   )
@@ -1624,7 +1625,7 @@ function StatusLine({ offer, width, error, message, notice }: StatusLineProps) {
 
   if (error !== undefined && message === undefined) {
     return (
-      <Text color="red" wrap="truncate-end">
+      <Text color={ink('red')} wrap="truncate-end">
         {cutAtWord(error, width)}
       </Text>
     )
@@ -1905,12 +1906,12 @@ function HeaderState({
   return (
     <>
       {title ? (
-        <Text bold color="cyan">
+        <Text bold color={ink('cyan')}>
           tPiano{'  '}
         </Text>
       ) : null}
       <Text>{`octave ${octave}  `}</Text>
-      <Text bold={sustain} color={sustain ? 'yellow' : undefined}>
+      <Text bold={sustain} color={sustain ? ink('yellow') : undefined}>
         sustain {sustain ? 'on' : 'off'}
       </Text>
       <TakeMark taking={taking} />

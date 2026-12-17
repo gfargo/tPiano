@@ -12,6 +12,7 @@ import {
   type SampleMode,
   type SampleSource,
 } from '../audio/sample-sets.js'
+import { ink } from '../theme.js'
 
 /**
 The picker ` opens: the saved sample sets, which one is marked, how the
@@ -279,7 +280,7 @@ export default function SamplePicker({
       height={rows}
       modeLine={
         <>
-          <Text color="cyan">{line.mode}</Text>
+          <Text color={ink('cyan')}>{line.mode}</Text>
           {line.tab ? <Text dimColor>{TAB_TEXT}</Text> : null}
         </>
       }

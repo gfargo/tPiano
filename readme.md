@@ -75,7 +75,7 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 | `Ctrl+Z`                          | Suspend (`fg` brings it back)          |
 | `Ctrl+C`                          | Quit                                   |
 
-The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave, as they do in tBand, and `` ` `` opens the sample sets, the key tSoundKit shares for them. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. Set `NO_COLOR=1` to draw without colors: black keys show in inverse video, and held keys fill with a shade.
+The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave, as they do in tBand, and `` ` `` opens the sample sets, the key tSoundKit shares for them. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. On a white or pale terminal, set `"theme": "light"` in your [settings file](#settings) for darker colors that read on it; the keys keep their own white and black. Set `NO_COLOR=1` to draw without colors, whichever theme you use: black keys show in inverse video, and held keys fill with a shade.
 
 ### Keyboard layouts
 
@@ -269,6 +269,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `exportFolder`   | Where takes and loop exports are saved, as a full path (default: the folder you started tPiano in)                             |
 | `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)                                  |
 | `layout`         | Your keyboard's layout: `"qwerty"` (default), `"qwertz"`, `"azerty"` or `"dvorak"` (see [Keyboard layouts](#keyboard-layouts)) |
+| `theme`          | `"light"` for a white or pale terminal background; `"dark"` (default) keeps tPiano's usual colors                              |
 
 Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `` ` ``. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
@@ -373,6 +374,7 @@ src/
 ├── app.tsx                    The app: input handling, state and layout
 ├── keys.ts                    The keys shared with tDrums and tBand, and the help
 ├── layout.ts                  Keeps the keys in their places on QWERTZ, AZERTY and Dvorak
+├── theme.ts                   The dark and light colors
 ├── help.ts                    Lays the help out for the window, and turns its pages
 ├── tap-filter.ts              Tells taps from auto-repeat without key releases
 ├── midi.ts                    Saves the loop as a MIDI file

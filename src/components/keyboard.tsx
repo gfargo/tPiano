@@ -10,6 +10,7 @@ import {
   octaveOf,
 } from '../notes.js'
 import { noteKeys } from '../layout.js'
+import { ink, paper } from '../theme.js'
 
 /**
 Width of one white key, including its left border.
@@ -289,6 +290,22 @@ const sameStyle = (a: Cell, b: Cell) =>
   a.bold === b.bold &&
   a.inverse === b.inverse
 
+/**
+A cell's colours in the current theme. Text on a key keeps the key's own
+colours, white and black, in either theme; text on the terminal's own
+background, like the octave markers, follows the theme.
+*/
+export const cellColors = ({
+  color,
+  backgroundColor,
+}: Pick<Cell, 'color' | 'backgroundColor'>): {
+  color?: string
+  backgroundColor?: string
+} =>
+  backgroundColor === undefined
+    ? { color: ink(color) }
+    : { color, backgroundColor: paper(backgroundColor) }
+
 function Row({ cells }: { readonly cells: Cell[] }) {
   const runs: Cell[] = []
   for (const cell of cells) {
@@ -307,8 +324,7 @@ function Row({ cells }: { readonly cells: Cell[] }) {
           key={index}
           bold={run.bold}
           inverse={run.inverse}
-          color={run.color}
-          backgroundColor={run.backgroundColor}
+          {...cellColors(run)}
         >
           {run.char}
         </Text>

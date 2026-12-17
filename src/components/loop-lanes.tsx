@@ -2,6 +2,7 @@ import React from 'react'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { barTicksFor, BEATS_PER_BAR, type LoopNote } from '../looper.js'
 import { octaveOf } from '../notes.js'
+import { ink } from '../theme.js'
 
 /**
 A note as the lanes draw it: its pitch, where it starts, and whether it is
@@ -229,7 +230,7 @@ export default function LoopLanes(props: LoopLanesProps) {
                 bold={run.bold}
                 dimColor={run.dim}
                 inverse={run.inverse}
-                color={run.color}
+                color={ink(run.color)}
               >
                 {run.char}
               </Text>

@@ -58,7 +58,7 @@ test('the settings file fills in what was not typed, and flags win', (t) => {
       undo: 20,
       roll: 'beside',
       // Not tPiano's: left alone.
-      theme: 'dark',
+      kit: 'acoustic',
     })
   )
   const { options, fileProblems } = resolveOptions({

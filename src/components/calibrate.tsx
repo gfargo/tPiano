@@ -8,6 +8,7 @@ import {
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import type { CalibrationEngine } from '../audio/output.js'
+import { ink } from '../theme.js'
 
 /**
 How the check ended.
@@ -211,7 +212,7 @@ export default function Calibrate({
   return (
     <Box flexDirection="column" paddingX={1} paddingY={1} width={width + 2}>
       <Text wrap="truncate-end">
-        <Text bold color="cyan">
+        <Text bold color={ink('cyan')}>
           tPiano
         </Text>
         <Text>{'  latency check'}</Text>
@@ -280,7 +281,7 @@ function Body({ clicks, now, taps, measurement, file, width }: BodyProps) {
   if (measurement.state === 'failed') {
     return (
       <Box flexDirection="column" width={width}>
-        <Text bold color="red" wrap="wrap">
+        <Text bold color={ink('red')} wrap="wrap">
           {measurement.problem}
         </Text>
         <Text wrap="wrap">Nothing was saved.</Text>

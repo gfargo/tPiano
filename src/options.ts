@@ -41,6 +41,7 @@ import {
   PLAIN_VELOCITY,
 } from './notes.js'
 import type { RollSetting } from './roll-layout.js'
+import { THEMES, type Theme } from './theme.js'
 
 /**
 The name tPiano's settings folder goes by.
@@ -75,6 +76,7 @@ export const SETTINGS = {
   exportFolder: 'string',
   release: 'number',
   layout: 'string',
+  theme: 'string',
 } as const
 
 export type Settings = SettingValues<typeof SETTINGS>
@@ -127,6 +129,10 @@ export type Options = {
   The computer keyboard's layout, so the keys stay in their places.
   */
   layout: Layout
+  /**
+  The colours: `dark` for a dark terminal, `light` for a white or pale one.
+  */
+  theme: Theme
   output?: string
   /**
   Commands that play raw audio, or a .wav file.
@@ -154,6 +160,7 @@ export const DEFAULT_OPTIONS: Options = {
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
   layout: 'qwerty',
+  theme: 'dark',
 }
 
 const wholeNumber = (min: number, max: number) =>
@@ -186,6 +193,7 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
       : 'must be a full path, starting from the top of the disk',
   release: secondsCheck(MAX_RELEASE),
   layout: oneOf(LAYOUTS),
+  theme: oneOf(THEMES),
 }
 
 type SettingName = keyof typeof SETTINGS

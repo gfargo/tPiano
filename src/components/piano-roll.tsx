@@ -17,6 +17,7 @@ import {
   LOWEST_MIDI,
   noteLabel,
 } from '../notes.js'
+import { ink } from '../theme.js'
 
 /**
 A note as the roll draws it: its pitch, where it starts, how long it is,
@@ -553,7 +554,7 @@ export default function PianoRoll(props: PianoRollProps) {
                 bold={run.bold}
                 dimColor={run.dim}
                 inverse={run.inverse}
-                color={run.color}
+                color={ink(run.color)}
               >
                 {run.char}
               </Text>
