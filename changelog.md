@@ -5,7 +5,6 @@
 
 ### 🐞 Bug Fixes
 
-* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([7e675b3](https://github.com/gfargo/tPiano/commit/7e675b3e90fa8a3c8a219363b402d621b4f7b82b))
 * **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([bfae8bb](https://github.com/gfargo/tPiano/commit/bfae8bba87b50c7701a41d98e7d3451af1398aff))
 
 ## [0.22.0](https://github.com/gfargo/tPiano/compare/v0.21.1...v0.22.0) (2026-12-17)
