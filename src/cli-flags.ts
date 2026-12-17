@@ -8,6 +8,7 @@ export const FLAGS = {
   octaves: { type: 'number' },
   mute: { type: 'boolean', shortFlag: 'm' },
   tempo: { type: 'number', shortFlag: 't' },
+  beatsPerBar: { type: 'number' },
   quantize: { type: 'string' },
   click: { type: 'boolean' },
   undo: { type: 'number' },

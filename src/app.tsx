@@ -55,13 +55,12 @@ import SamplePicker, {
   type PickerState,
 } from './components/sample-picker.js'
 import {
-  BAR_TICKS,
   Looper,
   type HeldNote,
   type LoopSettings,
   type Quantize,
 } from './looper.js'
-import { describeLoop, type KeptLoop } from './loop-file.js'
+import { barsText, describeLoop, type KeptLoop } from './loop-file.js'
 import {
   clampOctave,
   DEFAULT_VELOCITIES,
@@ -1442,6 +1441,7 @@ function Lanes({ looper, width, rows }: LanesProps) {
       recording={looper.recordingNow}
       width={width}
       lanes={rows}
+      beatsPerBar={looper.beatsPerBar}
     />
   )
 }
@@ -1596,6 +1596,7 @@ function Roll({
       height={rollHeight(notes, height, emptyHeight)}
       hint={rollHint(looper)}
       plainVelocity={plainVelocity}
+      beatsPerBar={looper.beatsPerBar}
     />
   )
 }
@@ -2020,10 +2021,9 @@ What the start offers, as much as fits in `width`: Space plays the loop from
 last time, any other key starts fresh.
 */
 export const offerText = (loop: KeptLoop, width: number): string => {
-  const bars = loop.loopTicks / BAR_TICKS
   const choices = [
     `Your last loop is kept (${describeLoop(loop)}): Space plays it, any other key starts fresh`,
-    `Last loop (${bars} ${bars === 1 ? 'bar' : 'bars'}, ${loop.tempo} bpm): Space plays it, any other key starts fresh`,
+    `Last loop (${barsText(loop)}, ${loop.tempo} bpm): Space plays it, any other key starts fresh`,
     'Space plays your last loop, any other key starts fresh',
     'Space: last loop. Other keys: start fresh',
   ]

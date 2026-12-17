@@ -214,6 +214,28 @@ test('the release comes from the file, as seconds from 0 to 10', (t) => {
   long.remove()
 })
 
+test('beats to a bar come from the file or --beats-per-bar, 2 to 7', (t) => {
+  t.is(DEFAULT_OPTIONS.beatsPerBar, 4)
+  const { file, remove } = withFile(JSON.stringify({ beatsPerBar: 3 }))
+  t.is(resolveOptions({ flags: {}, file }).options.beatsPerBar, 3)
+  t.is(
+    resolveOptions({ flags: { beatsPerBar: 6 }, file }).options.beatsPerBar,
+    6
+  )
+  t.deepEqual(
+    resolveOptions({ flags: { beatsPerBar: 8 }, file }).flagProblems,
+    ['--beats-per-bar must be a whole number from 2 to 7']
+  )
+  remove()
+  const wrong = withFile(JSON.stringify({ beatsPerBar: 2.5 }))
+  const resolved = resolveOptions({ flags: {}, file: wrong.file })
+  t.is(resolved.options.beatsPerBar, 4)
+  t.deepEqual(resolved.fileProblems, [
+    `"beatsPerBar" in ${wrong.file} must be a whole number from 2 to 7, so it was skipped`,
+  ])
+  wrong.remove()
+})
+
 test('the keyboard layout comes from the file, and is one tPiano knows', (t) => {
   t.is(DEFAULT_OPTIONS.layout, 'qwerty')
   const { file, remove } = withFile(JSON.stringify({ layout: 'azerty' }))

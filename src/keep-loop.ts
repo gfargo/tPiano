@@ -3,7 +3,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { Autosaver, type SaveTimers } from '@gfargo/tsoundkit/autosave'
 import { backupPath, serializeLoop } from './loop-file.js'
-import { BAR_TICKS, MAX_TEMPO, MIN_TEMPO, type Looper } from './looper.js'
+import { MAX_TEMPO, MIN_TEMPO, type Looper } from './looper.js'
 
 export type KeepLoopOptions = {
   looper: Looper
@@ -32,8 +32,8 @@ export type KeepLoopOptions = {
 
 /**
 A loop with no notes, kept once the loop that was there is cleared or taken
-back to nothing, so it isn't offered again. It keeps the tempo, grid and
-click.
+back to nothing, so it isn't offered again. It keeps the tempo, grid, click
+and beats to a bar.
 */
 const emptied = (looper: Looper): string => {
   const tempo = Math.round(looper.tempo)
@@ -41,7 +41,8 @@ const emptied = (looper: Looper): string => {
     tempo: Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, tempo)),
     quantize: looper.quantize,
     click: looper.metronome,
-    loopTicks: BAR_TICKS,
+    beatsPerBar: looper.beatsPerBar,
+    loopTicks: looper.barTicks,
     layers: [],
   })
 }

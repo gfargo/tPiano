@@ -735,6 +735,7 @@ test('9 saves a loop played on a sample set as a WAV of the set', async (t) => {
       tempo: 120,
       quantize: 'off',
       click: false,
+      beatsPerBar: 4,
       loopTicks: BAR_TICKS,
       layers: [[{ midi: 69, tick: 0, length: 96, velocity: 120 }]],
     },
@@ -771,6 +772,7 @@ test('9 says when the loop is too long for a WAV, and still saves the MIDI', asy
       tempo: 40,
       quantize: 'off',
       click: false,
+      beatsPerBar: 4,
       loopTicks: BAR_TICKS * 201,
       layers: [[{ midi: 60, tick: 0, length: 96, velocity: 96 }]],
     },
@@ -1849,6 +1851,7 @@ const LAST_LOOP: KeptLoop = {
   tempo: 110,
   quantize: 'off',
   click: false,
+  beatsPerBar: 4,
   loopTicks: BAR_TICKS * 2,
   layers: [
     [
@@ -2062,6 +2065,7 @@ const ONE_BAR: KeptLoop = {
   tempo: 60,
   quantize: 'off',
   click: false,
+  beatsPerBar: 4,
   loopTicks: BAR_TICKS,
   layers: [[{ midi: 60, tick: 0, length: 96, velocity: 80 }]],
 }

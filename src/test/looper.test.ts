@@ -1064,6 +1064,7 @@ test('opens a kept loop at the tempo there is now, when asked to keep it', (t) =
       tempo: 90,
       quantize: '1/8',
       click: false,
+      beatsPerBar: 4,
       loopTicks: BAR_TICKS,
       layers: [[{ midi: 60, tick: 0, length: 96, velocity: 80 }]],
     },
@@ -1087,6 +1088,7 @@ test('opens a kept loop stopped, ready to play and take back', (t) => {
     tempo: 120,
     quantize: '1/16',
     click: false,
+    beatsPerBar: 4,
     loopTicks: BAR_TICKS * 2,
     layers: [
       [{ midi: 60, tick: 0, length: 96, velocity: 80 }],
@@ -1345,6 +1347,7 @@ test('an opened loop plays each note on the sound it was kept with', (t) => {
     tempo: 60,
     quantize: 'off',
     click: false,
+    beatsPerBar: 4,
     loopTicks: BAR_TICKS,
     layers: [
       [{ midi: 60, tick: 0, length: PPQ, velocity: 80, sound: PAD }],
@@ -1355,4 +1358,56 @@ test('an opened loop plays each note on the sound it was kept with', (t) => {
   looper.play()
   engine.advance(BAR)
   t.deepEqual(engine.sounds.slice(0, 2), [PAD, undefined])
+})
+
+test('in 3/4 the click is accented every 3 beats', (t) => {
+  const { engine, looper } = newLooper({ beatsPerBar: 3 })
+  looper.record()
+  engine.advance(7 * BEAT)
+  t.deepEqual(
+    engine.clicks.map((click) => click.accent),
+    [true, false, false, true, false, false, true]
+  )
+})
+
+test('in 3/4 the first loop closes on 3-beat bars, and counts them', (t) => {
+  const { engine, looper } = newLooper({ beatsPerBar: 3 })
+  const bar = 3 * BEAT
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  looper.noteEnd(looper.noteStart(60))
+  const loopStart = firstBeat + BEAT
+  // Two bars of 3/4 are a bar and a half of 4/4.
+  engine.advanceTo(loopStart + 2 * bar - 500)
+  t.is(looper.closingBars(), 2)
+  looper.record()
+  t.is(looper.loopTicks, 2 * 3 * PPQ)
+  t.is(looper.bars, 2)
+  // On the second pass, the second beat of its second bar.
+  engine.advanceTo(loopStart + 3 * bar + BEAT + 10)
+  t.deepEqual(looper.beatAt(), { bar: 2, beat: 2 })
+  t.is(looper.kept()?.beatsPerBar, 3)
+})
+
+test('an opened loop keeps its beats to a bar, and a cleared one takes the start’s', (t) => {
+  const { engine, looper } = newLooper({ beatsPerBar: 4 })
+  looper.open({
+    tempo: 60,
+    quantize: 'off',
+    click: true,
+    beatsPerBar: 3,
+    loopTicks: 3 * PPQ,
+    layers: [[{ midi: 60, tick: 0, length: PPQ, velocity: 80 }]],
+  })
+  t.is(looper.beatsPerBar, 3)
+  t.is(looper.bars, 1)
+  looper.play()
+  engine.advance(4 * BEAT)
+  t.deepEqual(
+    engine.clicks.slice(0, 4).map((click) => click.accent),
+    [true, false, false, true]
+  )
+  looper.clear()
+  t.is(looper.beatsPerBar, 4)
 })

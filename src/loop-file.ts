@@ -6,8 +6,11 @@ import type { NoteSound } from './audio/note-sound.js'
 import { isSampleMode } from './audio/sample-sets.js'
 import { isSound } from './audio/sounds.js'
 import {
-  BAR_TICKS,
+  barTicksFor,
+  BEATS_PER_BAR,
+  MAX_BEATS_PER_BAR,
   MAX_TEMPO,
+  MIN_BEATS_PER_BAR,
   MIN_TEMPO,
   PPQ,
   QUANTIZE_STEPS,
@@ -28,11 +31,12 @@ export const LOOP_FILE = 'loop.json'
 /**
 The file's format, so a later tPiano can read an older file. Version 2
 keeps each note's sound; a version 1 note has none and plays on whichever
-sound the keys play. An older tPiano says a version 2 file is from a newer
-one and keeps it aside, rather than opening it on one sound and saving it
-back without the rest.
+sound the keys play. Version 3 keeps the beats to a bar, as the length is
+kept in bars; an older file's loop is in 4/4. An older tPiano says a newer
+file is from a newer one and keeps it aside, rather than opening it on one
+sound or in 4/4 and saving it back without the rest.
 */
-export const VERSION = 2
+export const VERSION = 3
 
 /**
 The most bars a kept loop can have: far more than anyone records, but a
@@ -97,13 +101,14 @@ const readSound = (note: Record<string, unknown>): NoteSound | undefined => {
 }
 
 /**
-A loop as it's kept: its notes in layers, oldest first, and the tempo, grid
-and click it was played with.
+A loop as it's kept: its notes in layers, oldest first, and the tempo, grid,
+click and beats to a bar it was played with.
 */
 export type KeptLoop = {
   tempo: number
   quantize: Quantize
   click: boolean
+  beatsPerBar: number
   /**
   The loop's length in ticks: a whole number of bars.
   */
@@ -136,7 +141,8 @@ export const serializeLoop = (loop: KeptLoop): string =>
       tempo: loop.tempo,
       quantize: loop.quantize,
       click: loop.click,
-      bars: loop.loopTicks / BAR_TICKS,
+      beatsPerBar: loop.beatsPerBar,
+      bars: loop.loopTicks / barTicksFor(loop.beatsPerBar),
       layers: loop.layers.map((layer) =>
         layer.map(({ midi, tick, length, velocity, sound }) => ({
           midi,
@@ -212,6 +218,14 @@ export const parseLoop = (text: string): KeptLoop => {
     throw new TypeError("its click isn't true or false")
   }
 
+  // A loop kept before the beats to a bar were is in 4/4.
+  const beatsPerBar = data['beatsPerBar'] ?? BEATS_PER_BAR
+  if (!isWhole(beatsPerBar, MIN_BEATS_PER_BAR, MAX_BEATS_PER_BAR)) {
+    throw new Error(
+      `its beats to a bar aren't a whole number from ${MIN_BEATS_PER_BAR} to ${MAX_BEATS_PER_BAR}`
+    )
+  }
+
   if (!isWhole(bars, 1, MAX_BARS)) {
     throw new Error(
       `its length isn't a whole number of bars from 1 to ${MAX_BARS}`
@@ -222,7 +236,7 @@ export const parseLoop = (text: string): KeptLoop => {
     throw new TypeError('it has no layers of notes')
   }
 
-  const loopTicks = bars * BAR_TICKS
+  const loopTicks = bars * barTicksFor(beatsPerBar)
 
   const kept: KeptNote[][] = layers.map((layer: unknown) => {
     if (!Array.isArray(layer)) {
@@ -254,6 +268,7 @@ export const parseLoop = (text: string): KeptLoop => {
     tempo,
     quantize: quantize as Quantize,
     click,
+    beatsPerBar,
     loopTicks,
     layers: kept.filter((layer) => layer.length > 0),
   }
@@ -319,10 +334,26 @@ export const readLoop = (file: string): ReadLoop => {
 }
 
 /**
+How many bars a kept loop is.
+*/
+export const barCount = (loop: KeptLoop): number =>
+  loop.loopTicks / barTicksFor(loop.beatsPerBar)
+
+/**
+A kept loop's length in a few words: "2 bars", or "2 bars of 3/4" when it
+isn't in 4/4.
+*/
+export const barsText = (loop: KeptLoop): string => {
+  const bars = barCount(loop)
+  const meter =
+    loop.beatsPerBar === BEATS_PER_BAR ? '' : ` of ${loop.beatsPerBar}/4`
+  return `${bars} ${bars === 1 ? 'bar' : 'bars'}${meter}`
+}
+
+/**
 A kept loop in a few words: "2 bars, 14 notes at 96 bpm".
 */
 export const describeLoop = (loop: KeptLoop): string => {
-  const bars = loop.loopTicks / BAR_TICKS
   const notes = noteCount(loop)
-  return `${bars} ${bars === 1 ? 'bar' : 'bars'}, ${notes} ${notes === 1 ? 'note' : 'notes'} at ${loop.tempo} bpm`
+  return `${barsText(loop)}, ${notes} ${notes === 1 ? 'note' : 'notes'} at ${loop.tempo} bpm`
 }

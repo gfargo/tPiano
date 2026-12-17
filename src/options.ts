@@ -26,7 +26,14 @@ import {
   soundReason,
 } from './flags.js'
 import { LAYOUTS, type Layout } from './layout.js'
-import { MAX_TEMPO, MIN_TEMPO, type Quantize } from './looper.js'
+import {
+  BEATS_PER_BAR,
+  MAX_BEATS_PER_BAR,
+  MAX_TEMPO,
+  MIN_BEATS_PER_BAR,
+  MIN_TEMPO,
+  type Quantize,
+} from './looper.js'
 import {
   ACCENT_VELOCITY,
   MAX_OCTAVE,
@@ -54,6 +61,7 @@ export const SETTINGS = {
   octave: 'number',
   octaves: 'number',
   tempo: 'number',
+  beatsPerBar: 'number',
   quantize: 'string',
   click: 'boolean',
   undo: 'number',
@@ -75,6 +83,10 @@ export type Options = {
   octave: number
   octaves: number
   tempo: number
+  /**
+  Beats to a bar of a new loop.
+  */
+  beatsPerBar: number
   quantize: Quantize
   click: boolean
   undo: number
@@ -131,6 +143,7 @@ export const DEFAULT_OPTIONS: Options = {
   octave: 4,
   octaves: 2,
   tempo: 96,
+  beatsPerBar: BEATS_PER_BAR,
   quantize: 'off',
   click: true,
   undo: DEFAULT_UNDO_STEPS,
@@ -158,6 +171,7 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
   octave: wholeNumber(MIN_OCTAVE, MAX_OCTAVE),
   octaves: wholeNumber(1, 4),
   tempo: wholeNumber(MIN_TEMPO, MAX_TEMPO),
+  beatsPerBar: wholeNumber(MIN_BEATS_PER_BAR, MAX_BEATS_PER_BAR),
   quantize: quantizeReason,
   undo: undoBudgetReason,
   roll: rollReason,

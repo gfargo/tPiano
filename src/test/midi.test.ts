@@ -207,7 +207,7 @@ test('a loop played with another sound is saved with its General MIDI program', 
       [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }],
       BAR_TICKS,
       96,
-      { name: 'organ' }
+      { selected: { name: 'organ' } }
     )
   )
   t.deepEqual(
@@ -248,7 +248,7 @@ test('each sound in the loop has a channel of its own, in the order first played
       ],
       BAR_TICKS,
       120,
-      { name: 'organ' }
+      { selected: { name: 'organ' } }
     )
   )
   // One track, like a take, with each sound on its own channel.
@@ -266,5 +266,18 @@ test('each sound in the loop has a channel of its own, in the order first played
       [1, 16, [64]],
       [2, 0, [67]],
     ]
+  )
+})
+
+test('a loop in 3/4 is written in 3/4, and one in 4/4 in 4/4', (t) => {
+  const notes = [{ midi: 60, tick: 0, length: PPQ, velocity: 96, cycle: 0 }]
+  const waltz = decodeMidi(
+    loopToMidi(notes, 2 * 3 * PPQ, 90, { beatsPerBar: 3 })
+  )
+  t.deepEqual(waltz.timeSignature, [3, 4])
+  t.is(waltz.end, 2 * 3 * PPQ)
+  t.deepEqual(
+    decodeMidi(loopToMidi(notes, BAR_TICKS, 90)).timeSignature,
+    [4, 4]
   )
 })

@@ -65,6 +65,10 @@ const cli = readFlags(() =>
     --octaves      Octaves to show, 1-4 (default 2, fewer if the window is narrow)
     --mute, -m     Start with sound off (--no-mute turns a mute setting off)
     --tempo, -t    Loop tempo in BPM, 40-240 (default 96)
+    --beats-per-bar
+                   Beats to a bar of a new loop, 2-7 (default 4): 3 for
+                   3/4, 6 for 6/8 counted in eighths. A loop kept from
+                   last time keeps its own.
     --quantize     Snap loop notes to a grid: off, 1/4, 1/8, 1/16 or 1/32
                    (default off). 8 changes it and keeps your choice.
     --no-click     No click while the loop plays (it still counts in)
@@ -109,10 +113,11 @@ const cli = readFlags(() =>
   Your loop
     Once you record a loop it is saved as you go, and when you quit, in
     ${loopFile}
-    with its tempo, grid and click. At the next start Space opens and plays
-    it; any other key starts fresh, and the new loop replaces it once you
-    record one. --tempo, --quantize and --no-click typed with it win over
-    the loop's own. Clearing the loop clears the kept one too. Only one
+    with its tempo, grid, click and beats to a bar. At the next start
+    Space opens and plays it; any other key starts fresh, and the new loop
+    replaces it once you record one. --tempo, --quantize and --no-click
+    typed with it win over the loop's own; it keeps its own beats to a
+    bar. Clearing the loop clears the kept one too. Only one
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
 
@@ -136,11 +141,12 @@ const cli = readFlags(() =>
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
     It takes output, stream, player, latency, octave, octaves, tempo,
-    quantize, click, undo, roll, sound, slices, sliceMode, mute, velocity,
-    accentVelocity, exportFolder, release (how long notes take to die
-    away after you let go, in seconds) and layout (qwerty, qwertz, azerty
-    or dvorak: the keys stay in their places on your keyboard, and the
-    screen names them as it types them). Typed options win over the file. A
+    beatsPerBar, quantize, click, undo, roll, sound, slices, sliceMode,
+    mute, velocity, accentVelocity, exportFolder, release (how long notes
+    take to die away after you let go, in seconds) and layout (qwerty,
+    qwertz, azerty or dvorak: the keys stay in their places on your
+    keyboard, and the screen names them as it types them). Typed options
+    win over the file. A
     file with a mistake in its JSON is copied to settings.json.bak before
     R, V, I, 8 or --calibrate save into it.
 
@@ -212,6 +218,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     octave: cli.flags.octave,
     octaves: cli.flags.octaves,
     tempo: cli.flags.tempo,
+    beatsPerBar: cli.flags.beatsPerBar,
     quantize: cli.flags.quantize,
     click: cli.flags.click,
     undo: cli.flags.undo,
@@ -487,7 +494,11 @@ if (loopLock.held) {
 let sync: BeatLink | undefined
 if (cli.flags.sync) {
   try {
-    sync = await joinSync({ app: SYNC_APP, tempo: startTempo })
+    sync = await joinSync({
+      app: SYNC_APP,
+      tempo: startTempo,
+      beatsPerBar: openLastLoop ? lastLoop.beatsPerBar : options.beatsPerBar,
+    })
   } catch {
     const problem = "Couldn't join the other apps, so tPiano plays on its own"
     notice = notice === undefined ? problem : `${problem}. ${notice}`
@@ -532,6 +543,7 @@ const app = render(
       quantize: options.quantize,
       metronome: options.click,
       undoNotes: options.undo,
+      beatsPerBar: options.beatsPerBar,
     }}
     notice={notice}
     sync={sync}

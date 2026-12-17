@@ -245,3 +245,15 @@ test('accents count from the plain strike the player set', (t) => {
     'B3   │   ┊   ┊   ┊   ',
   ])
 })
+
+test('in 3/4, a bar line every 3 beats', (t) => {
+  const rows = roll({
+    notes: [note(C4, 0, PPQ)],
+    loopTicks: 2 * 3 * PPQ,
+    beatsPerBar: 3,
+    width: 31,
+  })
+  // 12 cells to a bar: four to a beat.
+  t.is(text(rows[0]!), '     1           2           ')
+  t.is(text(rows[1]!), 'C#4  │   ┊   ┊   │   ┊   ┊   ')
+})

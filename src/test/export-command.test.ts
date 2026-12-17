@@ -15,6 +15,7 @@ const LOOP: KeptLoop = {
   tempo: 120,
   quantize: 'off',
   click: true,
+  beatsPerBar: 4,
   loopTicks: BAR_TICKS,
   layers: [
     [{ midi: 60, tick: 0, length: PPQ, velocity: 96 }],
