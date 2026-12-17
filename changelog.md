@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/gfargo/tPiano/compare/v0.22.0...v0.22.1) (2026-12-17)
+
+
+### 🐞 Bug Fixes
+
+* **deps:** move to tSoundKit 0.19.0 so settings errors say "must be" ([bfae8bb](https://github.com/gfargo/tPiano/commit/bfae8bba87b50c7701a41d98e7d3451af1398aff))
+
 ## [0.22.0](https://github.com/gfargo/tPiano/compare/v0.21.1...v0.22.0) (2026-12-17)
 
 
