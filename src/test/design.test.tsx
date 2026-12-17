@@ -212,8 +212,9 @@ test('waiting for the shared bar, the loop line counts down the beats', (t) => {
     '▶ starts on the next bar, in 3 beats  96 bpm  Enter overdubs'
   )
   t.is(line(loopLineParts(waiting, 40)), '▶ starts on the next bar, in 3 beats')
-  // Narrower, the countdown shortens as it does in the other apps.
-  t.is(line(loopLineParts(waiting, 30)), '▶ starts on the next bar')
+  // Narrower, the countdown shortens as it does in the other apps, and
+  // keeps the beat count.
+  t.is(line(loopLineParts(waiting, 30)), '▶ starts in 3 beats')
   t.is(line(loopLineParts(waiting, 20)), '▶ starts in 3 beats')
   t.is(loopLineParts(waiting, 60).textColor, 'yellow')
   t.is(
