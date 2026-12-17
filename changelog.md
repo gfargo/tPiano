@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.22.0](https://github.com/gfargo/tPiano/compare/v0.21.1...v0.22.0) (2026-12-17)
+
+
+### 🌟 New Features
+
+* beats per bar setting and --beats-per-bar flag ([6318083](https://github.com/gfargo/tPiano/commit/63180833ab54f46cab2e61652cbb72593c822a9e))
+* keyboard layout setting for QWERTZ, AZERTY and Dvorak ([f16619c](https://github.com/gfargo/tPiano/commit/f16619cd5dc12dae99a98fd94d344264628d505b))
+* light colour theme for pale terminals ([74e0f95](https://github.com/gfargo/tPiano/commit/74e0f95b01942acd8fad1e04030a927a6ed21f8d))
+
+
+### 🐞 Bug Fixes
+
+* word settings and flag errors the same way as the other apps ([6a56e32](https://github.com/gfargo/tPiano/commit/6a56e32d43b31191984f9019a08206affb6ec2af))
+
+
+### 📦 Code Refactoring
+
+* check settings with tSoundKit's shared checks ([da8e005](https://github.com/gfargo/tPiano/commit/da8e005c0df7eef63c8a5775238fcc69ab510c11))
+
 ## [0.21.1](https://github.com/gfargo/tPiano/compare/v0.21.0...v0.21.1) (2026-12-17)
 
 
