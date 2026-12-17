@@ -277,7 +277,7 @@ if (options.slices !== undefined) {
     if (cli.flags.slices !== undefined) {
       console.error(
         reason === 'not a slice set'
-          ? `--slices: there's no sample set called "${options.slices}" in ${slicesFolder}`
+          ? `--slices must be the name of a sample set in ${slicesFolder}`
           : `--slices: couldn't play "${options.slices}": ${reason}`
       )
       process.exit(1)

@@ -245,7 +245,7 @@ test('the keyboard layout comes from the file, and is one tPiano knows', (t) => 
   const resolved = resolveOptions({ flags: {}, file: wrong.file })
   t.is(resolved.options.layout, 'qwerty')
   t.deepEqual(resolved.fileProblems, [
-    `"layout" in ${wrong.file} must be qwerty, qwertz, azerty or dvorak, so it was skipped`,
+    `"layout" in ${wrong.file} must be one of: qwerty, qwertz, azerty, dvorak, so it was skipped`,
   ])
   wrong.remove()
 })
@@ -263,10 +263,10 @@ test('a sound tPiano does not have is skipped in the file, and stops --sound', (
   const fromFile = resolveOptions({ flags: {}, file })
   t.is(fromFile.options.sound, 'piano')
   t.deepEqual(fromFile.fileProblems, [
-    `"sound" in ${file} must be piano, electric-piano, organ, pad or sampled, so it was skipped`,
+    `"sound" in ${file} must be one of: piano, electric-piano, organ, pad, sampled, so it was skipped`,
   ])
   t.deepEqual(resolveOptions({ flags: { sound: 'harp' }, file }).flagProblems, [
-    '--sound must be piano, electric-piano, organ, pad or sampled',
+    '--sound must be one of: piano, electric-piano, organ, pad, sampled',
   ])
   remove()
 })
@@ -301,14 +301,14 @@ test('a sample set named by a path, or a mode tPiano lacks, is refused', (t) => 
   t.is(fromFile.options.sliceMode, 'pitched')
   t.deepEqual(fromFile.fileProblems, [
     `"slices" in ${file} must be the name of a sample set, not a path, so it was skipped`,
-    `"sliceMode" in ${file} must be pitched or keys, so it was skipped`,
+    `"sliceMode" in ${file} must be one of: pitched, keys, so it was skipped`,
   ])
   t.deepEqual(
     resolveOptions({ flags: { slices: 'a/b', sliceMode: 'loud' }, file })
       .flagProblems,
     [
       '--slices must be the name of a sample set, not a path',
-      '--slice-mode must be pitched or keys',
+      '--slice-mode must be one of: pitched, keys',
     ]
   )
   remove()
@@ -355,7 +355,7 @@ test('a setting the file gets wrong is skipped and named', (t) => {
     `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
     `"octave" in ${file} should be a number, so it was skipped`,
     `"quantize" in ${file} must be off, 1/4, 1/8, 1/16 or 1/32, so it was skipped`,
-    `"roll" in ${file} must be auto, below, beside or off, so it was skipped`,
+    `"roll" in ${file} must be one of: auto, below, beside, off, so it was skipped`,
     `"tempo" in ${file} must be a whole number from 40 to 240, so it was skipped`,
   ])
   remove()
@@ -377,7 +377,7 @@ test('a blank setting in the file is skipped and named', (t) => {
   t.deepEqual(
     fileProblems.toSorted(),
     ['output', 'player', 'quantize', 'roll', 'sound'].map(
-      (name) => `"${name}" in ${file} was empty, so it was skipped`
+      (name) => `"${name}" in ${file} is empty, so it was skipped`
     )
   )
   remove()
@@ -399,7 +399,9 @@ test('flags that cannot be used are named after the flag', (t) => {
     file,
   })
   t.is(flagProblems.length, 6)
-  t.true(flagProblems.includes('--roll must be auto, below, beside or off'))
+  t.true(
+    flagProblems.includes('--roll must be one of: auto, below, beside, off')
+  )
   t.true(flagProblems.includes('--tempo must be a whole number from 40 to 240'))
   t.true(flagProblems.includes('--octaves must be a whole number from 1 to 4'))
   t.true(

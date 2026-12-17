@@ -4,22 +4,16 @@ import { SOUNDS } from './audio/sounds.js'
 import { ROLL_SETTINGS } from './roll-layout.js'
 
 /**
-The words for a list of choices: `a, b or c`.
-*/
-export const choicesText = (choices: readonly string[]): string =>
-  choices.length > 1
-    ? `${choices.slice(0, -1).join(', ')} or ${choices.at(-1)!}`
-    : (choices[0] ?? '')
-
-/**
 A check for a setting or flag that holds one of a few words. Returns why a
-value can't be used, worded to follow its name, such as `must be auto,
-below, beside or off`, or nothing when it is fine.
+value can't be used, worded to follow its name, such as `must be one of:
+auto, below, beside, off`, or nothing when it is fine.
 */
 export const oneOf =
   (choices: readonly string[]) =>
   (value: string): string | undefined =>
-    choices.includes(value) ? undefined : `must be ${choicesText(choices)}`
+    choices.includes(value)
+      ? undefined
+      : `must be one of: ${choices.join(', ')}`
 
 /**
 Why --roll can't be used, worded to follow its name, or nothing when it is
@@ -45,7 +39,7 @@ Why --slice-mode can't be used, worded to follow its name, or nothing when
 it is fine.
 */
 export const sliceModeReason = (value: string): string | undefined =>
-  isSampleMode(value) ? undefined : `must be ${SAMPLE_MODES.join(' or ')}`
+  isSampleMode(value) ? undefined : `must be one of: ${SAMPLE_MODES.join(', ')}`
 
 /**
 A check for a number of seconds from 0 to `max`, such as --release. Returns

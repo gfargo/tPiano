@@ -211,8 +211,7 @@ const FILE_CHECKS = Object.fromEntries(
     return [
       name,
       SETTINGS[name] === 'string'
-        ? (value: string) =>
-            value.trim() === '' ? 'was empty' : check?.(value)
+        ? (value: string) => (value.trim() === '' ? 'is empty' : check?.(value))
         : check,
     ]
   })
@@ -220,8 +219,8 @@ const FILE_CHECKS = Object.fromEntries(
 
 /**
 Why an option's value can't be used, named after the flag, such as
-`--slice-mode must be pitched or keys`, or nothing when it is fine or not
-set.
+`--slice-mode must be one of: pitched, keys`, or nothing when it is fine or
+not set.
 */
 export const optionProblem = <K extends SettingName>(
   name: K,

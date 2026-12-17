@@ -27,7 +27,7 @@ test('the theme setting takes dark or light and turns down anything else', (t) =
   const { result, file } = read('white')
   t.is(result.options.theme, 'dark')
   t.deepEqual(result.fileProblems, [
-    `"theme" in ${file} must be dark or light, so it was skipped`,
+    `"theme" in ${file} must be one of: dark, light, so it was skipped`,
   ])
 })
 

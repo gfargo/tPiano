@@ -30,7 +30,7 @@ test('a flag is named as it is typed', (t) => {
   t.is(flagName('tempo'), '--tempo')
   t.is(
     optionProblem('sliceMode', 'loud'),
-    '--slice-mode must be pitched or keys'
+    '--slice-mode must be one of: pitched, keys'
   )
 })
 
