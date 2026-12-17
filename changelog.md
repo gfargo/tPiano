@@ -7,7 +7,6 @@
 
 * beats per bar setting and --beats-per-bar flag ([6318083](https://github.com/gfargo/tPiano/commit/63180833ab54f46cab2e61652cbb72593c822a9e))
 * keyboard layout setting for QWERTZ, AZERTY and Dvorak ([f16619c](https://github.com/gfargo/tPiano/commit/f16619cd5dc12dae99a98fd94d344264628d505b))
-* keyboard layout, beats per bar and light theme settings ([84958f7](https://github.com/gfargo/tPiano/commit/84958f758a7b368d50617d156ae6ac2b574edc62))
 * light colour theme for pale terminals ([74e0f95](https://github.com/gfargo/tPiano/commit/74e0f95b01942acd8fad1e04030a927a6ed21f8d))
 
 
