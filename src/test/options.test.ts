@@ -353,7 +353,7 @@ test('a setting the file gets wrong is skipped and named', (t) => {
   t.deepEqual(flagProblems, [])
   t.deepEqual(fileProblems.toSorted(), [
     `"latency" in ${file} must be a number of seconds from 0 to 2, so it was skipped`,
-    `"octave" in ${file} should be a number, so it was skipped`,
+    `"octave" in ${file} must be a number, so it was skipped`,
     `"quantize" in ${file} must be off, 1/4, 1/8, 1/16 or 1/32, so it was skipped`,
     `"roll" in ${file} must be one of: auto, below, beside, off, so it was skipped`,
     `"tempo" in ${file} must be a whole number from 40 to 240, so it was skipped`,
