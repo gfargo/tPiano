@@ -68,6 +68,17 @@ colors to grey it out.
 const OUT_OF_RANGE = '·'
 
 /**
+What fills a key without colors: a shade while it's held or ringing, dots
+when it's out of reach. Nothing with colors.
+*/
+const fillOf = (
+  monochrome: boolean,
+  state: KeyState,
+  inRange: boolean
+): string | undefined =>
+  monochrome ? (inRange ? SHADE[state] : OUT_OF_RANGE) : undefined
+
+/**
 Terminal columns needed to draw the given number of octaves.
 */
 export const keyboardWidth = (octaves: number): number =>
@@ -211,11 +222,7 @@ export const layoutKeyboard = ({
         const isCenter =
           blackAt.get(column - 1) === black && blackAt.get(column + 1) === black
         const text = isCenter && row === BLACK_ROWS - 1 ? label(black) : ' '
-        const shade = monochrome
-          ? isInRange(black)
-            ? SHADE[state]
-            : OUT_OF_RANGE
-          : undefined
+        const shade = fillOf(monochrome, state, isInRange(black))
         cells.push({
           char: shade !== undefined && text === ' ' ? shade : text,
           color: 'whiteBright',
@@ -235,12 +242,11 @@ export const layoutKeyboard = ({
       const state = stateOf(white)
       const isLabelCell =
         row === BLACK_ROWS + WHITE_ROWS - 1 && column % WHITE_KEY_WIDTH === 2
-      const out = !isInRange(white)
-      const shade = monochrome ? (out ? OUT_OF_RANGE : SHADE[state]) : undefined
+      const shade = fillOf(monochrome, state, isInRange(white))
       cells.push({
         // A key out of reach has no letter to play it.
         char:
-          isLabelCell && !(monochrome && out) ? label(white) : (shade ?? ' '),
+          isLabelCell && shade !== OUT_OF_RANGE ? label(white) : (shade ?? ' '),
         color: 'black',
         backgroundColor: whiteBackground(state, isInRange(white)),
         bold: state === 'down',

@@ -830,6 +830,7 @@ export default function App({
       changeSustain,
       changeSounding,
       endRecorded,
+      looper,
       velocities,
     ]
   )

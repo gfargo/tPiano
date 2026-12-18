@@ -545,8 +545,9 @@ test('a note let ring keeps its full length past the loop closing', (t) => {
   t.true(lengthOf(60) > lengthOf(64))
   t.is(lengthOf(60), BAR_TICKS)
   // A handle already ended is let alone.
+  const before = lengthOf(64)
   looper.noteEnd(held)
-  t.pass()
+  t.is(lengthOf(64), before)
 })
 
 test('tells listeners when something changes', (t) => {

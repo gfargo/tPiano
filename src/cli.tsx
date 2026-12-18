@@ -615,7 +615,7 @@ const app = render(
 // loop is kept, a take still being recorded is saved, and the sound stops.
 // A signal exits with its usual status, such as 143 for SIGTERM.
 await runUntilExit(app, ({ signal }) => {
-  const kept = closeKeeper?.() ?? true
+  const loopKept = closeKeeper?.() ?? true
   // A closed terminal has nobody to say it to.
   if (signal !== 'SIGHUP') {
     for (const text of closingWords) {
@@ -625,5 +625,5 @@ await runUntilExit(app, ({ signal }) => {
 
   sync?.close()
   output.close()
-  return kept
+  return loopKept
 })
