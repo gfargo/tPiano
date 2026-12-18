@@ -161,6 +161,12 @@ If tPiano can't link up, it says so and plays on its own. Without `--sync` nothi
 
 Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
 
+#### Playing through tFx
+
+Run [tFx](https://github.com/gfargo/tFx) (`npx @gfargo/tfx`) in another terminal, and tPiano's sound goes through its reverb and echo. tPiano plays as usual and sends tFx a copy, so the effects line up with what you hear.
+
+Nothing changes when tFx isn't running: tPiano doesn't wait on it, and joins in when tFx starts. `--no-fx` turns sending off.
+
 #### The piano roll
 
 The loop also shows on a piano roll: time runs left to right, with the bar numbers along the top, `│` at each bar, `┊` at each beat and `·` on the snap grid when `8` has one on. With a grid on, the roll's columns line up with it, so notes on the grid sit evenly apart, at 1/32 too. Each row is a note, named on the left, from a semitone below the loop's lowest note to one above its highest. A note of the newest layer, the one `Delete` takes back, starts with `●` and holds with `━`; a note of an older layer starts with `•` and holds with `─`. A note played with `Shift` starts with `◆`, or `♦` in an older layer. The playhead is `▼` and `┃`, red while recording, notes the loop is playing show in inverse video, and the names of the notes you're holding light up. Before there's a loop, the roll is an empty bar that says how to record one.
@@ -215,6 +221,7 @@ Run `tpiano --help` for every option and key:
 | `--slice-mode`    | How the keys play the set: `pitched` (default) or `keys`                                             |
 | `--undo`          | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
 | `--sync`          | Play in time with tPiano, tDrums, tBand or tBass running with `--sync` in another terminal           |
+| `--no-fx`         | Don't send to tFx (it sends only while tFx is running)                                               |
 | `--output`        | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
 | `--stream`        | Command that plays raw audio from stdin (see [Sound](#sound))                                        |
 | `--player`        | Command that plays a .wav file, for example `"mpv {file}"`                                           |

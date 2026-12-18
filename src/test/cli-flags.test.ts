@@ -21,6 +21,7 @@ test('the yes/no flags are known as typed', (t) => {
     '--click',
     '--calibrate',
     '--sync',
+    '--fx',
     '--last-loop',
     '--fresh',
     '--force',
@@ -118,4 +119,8 @@ test('--help names every setting the settings file takes', (t) => {
   ]) {
     t.regex(settings, new RegExp(`[ ,]${name}[ ,.]`, 'v'), `${name} is named`)
   }
+})
+
+test('--fx is on unless --no-fx turns it off', (t) => {
+  t.true(FLAGS.fx.default)
 })

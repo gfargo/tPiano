@@ -92,6 +92,7 @@ const cli = readFlags(() =>
     --sync         Play in time with tPiano, tDrums, tBand or tBass running
                    with --sync in another terminal: the loop starts on their
                    bar and the tempo is shared
+    --no-fx        Don't send to tFx (sends only while tFx is running)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -395,6 +396,7 @@ const openSound = async (latency: number | undefined) =>
     fileCommand: options.player,
     latency,
     release: options.release,
+    fx: cli.flags.fx,
   })
 
 let { output, problems } = await openSound(options.latency)
