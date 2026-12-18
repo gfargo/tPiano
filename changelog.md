@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/gfargo/tPiano/compare/v0.23.0...v0.24.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* Shift+V goes to the previous sound, calibration stays out of tFx, --output none still sends to tFx ([#137](https://github.com/gfargo/tPiano/issues/137)) ([a812fa4](https://github.com/gfargo/tPiano/commit/a812fa4b49b3c3e303acf9ec327b84a691b833b4))
+
+
+### 🐞 Bug Fixes
+
+* use tSoundKit's install advice; picker test reads a wrapped path ([#133](https://github.com/gfargo/tPiano/issues/133)) ([702044a](https://github.com/gfargo/tPiano/commit/702044ac040bd33be64bd448dadd7c4ebc0631ec))
+
 ## [0.23.0](https://github.com/gfargo/tPiano/compare/v0.22.1...v0.23.0) (2026-12-18)
 
 
