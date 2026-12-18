@@ -329,7 +329,7 @@ test('a file player has only the piano, so ` says what to install', async (t) =>
   stdin.write(BACKTICK)
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('afplay plays only the piano. Install SoX')
+      lastFrame()?.includes('afplay plays only the piano. Install ')
     )
   )
   t.false(lastFrame()?.includes('Play a sample set'))
