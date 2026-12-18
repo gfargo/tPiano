@@ -1534,6 +1534,7 @@ test('clearing the loop asks for a second press', async (t) => {
   if (!records || !lastFrame()?.includes('Cleared the loop')) {
     t.log(lastFrame())
   }
+
   t.true(records)
   t.true(lastFrame()?.includes('Cleared the loop'))
   unmount()
@@ -2357,6 +2358,7 @@ test('keeps the loop through keepLoop, and says how it went', async (t) => {
   if (!kept) {
     t.log(lastFrame())
   }
+
   t.true(kept)
   report!.problem("Couldn't keep the loop: disk full")
   t.true(await shows(lastFrame, "Couldn't keep the loop: disk full"))
