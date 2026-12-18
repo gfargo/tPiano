@@ -1198,3 +1198,63 @@ test('loop notes are got ready on their own sounds', async (t) => {
 
   t.deepEqual(made, [62])
 })
+
+const fxSink = () => {
+  const log = { closed: 0 }
+  return {
+    log,
+    sink: {
+      send: () => true,
+      close() {
+        log.closed++
+      },
+      linked: true,
+    },
+  }
+}
+
+const openWithFx = async (fx: boolean | undefined) => {
+  const time = new FakeTime()
+  const { sink, log } = fxSink()
+  const { output } = await openOutput(fakeSamples(), {
+    streamCommand: 'fake-player',
+    available: () => true,
+    launch: fakeLaunch([true]).launch,
+    clock: time.clock,
+    timers: time.timers,
+    fx,
+    fxSink: sink,
+  })
+  return { output, log }
+}
+
+test('with fx, quitting closes the send to tFx', async (t) => {
+  const { output, log } = await openWithFx(true)
+  t.is(output.kind, 'stream')
+  t.is(log.closed, 0)
+  output.close()
+  t.is(log.closed, 1)
+})
+
+test('without fx, no send to tFx is made', async (t) => {
+  const { output, log } = await openWithFx(false)
+  t.is(output.kind, 'stream')
+  output.close()
+  t.is(log.closed, 0)
+})
+
+test('with fx but no player that streams, the send is closed at once', async (t) => {
+  const time = new FakeTime()
+  const { sink, log } = fxSink()
+  const { output } = await openOutput(fakeSamples(), {
+    streamCommand: 'fake-player',
+    available: () => true,
+    launch: fakeLaunch(['no audio device']).launch,
+    clock: time.clock,
+    timers: time.timers,
+    fx: true,
+    fxSink: sink,
+  })
+  t.is(output.kind, 'silent')
+  t.is(log.closed, 1)
+})

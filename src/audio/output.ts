@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import process from 'node:process'
 import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
+import { FxSend, type FxSendOptions } from '@gfargo/tsoundkit/fx-link'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
   filePlayers,
@@ -311,6 +312,11 @@ export type StreamOutputOptions = {
   in seconds. Default: each sound's own.
   */
   release?: number
+  /**
+  The send to tFx the mixer is rendered through, if any. The output tells it
+  which frame is being heard, and closes it with the stream.
+  */
+  fx?: FxSend
 }
 
 /**
@@ -339,6 +345,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   private readonly clicks: { high: Float32Array; low: Float32Array }
   private readonly clock: Clock
   private readonly release: number | undefined
+  private readonly fx: FxSend | undefined
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -364,6 +371,11 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.stream = options.stream
     this.clock = options.clock ?? realClock
     this.release = options.release
+    this.fx = options.fx
+    if (this.fx) {
+      this.fx.heardFrame = () => this.stream.heardFrame()
+    }
+
     this.mixer.onGroupEnd = (group) => {
       if (group !== PREVIEW_GROUP && !group.startsWith(LOOP_GROUP)) {
         this.listener.events.noteEnd?.(Number(group))
@@ -632,6 +644,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   close(): void {
     this.stopPreparing()
     this.stream.close()
+    this.fx?.close()
   }
 
   private stopPreparing(): void {
@@ -869,6 +882,11 @@ export type OpenOutputOptions = {
   place of each sound's own.
   */
   release?: number
+  /**
+  Send the sound to tFx while it's running. Default: off, so tests and
+  anything else that opens an output stay quiet on the socket.
+  */
+  fx?: boolean
   platform?: NodeJS.Platform
   /**
   For tests: how players are found, how stream players are started, and the
@@ -878,6 +896,7 @@ export type OpenOutputOptions = {
   launch?: LaunchPlayer
   clock?: Clock
   timers?: Timers
+  fxSink?: FxSendOptions['sink']
 }
 
 export type OpenedOutput = {
@@ -887,6 +906,19 @@ export type OpenedOutput = {
   */
   problems: string[]
 }
+
+const fxSendFor = (
+  mixer: Mixer,
+  options: OpenOutputOptions
+): FxSend | undefined =>
+  options.fx
+    ? new FxSend(mixer, {
+        app: 'tpiano',
+        sampleRate: SAMPLE_RATE,
+        channels: CHANNELS,
+        sink: options.fxSink,
+      })
+    : undefined
 
 /**
 Find the best way to make sound on this machine: a stream player if one is
@@ -923,10 +955,14 @@ export const openOutput = async (
   // One output for the whole session: if its player quits later, the sound
   // moves to another without the notes or the loop losing time.
   const mixer = new Mixer(SAMPLE_RATE)
+  // The live stream is the only place the sound goes to tFx: the mixer is
+  // rendered through the send, which returns its audio untouched. Export, the
+  // file player and silence never send.
+  const fx = fxSendFor(mixer, options)
   let output: StreamOutput | undefined
   const opened = await openStream({
     appName: 'tPiano',
-    renderer: mixer,
+    renderer: fx ?? mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
@@ -956,9 +992,13 @@ export const openOutput = async (
       stream: opened.stream,
       clock: options.clock,
       release: options.release,
+      fx,
     })
     return { output, problems }
   }
+
+  // No stream opened, so there's nothing to send.
+  fx?.close()
 
   const fileCandidates: FilePlayer[] = []
   const customFile =
