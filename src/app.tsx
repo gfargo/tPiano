@@ -15,6 +15,7 @@ import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
 import {
   SAMPLE_RATE,
   SilentOutput,
@@ -2085,6 +2086,10 @@ const undoLast = (looper: Looper): string | undefined => {
       return `Put ${notesText(undone.moved)} back where you played them`
     }
 
+    case 'uncleared': {
+      return unclearedMessage('the loop')
+    }
+
     case 'used-up': {
       return `Backspace takes back the last ${looper.undoNotes} notes; Delete takes back a whole layer`
     }
@@ -2141,6 +2146,10 @@ const bringBackLast = (looper: Looper): string => {
 
     case 'snapped': {
       return `Snapped ${notesText(back.moved)} again`
+    }
+
+    case 'cleared': {
+      return clearedMessage('the loop')
     }
 
     case 'nothing': {

@@ -217,6 +217,45 @@ test('clearing an opened loop keeps an empty one, so it is not offered again', (
   })
 })
 
+test('a clear Backspace can still take back keeps the loop in the file', async (t) => {
+  const { file, engine, looper } = setUp(t)
+  const text = writeKept(file)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
+  looper.open(KEPT)
+  looper.clear()
+  t.true(looper.canTakeBackClear)
+  time.fire()
+  await keeper.saver.settled()
+  // Not written empty while it can come back.
+  t.is(fs.readFileSync(file, 'utf8'), text)
+  t.is(looper.undoNote().result, 'uncleared')
+  time.fire()
+  await keeper.saver.settled()
+  t.is(fs.readFileSync(file, 'utf8'), text)
+  // Cleared again, then a new note: the clear can't come back, so the file
+  // follows the new loop.
+  looper.bringBack()
+  recordOneBar(engine, looper)
+  time.fire()
+  await keeper.saver.settled()
+  t.is(readLoop(file).loop?.layers.flat()[0]?.midi, 60)
+  keeper.close()
+})
+
+test('quitting with a clear that could be taken back keeps an empty loop', async (t) => {
+  const { file, looper } = setUp(t)
+  const text = writeKept(file)
+  const time = manualTimers()
+  const keeper = keepLoop({ looper, file, saved: text, timers: time.timers })
+  looper.open(KEPT)
+  looper.clear()
+  time.fire()
+  await keeper.saver.settled()
+  t.is(keeper.close(), file)
+  t.is(readLoop(file).loop, undefined)
+})
+
 test('clearing a loop opened with --last-loop keeps an empty one too', (t) => {
   const { file, looper } = setUp(t)
   const text = writeKept(file)
