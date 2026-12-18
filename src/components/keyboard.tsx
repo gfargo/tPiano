@@ -62,6 +62,23 @@ const SHADE: Record<KeyState, string | undefined> = {
 }
 
 /**
+Fill for a key past the piano's 88, which plays nothing, when there are no
+colors to grey it out.
+*/
+const OUT_OF_RANGE = '·'
+
+/**
+What fills a key without colors: a shade while it's held or ringing, dots
+when it's out of reach. Nothing with colors.
+*/
+const fillOf = (
+  monochrome: boolean,
+  state: KeyState,
+  inRange: boolean
+): string | undefined =>
+  monochrome ? (inRange ? SHADE[state] : OUT_OF_RANGE) : undefined
+
+/**
 Terminal columns needed to draw the given number of octaves.
 */
 export const keyboardWidth = (octaves: number): number =>
@@ -205,7 +222,7 @@ export const layoutKeyboard = ({
         const isCenter =
           blackAt.get(column - 1) === black && blackAt.get(column + 1) === black
         const text = isCenter && row === BLACK_ROWS - 1 ? label(black) : ' '
-        const shade = monochrome ? SHADE[state] : undefined
+        const shade = fillOf(monochrome, state, isInRange(black))
         cells.push({
           char: shade !== undefined && text === ' ' ? shade : text,
           color: 'whiteBright',
@@ -225,9 +242,11 @@ export const layoutKeyboard = ({
       const state = stateOf(white)
       const isLabelCell =
         row === BLACK_ROWS + WHITE_ROWS - 1 && column % WHITE_KEY_WIDTH === 2
-      const shade = monochrome ? SHADE[state] : undefined
+      const shade = fillOf(monochrome, state, isInRange(white))
       cells.push({
-        char: isLabelCell ? label(white) : (shade ?? ' '),
+        // A key out of reach has no letter to play it.
+        char:
+          isLabelCell && shade !== OUT_OF_RANGE ? label(white) : (shade ?? ' '),
         color: 'black',
         backgroundColor: whiteBackground(state, isInRange(white)),
         bold: state === 'down',
@@ -304,7 +323,13 @@ export const cellColors = ({
 } =>
   backgroundColor === undefined
     ? { color: ink(color) }
-    : { color, backgroundColor: paper(backgroundColor) }
+    : {
+        color,
+        // Only a key out of reach changes, from grey to pale: the keys keep
+        // their own white, black and lit colours.
+        backgroundColor:
+          backgroundColor === 'gray' ? paper(backgroundColor) : backgroundColor,
+      }
 
 function Row({ cells }: { readonly cells: Cell[] }) {
   const runs: Cell[] = []

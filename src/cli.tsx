@@ -9,7 +9,8 @@ import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import { installHint } from '@gfargo/tsoundkit/players'
-import App from './app.js'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
 import {
@@ -29,7 +30,7 @@ import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { setLayout } from './layout.js'
-import { setTheme } from './theme.js'
+import { detectTheme, setTheme } from './theme.js'
 import { RENDER_OPTIONS } from './render-options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -109,7 +110,8 @@ const cli = readFlags(() =>
                    (default: the player's usual delay). Loop notes are
                    recorded where they were heard, allowing for it.
     --calibrate    Before the piano starts, measure the latency by tapping
-                   Space along to a click, and save it in the settings file
+                   Space along to a click; Enter saves it in the settings
+                   file, Esc goes on without it
     --last-loop    Open the loop kept from last time straight away
     --fresh        Start without offering the loop kept from last time
     --force        With export: replace the file if it's already there
@@ -121,7 +123,8 @@ const cli = readFlags(() =>
     Space opens and plays it; any other key starts fresh, and the new loop
     replaces it once you record one. --tempo, --quantize and --no-click
     typed with it win over the loop's own; it keeps its own beats to a
-    bar. Clearing the loop clears the kept one too. Only one
+    bar. Clearing the loop clears the kept one too, once Backspace can no
+    longer bring it back. Only one
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
 
@@ -149,8 +152,8 @@ const cli = readFlags(() =>
     mute, velocity, accentVelocity, exportFolder, release (how long notes
     take to die away after you let go, in seconds), layout (qwerty,
     qwertz, azerty or dvorak: the keys stay in their places on your
-    keyboard, and the screen names them as it types them) and theme (dark,
-    or light for a white or pale terminal). Typed options win over the
+    keyboard, and the screen names them as it types them) and theme (auto,
+    dark, or light for a white or pale terminal). Typed options win over the
     file. A file with a mistake in its JSON is copied to settings.json.bak
     before R, V, I, 8 or --calibrate save into it.
 
@@ -177,12 +180,13 @@ const cli = readFlags(() =>
                                 too)
     Ctrl+Y                      loop: bring back what was taken back, last
                                 first, until you record a new note
-    \ twice                     loop: clear
+    \ twice                     loop: clear (within 3 seconds; Backspace
+                                brings it back)
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid: off,
                                 1/4, 1/8, 1/16 or 1/32
-    R                           piano roll: auto, below, beside or off
+    R, Tab / Shift+Tab          piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
@@ -192,16 +196,19 @@ const cli = readFlags(() =>
     9                           save the loop as MIDI and WAV files
                                 (tpiano-loop.mid and .wav, never over an
                                 existing file)
-    M                           mute,  Esc  all notes off,  ?  toggle help
-    PgDn / PgUp                 turn the help's pages in a small window
+    M                           mute,  ?  toggle help
+    Esc                         all notes off, and put away the messages
+    ↑ ↓, PgUp / PgDn            turn the help's pages in a small window
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
 
   Colors
-    On a white or pale terminal, set "theme": "light" in the settings file
-    for darker colors that read on it. Set NO_COLOR=1 to draw without
-    colors, in either theme: black keys in inverse video and held keys
-    shaded.
+    tPiano asks the terminal for its background as it starts, and on a
+    white or pale one draws with darker colors that read on it. Set
+    "theme": "dark" or "light" in the settings file to choose. Set
+    NO_COLOR=1 to draw without colors, in either theme: black keys in
+    inverse video, held keys shaded, keys out of reach dotted and problems
+    marked with "!".
 
   Holding and releasing notes needs a terminal that reports key releases
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
@@ -263,7 +270,7 @@ if (flagProblems.length > 0) {
 // The keys stay in their places on the keyboard the settings file names,
 // and the colours suit the terminal's background.
 setLayout(options.layout)
-setTheme(options.theme)
+setTheme(await detectTheme({ setting: options.theme }))
 
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.
@@ -459,13 +466,28 @@ if (cli.flags.calibrate) {
   }
 }
 
-let notice: string | undefined
+// What is wrong as tPiano starts, most important first. Each stays on the
+// message line until Esc, and the help lists them again. A narrow window
+// shows a short form that leads with what to do.
+const startProblems: StartProblem[] = []
+/**
+Put a problem first.
+*/
+const first = (problem: StartProblem) => {
+  startProblems.unshift(problem)
+}
+
 if (problems.length > 0) {
-  notice = `Sound: ${problems.join('; ')}`
+  first(`Sound: ${problems.join('; ')}`)
 } else if (output.kind === 'file') {
-  notice = `Notes start late through ${output.name}. ${installHint('tPiano with notes on time')}`
+  const hint = installHint('tPiano with notes on time')
+  first({
+    text: `Notes start late through ${output.name}. ${hint}`,
+    short: hint,
+  })
 } else if (prefer !== 'none' && prefer !== 'off' && output.kind === 'silent') {
-  notice = `No sound player found. ${installHint('tPiano')}`
+  const hint = installHint('tPiano')
+  first({ text: `No sound player found. ${hint}`, short: hint })
 }
 
 // A setting the file got wrong comes first: the rest of the file still
@@ -476,11 +498,11 @@ const settingsProblems = [
 ]
 if (settingsProblems.length > 0) {
   const problem = settingsProblems.join('; ')
-  notice = notice === undefined ? problem : `${problem}. ${notice}`
+  first(problem)
 }
 
 if (sampleProblem !== undefined) {
-  notice = notice === undefined ? sampleProblem : `${sampleProblem}. ${notice}`
+  first(sampleProblem)
 }
 
 const loopProblem =
@@ -489,7 +511,7 @@ const loopProblem =
     ? 'No loop kept from last time yet, so tPiano starts fresh'
     : undefined)
 if (loopProblem !== undefined) {
-  notice = notice === undefined ? loopProblem : `${loopProblem}. ${notice}`
+  first(loopProblem)
 }
 
 // Only one tPiano keeps the loop at a time, so two don't write over each
@@ -499,7 +521,7 @@ if (loopLock.held) {
   process.once('exit', loopLock.release)
 } else {
   const problem = "Another tPiano is open, so this one's loop isn't kept"
-  notice = notice === undefined ? problem : `${problem}. ${notice}`
+  first(problem)
 }
 
 // With --sync, lead the other apps or follow the one already leading. If
@@ -514,13 +536,13 @@ if (cli.flags.sync) {
     })
   } catch {
     const problem = "Couldn't join the other apps, so tPiano plays on its own"
-    notice = notice === undefined ? problem : `${problem}. ${notice}`
+    first(problem)
   }
 }
 
 // Saves the loop as it changes; closed when the piano closes, and on the
-// signals that close the terminal.
-let closeKeeper: (() => void) | undefined
+// signals that close the terminal. Says whether the loop was kept.
+let closeKeeper: (() => boolean) | undefined
 
 /**
 Save a choice made with a key in the settings file. Returns what the player
@@ -537,8 +559,6 @@ const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
 
 // What to say once the piano has closed, such as where a take was saved.
 const closingWords: string[] = []
-// A closed terminal has nobody to say it to.
-let hungUp = false
 
 rawMode()
 const app = render(
@@ -558,7 +578,7 @@ const app = render(
       undoNotes: options.undo,
       beatsPerBar: options.beatsPerBar,
     }}
-    notice={notice}
+    notice={startProblems}
     sync={sync}
     roll={options.roll}
     sound={sound}
@@ -577,6 +597,7 @@ const app = render(
               saved: kept.text,
               broken: kept.broken,
               onSave(_file, saves) {
+                report.saved?.()
                 if (saves === 1) {
                   report.note(
                     'Your loop is kept for next time (it saves as you go)'
@@ -589,9 +610,12 @@ const app = render(
             })
             closeKeeper = () => {
               keeper.close()
+              return keeper.saver.problem === undefined
             }
 
-            return closeKeeper
+            return () => {
+              keeper.close()
+            }
           }
         : undefined
     }
@@ -606,25 +630,19 @@ const app = render(
   RENDER_OPTIONS
 )
 
-// A closed terminal or a kill still keeps the loop.
-const closeOnSignal = () => {
-  closeKeeper?.()
-  app.unmount()
-}
-
-process.once('SIGHUP', () => {
-  hungUp = true
-  closeOnSignal()
-})
-process.once('SIGTERM', closeOnSignal)
-
-await app.waitUntilExit()
-closeKeeper?.()
-if (!hungUp) {
-  for (const text of closingWords) {
-    console.log(text)
+// However the piano ends (q, a kill, a closed terminal or a crash), the
+// loop is kept, a take still being recorded is saved, and the sound stops.
+// A signal exits with its usual status, such as 143 for SIGTERM.
+await runUntilExit(app, ({ signal }) => {
+  const loopKept = closeKeeper?.() ?? true
+  // A closed terminal has nobody to say it to.
+  if (signal !== 'SIGHUP') {
+    for (const text of closingWords) {
+      console.log(text)
+    }
   }
-}
 
-sync?.close()
-output.close()
+  sync?.close()
+  output.close()
+  return loopKept
+})

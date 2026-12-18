@@ -53,7 +53,9 @@ once more on `close()`. Nothing is written until a loop is closed and has
 notes, so starting and quitting without recording leaves the last loop as
 it was. A first take still being recorded on `close()` is closed to whole
 bars and kept, as Space keeps it. Once there has been a loop, clearing it
-keeps an empty one, so the old loop isn't offered again.
+keeps an empty one, so the old loop isn't offered again, but only once the
+clear can no longer be taken back with Backspace, or on `close()`: until
+then the file keeps the loop that was cleared.
 */
 export const keepLoop = ({
   looper,
@@ -67,6 +69,7 @@ export const keepLoop = ({
 }: KeepLoopOptions): { close: () => string | undefined; saver: Autosaver } => {
   let hadLoop = looper.kept() !== undefined
   let copyFirst = broken
+  let closing = false
   const saver = new Autosaver({
     file,
     content() {
@@ -74,6 +77,9 @@ export const keepLoop = ({
       let text: string | undefined
       if (loop !== undefined) {
         text = serializeLoop(loop)
+      } else if (!closing && looper.canTakeBackClear) {
+        // Backspace can still bring the cleared loop back: keep it.
+        return undefined
       } else if (hadLoop) {
         text = emptied(looper)
       }
@@ -101,6 +107,7 @@ export const keepLoop = ({
   return {
     close() {
       stopListening()
+      closing = true
       // Quitting keeps a first take still being recorded, as Space does.
       if (looper.state === 'first') {
         looper.stopKeepingTake()

@@ -21,13 +21,14 @@ const read = (theme: unknown) => {
   return { result, file }
 }
 
-test('the theme setting takes dark or light and turns down anything else', (t) => {
+test('the theme setting takes auto, dark or light and turns down anything else', (t) => {
   t.is(read('light').result.options.theme, 'light')
   t.is(read('dark').result.options.theme, 'dark')
+  t.is(read('auto').result.options.theme, 'auto')
   const { result, file } = read('white')
-  t.is(result.options.theme, 'dark')
+  t.is(result.options.theme, 'auto')
   t.deepEqual(result.fileProblems, [
-    `"theme" in ${file} must be one of: dark, light, so it was skipped`,
+    `"theme" in ${file} must be one of: auto, dark, light, so it was skipped`,
   ])
 })
 

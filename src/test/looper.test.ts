@@ -524,6 +524,32 @@ test('clearing forgets the loop', (t) => {
   t.is(looper.state, 'armed')
 })
 
+test('a note let ring keeps its full length past the loop closing', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  const ringing = looper.noteStart(60)
+  const held = looper.noteStart(64)
+  engine.advance(BEAT)
+  // Its key went up, as estimated, but it rings on.
+  looper.letRing(ringing)
+  engine.advanceTo(firstBeat + BEAT + BAR - 500)
+  looper.record() // Close the loop: the held note ends here
+  const lengthOf = (midi: number) =>
+    looper.notes().find((note) => note.midi === midi)!.length
+  t.true(lengthOf(64) < BAR_TICKS)
+  // It dies away two beats into the next pass, and keeps all of that.
+  engine.advance(2 * BEAT + 500)
+  looper.noteEnd(ringing)
+  t.true(lengthOf(60) > lengthOf(64))
+  t.is(lengthOf(60), BAR_TICKS)
+  // A handle already ended is let alone.
+  const before = lengthOf(64)
+  looper.noteEnd(held)
+  t.is(lengthOf(64), before)
+})
+
 test('tells listeners when something changes', (t) => {
   const { looper } = newLooper()
   let calls = 0
@@ -821,12 +847,63 @@ test('notes can be taken back while recording the first take', (t) => {
   t.deepEqual(midisIn(looper), [60])
 })
 
-test('clearing the loop empties the note history', (t) => {
+test('a new loop after a clear starts its own note history', (t) => {
   const { engine, looper } = newLooper()
   overdub(engine, looper, [62])
-  looper.clear()
-  t.is(looper.undoNote().result, 'nothing')
+  t.true(looper.clear())
   overdub(engine, looper, [])
+  // Recording again forgot the cleared loop.
+  t.false(looper.canTakeBackClear)
+  t.is(looper.undoNote().result, 'undone')
+  t.is(looper.undoNote().result, 'nothing')
+})
+
+test('Backspace takes back a clear, and Ctrl+Y clears again', (t) => {
+  const { engine, looper } = newLooper({ beatsPerBar: 4 })
+  overdub(engine, looper, [62, 64])
+  t.true(looper.clear())
+  t.false(looper.hasLoop)
+  t.true(looper.canTakeBackClear)
+  t.deepEqual(looper.undoNote(), { result: 'uncleared', notes: 3 })
+  t.false(looper.canTakeBackClear)
+  t.true(looper.hasLoop)
+  t.is(looper.state, 'stopped')
+  t.is(looper.layerCount, 2)
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+  // The loop's own notes can still be taken back one at a time.
+  t.is(looper.undoNote().result, 'undone')
+  t.deepEqual(midisIn(looper), [60, 62])
+  t.is(midiOf(looper.bringBack()), 64)
+  t.deepEqual(looper.bringBack(), { result: 'cleared' })
+  t.false(looper.hasLoop)
+  t.true(looper.canTakeBackClear)
+  t.is(looper.undoNote().result, 'uncleared')
+  t.deepEqual(midisIn(looper), [60, 62, 64])
+})
+
+test('a first take not yet closed is cleared for good', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  engine.advance(BEAT + 200)
+  looper.noteEnd(looper.noteStart(60))
+  t.false(looper.clear())
+  t.false(looper.canTakeBackClear)
+  t.is(looper.undoNote().result, 'nothing')
+})
+
+test('opening a loop forgets a clear', (t) => {
+  const { engine, looper } = newLooper()
+  recordOneBar(engine, looper)
+  looper.clear()
+  looper.open({
+    tempo: 60,
+    quantize: 'off',
+    click: true,
+    beatsPerBar: 4,
+    loopTicks: BAR_TICKS,
+    layers: [[{ midi: 67, tick: 0, length: PPQ, velocity: 80 }]],
+  })
+  t.false(looper.canTakeBackClear)
   t.is(looper.undoNote().result, 'undone')
   t.is(looper.undoNote().result, 'nothing')
 })

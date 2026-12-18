@@ -23,6 +23,15 @@ export const nextRollSetting = (setting: RollSetting): RollSetting =>
   ROLL_SETTINGS[(ROLL_SETTINGS.indexOf(setting) + 1) % ROLL_SETTINGS.length]!
 
 /**
+The setting Shift+Tab moves back to.
+*/
+export const previousRollSetting = (setting: RollSetting): RollSetting =>
+  ROLL_SETTINGS[
+    (ROLL_SETTINGS.indexOf(setting) + ROLL_SETTINGS.length - 1) %
+      ROLL_SETTINGS.length
+  ]!
+
+/**
 What the window has room for under or beside the keyboard.
 - `beside`: the roll right of the keyboard, `width` columns and at most
   `height` rows, with `octaves` octaves of keys.

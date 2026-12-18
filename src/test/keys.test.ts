@@ -44,8 +44,9 @@ test('every shared action is in the map, with the loop on Space', (t) => {
   t.deepEqual(Object.keys(KEYS), Object.keys(SHARED_KEYS))
   t.deepEqual(KEYS.playStop, SHARED_KEYS.playStop)
   t.is(press(' '), 'playStop')
-  // Tab has no job here, as tDrums and tBand use it to move on.
+  // Tab is tPiano's own: it moves the roll on, as R does.
   t.is(press('', { tab: true }), undefined)
+  t.true(APP_KEYS['roll']!.keys.some((binding) => binding.name === 'tab'))
 })
 
 test('the pedal is on plain N, clear of the notes and every other key', (t) => {
@@ -120,10 +121,10 @@ test('[ ] are tPiano’s own, as in tBand, with Shift too', (t) => {
   t.true(has('octave', ']'))
 })
 
-test('` opens the sample sets, I is free, and the roll is on R alone', (t) => {
+test('` opens the sample sets, I is free, and the roll is on R and Tab', (t) => {
   t.is(press('`'), 'sampleSets')
   t.deepEqual(KEYS.sampleSets, SHARED_KEYS.sampleSets)
-  t.deepEqual(APP_KEYS['roll']!.keys, [{ char: 'r' }])
+  t.deepEqual(APP_KEYS['roll']!.keys, [{ char: 'r' }, { name: 'tab' }])
   t.false('samples' in APP_KEYS)
   t.is(press('i'), undefined)
   t.false(
@@ -135,8 +136,13 @@ test('` opens the sample sets, I is free, and the roll is on R alone', (t) => {
 
 test('the help names the octave, roll and sample set keys', (t) => {
   const keys = new Set(helpLines().map(([written]) => written))
-  t.true(keys.has('Z X  [ ]  or  ↓ ↑'))
-  t.true(keys.has('R'))
+  t.true(keys.has('Z X'))
+  t.true(
+    helpLines().some(
+      ([written, text]) => written === 'Z X' && text.includes('↓ ↑, [ ] too')
+    )
+  )
+  t.true(keys.has('R  Tab'))
   const sets = helpLines().find(([, text]) => text.includes('sample set'))
   t.deepEqual(sets, ['`', 'play a sample set from tSampler'])
 })
@@ -155,8 +161,8 @@ test('the help groups its keys to play, loop and more', (t) => {
     helpSections().map(([title, rows]) => [title, rows.length]),
     [
       ['Play', 5],
-      ['Loop', 7],
-      ['More', 7],
+      ['Loop', 9],
+      ['More', 9],
     ]
   )
 })
@@ -166,13 +172,17 @@ test('the help writes the shared keys as before', (t) => {
   t.deepEqual(keys.slice(5), [
     'Enter',
     'Space',
-    'Backspace  Ctrl+Y',
+    'Backspace',
+    'Ctrl+Y',
+    'Delete',
     '\\',
     '- =  0',
     '5  9',
     '8  *',
-    'R',
-    'M  C  V',
+    'R  Tab',
+    'M',
+    'C',
+    'V',
     '`',
     'Esc',
     '?',

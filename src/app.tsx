@@ -9,12 +9,39 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
+import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import {
+  fxPart,
+  headerParts,
+  soundPart,
+  type HeaderPart,
+} from '@gfargo/tsoundkit/header'
+import {
+  Box,
+  HeaderLine,
+  HelpScreen,
+  KEY_RELEASE_TEXT,
+  MessageLine,
+  Text,
+  helpOwnsKey,
+  helpPageStep,
+  turnHelpPage,
+  useFxState,
+  useMessages,
+} from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { cellWidth } from '@gfargo/tsoundkit/text'
+import {
+  isTooSmall,
+  tooSmallAllows,
+  TooSmallScreen,
+} from '@gfargo/tsoundkit/too-small'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
+import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
 import {
   SAMPLE_RATE,
   SilentOutput,
@@ -74,24 +101,23 @@ import {
 } from './notes.js'
 import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
-import { HELP_PAGE_KEYS, helpFooter, helpFor, helpPageKey } from './help.js'
+import { helpFooter, helpFor } from './help.js'
 import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
 import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, syncStatus, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
-import { cutAtWord, firstFitting } from './fit.js'
 import {
   KEYBOARD_ROWS,
   nextRollSetting,
+  previousRollSetting,
   placeRoll,
   ROLL_GAP,
   ROOMY_ROWS,
   type RollPlacement,
   type RollSetting,
 } from './roll-layout.js'
-import { ink } from './theme.js'
 
 export type AppProps = {
   readonly initialOctave?: number
@@ -122,10 +148,10 @@ export type AppProps = {
   */
   readonly velocities?: Velocities
   /**
-  A line to show under the keyboard until something else needs the space,
-  e.g. how to get faster sound.
+  What is wrong as the piano starts, most important first, such as how to
+  get faster sound: each stays on the message line until Esc.
   */
-  readonly notice?: string
+  readonly notice?: string | readonly StartProblem[]
   /**
   The link to other apps playing in time, from --sync.
   */
@@ -207,6 +233,12 @@ export type AppProps = {
 }
 
 /**
+Something wrong at the start, with a shorter way to say it that leads with
+what to do, for a narrow window.
+*/
+export type StartProblem = string | { text: string; short?: string }
+
+/**
 What keeping the loop has to say.
 */
 export type LoopReport = {
@@ -215,6 +247,10 @@ export type LoopReport = {
   */
   note: (text: string) => void
   problem: (text: string) => void
+  /**
+  The loop was kept after all, so a problem keeping it can go.
+  */
+  saved?: () => void
 }
 
 /**
@@ -242,6 +278,12 @@ footer. Below it, a message asks for a bigger window.
 */
 export const MIN_COLUMNS = 44
 export const MIN_ROWS = 12
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
+
+/**
+The question \\ asks before it clears the loop.
+*/
+export const CLEAR_QUESTION = 'Press \\ again to clear the loop'
 
 /**
 The keys that move the octave, by how far, by their places: Z and X, and
@@ -287,6 +329,8 @@ const noNotes: ReadonlySet<number> = new Set()
 
 const noSets: readonly SampleSource[] = []
 
+const noProblems: readonly StartProblem[] = []
+
 /**
 Each pitch of the loop once for each sound it plays on, to get ready.
 */
@@ -310,13 +354,6 @@ const uniqueNotes = (
 }
 
 /**
-What opening the last loop says, then why some of its notes play on the
-piano, if they do.
-*/
-const afterOpened = (text: string, missing: string | undefined): string =>
-  missing === undefined ? text : `${text}. ${missing}`
-
-/**
 What R says it set the roll to.
 */
 const ROLL_TEXT: Record<RollSetting, string> = {
@@ -336,8 +373,7 @@ export default function App({
   release,
   samples,
   velocities = DEFAULT_VELOCITIES,
-  // A blank line keeps the footer still when there is nothing to say.
-  notice = ' ',
+  notice = noProblems,
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
@@ -371,22 +407,29 @@ export default function App({
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
   const [helpPage, setHelpPage] = useState(0)
-  const [error, setError] = useState<string | undefined>()
   // With --last-loop the loop from last time opens at once; otherwise
-  // it's offered. Asked for a sound this player can't play: say so at the
-  // start. What the start has to say comes after the notice, which would
-  // otherwise be hidden from the first moment.
+  // it's offered.
   const [opened, offer] = splitLastLoop(lastLoop, openLastLoop)
-  const [message, setMessage] = useState<string | undefined>(() => {
-    const text =
-      opened && output.loopEngine
-        ? afterOpened(
-            `Opened your last loop: ${describeLoop(opened)}`,
-            loopSetsMissing
-          )
-        : soundMissing(wantedSound, output)
-    return text === undefined ? undefined : afterNotice(notice, text)
-  })
+  // What just happened fades after a few seconds; what is wrong, such as
+  // the start's notice or a sound that can't play, stays until Esc or
+  // until it comes right.
+  const [board] = useState(() =>
+    startingMessages({
+      notice,
+      opened: output.loopEngine ? opened : undefined,
+      setsMissing: loopSetsMissing,
+      cantPlay: soundMissing(wantedSound, output),
+    })
+  )
+  const shownMessage = useMessages(board)
+  const say = useCallback(
+    (text: string | undefined) => {
+      if (text !== undefined) {
+        board.notice(text)
+      }
+    },
+    [board]
+  )
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
   const [sound, setSound] = useState<SoundName>(() =>
@@ -409,21 +452,40 @@ export default function App({
     // Following another app, the loop takes its tempo, as --last-loop does.
     following: () => sync?.role === 'follower',
     missing: loopSetsMissing,
-    say(text) {
-      setMessage(afterNotice(notice, text))
+    say,
+    problem(text) {
+      board.problem(text, { id: 'sets' })
     },
   })
+  const fxState = useFxState(output.fxSend)
+  // A second \\ within a few seconds clears the loop; any other key, or
+  // the wait, lets the question go.
+  const [confirm] = useState(
+    () =>
+      new ConfirmTwice({
+        onCancel({ message }) {
+          if (board.current()?.text === message) {
+            board.clearNotice()
+          }
+        },
+      })
+  )
+  useEffect(
+    () => () => {
+      confirm.dispose()
+    },
+    [confirm]
+  )
 
   // Mutable mirrors of state for the input callbacks, which run outside render.
   // Tells taps from auto-repeat where the terminal reports no releases.
   const tapFilter = useMemo(() => new TapFilter(), [])
   const liveRef = useRef({
     octave,
-    // The octaves asked for, the piano roll and whether \ was pressed once:
-    // two presses in one read both see the first one's change.
+    // The octaves asked for and the piano roll: two presses in one read
+    // both see the first one's change.
     octaves,
     roll,
-    confirmClear: false,
     sustain,
     muted,
     down: new Map<string, number>(),
@@ -545,14 +607,15 @@ export default function App({
           changeSounding(without(liveRef.current.sounding, midi))
         },
         problem(problem) {
-          // Newer than any message, so it takes the line.
-          setMessage(undefined)
-          setError(problem)
+          board.problem(problem, { id: 'player' })
         },
-        // Sound moved to another player: the header shows its name.
-        notice: setMessage,
+        // Sound moved to another player.
+        notice(text) {
+          board.resolve('player')
+          say(text)
+        },
       }),
-    [output, endRecorded, changeSounding]
+    [output, endRecorded, changeSounding, board, say]
   )
 
   useEffect(() => {
@@ -579,11 +642,15 @@ export default function App({
 
     return keepLoop(looper, {
       note(text) {
-        setMessage((previous) => previous ?? text)
+        if (board.current() === undefined) {
+          say(text)
+        }
       },
       problem(text) {
-        setMessage(undefined)
-        setError(text)
+        board.problem(text, { id: 'keep' })
+      },
+      saved() {
+        board.resolve('keep')
       },
     })
     // Only once, for the looper it was made with.
@@ -610,7 +677,7 @@ export default function App({
             clock: output.frameClock,
             looper,
             onTempo(tempo, app = 'Another app') {
-              setMessage(`${app} set the tempo to ${Math.round(tempo)} bpm`)
+              say(`${app} set the tempo to ${Math.round(tempo)} bpm`)
             },
           })
         : undefined
@@ -618,7 +685,7 @@ export default function App({
       stopListening()
       loopSync?.dispose()
     }
-  }, [sync, looper, output])
+  }, [sync, looper, output, say])
 
   // Redraw while the loop runs, so its position moves.
   useEffect(() => {
@@ -664,7 +731,7 @@ export default function App({
         liveRef.current.recorded.set(midi, handle)
       }
     },
-    [output, looper, endRecorded, changeSounding]
+    [output, looper, endRecorded, changeSounding, setTaking]
   )
 
   const stopNote = useCallback(
@@ -756,10 +823,11 @@ export default function App({
             // ends: let it go now, or the pedal would show it ringing.
             endRecorded(midi)
             changeSounding(without(liveRef.current.sounding, midi))
+          } else {
+            // It rings out by itself, and the loop keeps it as long as it's
+            // heard, even if Enter closes the loop meanwhile.
+            looper?.letRing(liveRef.current.recorded.get(midi))
           }
-
-          // Otherwise, without real key releases, let estimated notes ring
-          // out naturally.
         },
       }),
     [
@@ -769,6 +837,7 @@ export default function App({
       changeSustain,
       changeSounding,
       endRecorded,
+      looper,
       velocities,
     ]
   )
@@ -790,6 +859,7 @@ export default function App({
 
   const width = columns > 0 ? columns : 80
   const height = rows > 0 ? rows : 24
+  const tooSmall = isTooSmall({ columns: width, rows: height }, MINIMUM)
   const placement = placeRoll({
     setting: roll,
     width: width - 2,
@@ -807,6 +877,7 @@ export default function App({
     quantize: looper?.quantize,
     mode,
     synced: sync !== undefined,
+    problems: board.recall(),
     width: width - 2,
     height,
   })
@@ -824,7 +895,7 @@ export default function App({
     const waiting = (next === 'below' || next === 'beside') && placed !== next
     const text = `${ROLL_TEXT[next]}${waiting ? ', once the window has room' : ''}`
     const problem = onRollChange?.(next)
-    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+    say(problem === undefined ? text : `${text}. ${problem}`)
   }
 
   // Quitting, or a closed terminal, saves a take still being recorded.
@@ -862,7 +933,7 @@ export default function App({
     if (!take) {
       liveRef.current.take = new Take(takeClock)
       setTaking('waiting')
-      setMessage(`Your next note starts a take. ${keyLabel('c')!} saves it`)
+      say(`Your next note starts a take. ${keyLabel('c')!} saves it`)
       return
     }
 
@@ -875,13 +946,15 @@ export default function App({
     if (saved.done) {
       liveRef.current.take = undefined
       setTaking('off')
-      setMessage(saved.message)
+      board.resolve('take')
+      board.notice(saved.message, { short: saved.short })
       return
     }
 
     // The take goes on, so nothing played is lost: C tries again.
-    setMessage(
-      `Couldn't save the take, so it goes on and ${keyLabel('c')!} tries again: ${saved.problem}`
+    board.problem(
+      `Couldn't save the take, so it goes on and ${keyLabel('c')!} tries again: ${saved.problem}`,
+      { id: 'take' }
     )
   }
 
@@ -889,7 +962,7 @@ export default function App({
   // choice is kept.
   const nextSound = (back = false) => {
     if (!output.setSound) {
-      setMessage(otherSoundsText(output))
+      say(otherSoundsText(output))
       return
     }
 
@@ -909,7 +982,7 @@ export default function App({
         ? onSampledChange?.({ name: source.name, mode: source.mode })
         : onSoundChange?.(next)
     const text = `Sound: ${soundLabel(next, source)}`
-    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+    say(problem === undefined ? text : `${text}. ${problem}`)
   }
 
   // Play a set picked with `, and keep the choice.
@@ -920,7 +993,7 @@ export default function App({
     setSound('sampled')
     const problem = onSampledChange?.({ name: source.name, mode: source.mode })
     const text = `Sound: ${soundLabel('sampled', source)}, ${playedText(source)}`
-    setMessage(problem === undefined ? text : `${text}. ${problem}`)
+    say(problem === undefined ? text : `${text}. ${problem}`)
   }
 
   const samplePicker = useSamplePicker({
@@ -928,7 +1001,7 @@ export default function App({
     sampleRate: SAMPLE_RATE,
     playing: () => liveRef.current.sampled,
     onChosen: playSet,
-    say: setMessage,
+    say,
     preview(heard) {
       output.preview?.(heard)
     },
@@ -940,15 +1013,21 @@ export default function App({
       setShowHelp(false)
       samplePicker.open()
     } else {
-      setMessage(otherSoundsText(output))
+      say(otherSoundsText(output))
     }
   }
 
-  // Keys that act once a press: R moves the roll on, C starts or saves a
-  // take, V moves on to the next sound (Shift+V the one before), ` opens the sample sets.
+  // Keys that act once a press: R and Tab move the roll on (Shift+Tab
+  // back), C starts or saves a take, V moves on to the next sound (Shift+V
+  // the one before), ` opens the sample sets.
   const onePress: Record<string, (shifted: boolean) => void> = {
     r() {
       changeRoll(nextRollSetting(liveRef.current.roll))
+    },
+    tab(shifted) {
+      changeRoll(
+        (shifted ? previousRollSetting : nextRollSetting)(liveRef.current.roll)
+      )
     },
     c: toggleTake,
     v: nextSound,
@@ -987,15 +1066,32 @@ export default function App({
     setOctaves(liveRef.current.octaves)
   }
 
-  // Nothing drawn depends on it: the message says to press \ again.
-  const changeConfirmClear = (next: boolean) => {
-    liveRef.current.confirmClear = next
+  // \\ asks first, and a clear can be taken back with Backspace.
+  const askToClear = (playing: Looper, type: Key['eventType']) => {
+    if (!playing.hasLoop && !playing.running) {
+      say('There is no loop to clear')
+      return
+    }
+
+    const asked = confirm.ask(
+      'clear',
+      CLEAR_QUESTION,
+      () => {
+        const back = playing.clear()
+        endAllRecorded()
+        say(back ? clearedMessage('the loop') : 'Cleared the loop')
+      },
+      type
+    )
+    if (asked === 'asked') {
+      say(CLEAR_QUESTION)
+    }
   }
 
   // 9 saves the loop as MIDI at once, then as a WAV while playing goes on.
   const saveLoopNow = (playing: Looper) => {
     if (liveRef.current.savingWav) {
-      setMessage('Still writing the last WAV of the loop')
+      say('Still writing the last WAV of the loop')
       return
     }
 
@@ -1006,7 +1102,7 @@ export default function App({
       sets: findSet,
       release,
       samples: samples ?? BUILT_IN_PIANO,
-      say: setMessage,
+      say,
     })
     if (!saving) {
       return
@@ -1027,18 +1123,13 @@ export default function App({
     key: Key
   ): boolean => {
     if (action === undefined || !LOOP_ACTIONS.has(action)) {
-      if (liveRef.current.confirmClear) {
-        changeConfirmClear(false)
-        setMessage(undefined)
-      }
-
       return false
     }
 
     if (!looper) {
       // Sound turned off with --output none is a choice, not a missing
       // player: installing one wouldn't help.
-      setMessage(
+      say(
         output.kind === 'silent' && output.name === 'off'
           ? "Sound is off (--output none), so the loop can't play"
           : `Looping needs a player that streams audio. ${installHint('tPiano')}`
@@ -1047,23 +1138,54 @@ export default function App({
     }
 
     if (action === 'exportMidi') {
-      changeConfirmClear(false)
       saveLoopNow(looper)
       return true
     }
 
-    const result = actOnLoop(looper, action, {
-      bigStep: normalizeKey(input, key).shift,
-      confirmingClear: liveRef.current.confirmClear,
-      keepQuantize: onQuantizeChange,
-    })
-    if (result.cleared) {
+    if (action === 'clear') {
+      askToClear(looper, key.eventType)
+      return true
+    }
+
+    say(
+      actOnLoop(looper, action, {
+        bigStep: normalizeKey(input, key).shift,
+        keepQuantize: onQuantizeChange,
+      })
+    )
+    return true
+  }
+
+  // M mutes, and with sound off still holds what goes to tFx.
+  const toggleMute = () => {
+    if (!hasSound && output.fxSend === undefined) {
+      say(
+        output.name === 'off'
+          ? 'Sound is off (--output none), so there is nothing to mute'
+          : 'No sound player, so there is nothing to mute'
+      )
+      return
+    }
+
+    const nextMuted = !liveRef.current.muted
+    if (nextMuted) {
+      output.stopAll()
       endAllRecorded()
     }
 
-    changeConfirmClear(result.confirmClear)
-    setMessage(result.message)
-    return true
+    looper?.setMuted(nextMuted)
+    liveRef.current.muted = nextMuted
+    setMuted(nextMuted)
+  }
+
+  // Esc lets go of every note, and puts away the messages on the line.
+  const silence = () => {
+    board.dismiss()
+    tracker.releaseAll()
+    changeSustain(false)
+    endAllRecorded()
+    output.stopAll()
+    changeSounding(new Set())
   }
 
   const handleKey = (input: string, key: Key) => {
@@ -1121,7 +1243,7 @@ export default function App({
         output.stopAll()
         changeSounding(new Set())
         suspendToShell(suspendTerminal).catch((error_: unknown) => {
-          setMessage(
+          say(
             error_ instanceof CannotSuspendError
               ? `${error_.message}: this terminal has no job control`
               : `Couldn't suspend: ${error_ instanceof Error ? error_.message : String(error_)}`
@@ -1141,8 +1263,7 @@ export default function App({
     }
 
     if (action === 'snapLoop') {
-      changeConfirmClear(false)
-      setMessage(looper ? snapLoopNow(looper) : 'Nothing to snap yet')
+      say(looper ? snapLoopNow(looper) : 'Nothing to snap yet')
       return
     }
 
@@ -1164,6 +1285,9 @@ export default function App({
       }
     } else if (letter !== undefined) {
       pressOnce(letter, type, isShifted(press.shift, key))
+    } else if (key.tab) {
+      // Tab moves the roll on, as R does, and Shift+Tab back.
+      pressOnce('tab', type, key.shift)
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
@@ -1173,27 +1297,11 @@ export default function App({
     } else if (key.leftArrow) {
       changeOctaves(-1)
     } else if (placeOf(character) === 'm') {
-      if (!hasSound) {
-        return
-      }
-
-      const nextMuted = !liveRef.current.muted
-      if (nextMuted) {
-        output.stopAll()
-        endAllRecorded()
-      }
-
-      looper?.setMuted(nextMuted)
-      liveRef.current.muted = nextMuted
-      setMuted(nextMuted)
+      toggleMute()
     } else if (showHelp && action === 'silence') {
       setShowHelp(false)
     } else if (action === 'silence') {
-      tracker.releaseAll()
-      changeSustain(false)
-      endAllRecorded()
-      output.stopAll()
-      changeSounding(new Set())
+      silence()
     } else if (action === 'help') {
       setShowHelp((previous) => !previous)
       setHelpPage(0)
@@ -1202,7 +1310,18 @@ export default function App({
 
   useInput((input, key) => {
     for (const [character, characterKey] of splitKeys(input, key)) {
-      const step = showHelp ? helpPageKey(characterKey) : 0
+      // Behind the too-small screen only Ctrl+C, Ctrl+Z, Esc and releases
+      // act: the rest would act on a screen nobody can see.
+      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+        continue
+      }
+
+      // Every key hears the clear question first: any other key lets it go.
+      const action = actionFor(KEYS, character, characterKey)
+      confirm.key(
+        action === 'clear' ? 'clear' : undefined,
+        characterKey.eventType
+      )
       // The picker takes the presses; releases still let go of notes, and
       // Ctrl keys still suspend.
       if (
@@ -1211,30 +1330,41 @@ export default function App({
         !characterKey.ctrl
       ) {
         samplePicker.input(character, characterKey)
-      } else if (step !== 0) {
-        // Two presses in one read turn two pages. The window may have left
-        // the help fewer pages since the last one.
-        setHelpPage((previous) =>
-          Math.max(
-            0,
-            Math.min(helpPages - 1, Math.min(previous, helpPages - 1) + step)
-          )
-        )
+      } else if (showHelp) {
+        // ↑ ↓ Page Up and Page Down turn a help of more pages; two presses
+        // in one read turn two pages. Behind the help only the keys that
+        // close it, suspend and releases act.
+        if (helpOwnsKey(characterKey, helpPages)) {
+          const step = helpPageStep(characterKey)
+          setHelpPage((previous) => turnHelpPage(previous, step, helpPages))
+        } else if (actsBehindHelp(action, characterKey)) {
+          handleKey(character, characterKey)
+        }
       } else if (!offerKey(character, characterKey)) {
         handleKey(character, characterKey)
       }
     }
   })
 
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+  // Where releases are estimated, say so once, as soon as the line is free:
+  // the first key may have something of its own to say, such as \\ asking
+  // to be pressed again.
+  const lineFree = shownMessage === undefined
+  useEffect(() => {
+    if (mode === 'estimated' && lineFree) {
+      board.notice(KEY_RELEASE_TEXT.estimated, { once: 'releases' })
+    }
+  }, [mode, lineFree, board])
+
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tPiano needs a bigger window</Text>
-        <Text>
-          It&apos;s {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tPiano"
+        columns={width}
+        rows={height}
+        minimum={MINIMUM}
+        keepsGoing={looperRunning ? 'The loop keeps playing.' : undefined}
+      />
     )
   }
 
@@ -1255,7 +1385,7 @@ export default function App({
     ...new Set([...heldNotes, ...(sustain ? sounding : [])]),
   ].toSorted((a, b) => a - b)
 
-  const soundText = playerText({ hasSound, muted, name: output.name })
+  const chord = chordName(playing)
   // Short windows lose the blank rows first.
   const roomy = height >= ROOMY_ROWS
   // The keys, what's playing and the loop line, which a roll beside the
@@ -1297,25 +1427,24 @@ export default function App({
     >
       {/* The header, error line and footer never shrink; the middle does. */}
       <Box flexShrink={0} justifyContent="space-between">
-        <Text wrap="truncate-end">
-          <HeaderState
-            {...headerLayout({
-              width: width - 2,
-              octave,
-              sustain,
-              taking,
-              sound,
-              sampled,
-              output: soundText,
-              estimated: mode === 'estimated',
-            })}
-            octave={octave}
-            sustain={sustain}
-            taking={taking}
-            quiet={muted || !hasSound}
-          />
-        </Text>
-        <ChordName notes={playing} />
+        <HeaderLine
+          parts={pianoHeader({
+            octave,
+            sustain,
+            taking,
+            sound,
+            sampled,
+            muted,
+            sends: output.fxSend !== undefined,
+            output,
+            fx: fxState,
+            sync: sync && syncStatus(sync),
+          })}
+          // The chord at the right takes its room first, so nothing on
+          // the left is cut under it.
+          width={width - 2 - chordWidth(chord)}
+        />
+        <ChordName chord={chord} />
       </Box>
       {samplePicker.state ? (
         <Box
@@ -1338,12 +1467,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <HelpScreen
-            {...helpProps}
-            keyRelease={mode}
-            page={shownHelpPage}
-            pageKeys={HELP_PAGE_KEYS}
-          />
+          <HelpScreen {...helpProps} page={shownHelpPage} />
         </Box>
       ) : (
         <PlayArea
@@ -1358,13 +1482,11 @@ export default function App({
         />
       )}
       <Box flexShrink={0} flexDirection="column">
-        <StatusLine
-          offer={offered}
-          width={width - 2}
-          error={error}
-          message={message}
-          notice={sync ? restingWith(syncStatus(sync), notice) : notice}
-        />
+        {offered ? (
+          <Text wrap="truncate-end">{offerText(offered, width - 2)}</Text>
+        ) : (
+          <MessageLine message={shownMessage} width={width - 2} />
+        )}
         <Text dimColor wrap="truncate-end">
           {bottomLine({
             picker: samplePicker.state,
@@ -1378,18 +1500,6 @@ export default function App({
   )
 }
 
-/**
-A take being recorded, on the header: `○ take` until its first note, then
-`● take`.
-*/
-function TakeMark({ taking }: { readonly taking: Taking }) {
-  return taking === 'off' ? null : (
-    <Text bold color={ink('red')}>
-      {taking === 'recording' ? '  ● take' : '  ○ take'}
-    </Text>
-  )
-}
-
 type PlayingLineProps = {
   readonly notes: readonly number[]
   /**
@@ -1399,11 +1509,16 @@ type PlayingLineProps = {
 }
 
 /**
+Columns the chord name takes at the right of the header, with its gap.
+*/
+const chordWidth = (chord: string | undefined): number =>
+  chord === undefined ? 0 : cellWidth(chord) + 2
+
+/**
 What the held notes make, at the right of the header, where it never moves
 the rest of the line. Nothing for one note.
 */
-function ChordName({ notes }: { readonly notes: readonly number[] }) {
-  const chord = chordName(notes)
+function ChordName({ chord }: { readonly chord: string | undefined }) {
   return chord === undefined ? null : (
     <Box flexShrink={0} marginLeft={2}>
       <Text bold>{chord}</Text>
@@ -1568,23 +1683,8 @@ type RollProps = {
 }
 
 /**
-What an empty roll says, from the longest way to say it to the shortest.
-*/
-const rollHint = (looper: Looper): readonly string[] => {
-  if (looper.hasLoop) {
-    return ['No notes in the loop yet', 'No notes yet']
-  }
-
-  return looper.running
-    ? [
-        'The roll fills in when the loop closes',
-        'Fills in when the loop closes',
-      ]
-    : ['No loop yet. Enter records one', 'Enter records a loop']
-}
-
-/**
-The loop on a piano roll, beside or below the keyboard.
+The loop on a piano roll, beside or below the keyboard. An empty roll is an
+empty grid: the loop line under the keys says what Enter does.
 */
 function Roll({
   looper,
@@ -1605,61 +1705,11 @@ function Roll({
       held={held}
       width={width}
       height={rollHeight(notes, height, emptyHeight)}
-      hint={rollHint(looper)}
       plainVelocity={plainVelocity}
       beatsPerBar={looper.beatsPerBar}
     />
   )
 }
-
-type StatusLineProps = {
-  /**
-  The loop from last time on offer, which takes the line until a key is
-  pressed.
-  */
-  readonly offer?: KeptLoop
-  readonly width: number
-  readonly error: string | undefined
-  readonly message: string | undefined
-  readonly notice: string
-}
-
-/**
-An error takes the notice's line, so the footer stays still. A newer message
-shows over it, and the error comes back once the message clears.
-*/
-function StatusLine({ offer, width, error, message, notice }: StatusLineProps) {
-  if (offer !== undefined) {
-    return <Text wrap="truncate-end">{offerText(offer, width)}</Text>
-  }
-
-  if (error !== undefined && message === undefined) {
-    return (
-      <Text color={ink('red')} wrap="truncate-end">
-        {cutAtWord(error, width)}
-      </Text>
-    )
-  }
-
-  return (
-    <Text dimColor wrap="truncate-end">
-      {cutAtWord(message ?? notice, width)}
-    </Text>
-  )
-}
-
-/**
-A message that would hide the start's notice: the notice first, so a
-problem it names is seen.
-*/
-const afterNotice = (notice: string, text: string): string =>
-  notice.trim() === '' ? text : `${notice}. ${text}`
-
-/**
-The sync status, and a notice after it if there is one.
-*/
-const restingWith = (status: string, notice: string): string =>
-  notice.trim() === '' ? status : `${status}  ${notice}`
 
 const footer = (width: number): string => {
   const { full, narrow } = footerText()
@@ -1773,35 +1823,7 @@ const SHORT_LABELS: Record<SoundName, string> = {
   'electric-piano': 'e-piano',
 }
 
-/**
-What the header says of the player, and the shorter way a narrow window
-says it: a player's name can go, but not that there's no sound.
-*/
-export const playerText = ({
-  hasSound,
-  muted,
-  name,
-}: {
-  readonly hasSound: boolean
-  readonly muted: boolean
-  readonly name: string
-}): { full: string; short?: string } => {
-  if (!hasSound) {
-    return name === 'off'
-      ? { full: 'sound: off', short: 'sound: off' }
-      : { full: 'sound: no player found (see --help)', short: 'no player' }
-  }
-
-  return muted
-    ? { full: 'sound: muted', short: 'muted' }
-    : { full: `sound: ${name}` }
-}
-
 type HeaderOptions = {
-  /**
-  Columns the header has, not counting a chord name at its right.
-  */
-  readonly width: number
   readonly octave: number
   readonly sustain: boolean
   readonly taking: Taking
@@ -1810,128 +1832,125 @@ type HeaderOptions = {
   The sample set the sampled sound plays.
   */
   readonly sampled?: { readonly name: string }
+  readonly muted: boolean
   /**
-  What the header says of the player, and a shorter way to say it, or
-  nothing, for a narrow window.
+  Whether the keys go to tFx, which M can hold even with sound off.
   */
-  readonly output?: { readonly full: string; readonly short?: string }
+  readonly sends?: boolean
   /**
-  Whether key releases are estimated, which the header notes where there's
-  room.
+  The player, which the header names only when something is wrong with it.
   */
-  readonly estimated?: boolean
-}
-
-export type HeaderLayout = {
-  readonly title: boolean
-  readonly label?: string
-  readonly output?: string
-  readonly estimated?: boolean
+  readonly output: Pick<NoteOutput, 'kind' | 'name'>
+  /**
+  What tFx says of tPiano's strip while it is linked.
+  */
+  readonly fx?: Parameters<typeof fxPart>[0]
+  /**
+  How tPiano is linked with --sync, if it is.
+  */
+  readonly sync?: string
 }
 
 /**
-What the header shows of itself: the octave, the pedal, a take and the sound
-always come first, then the player, then a note that key releases are
-estimated. Where they don't all fit, the note goes, then the sound gets its
-short name, then the title goes, then the player's name. The piano needs no
-label.
+The header's parts. It shows only what is unusual: the octave always, the
+pedal only while it's down, a take being recorded, a sound other than the
+piano, mute, and the player only when there's something wrong with it,
+which is never left out. Where they don't all fit, the tFx link goes
+first, then the sync status shortens and goes, then the sound takes its
+short name, then the title goes.
 */
-export const headerLayout = ({
-  width,
+export const pianoHeader = ({
   octave,
   sustain,
   taking,
   sound,
   sampled,
+  muted,
+  sends = false,
   output,
-  estimated = false,
-}: HeaderOptions): HeaderLayout => {
-  const state = `octave ${octave}  sustain ${sustain ? 'on' : 'off'}${
-    taking === 'off' ? '' : '  ● take'
-  }`
+  fx,
+  sync,
+}: HeaderOptions): HeaderPart[] => {
   const named = sound === 'sampled' && sampled !== undefined
-  const [full, short] =
-    sound === 'piano'
-      ? [undefined, undefined]
-      : named
-        ? [`${sampled.name} (sampled)`, sampled.name]
-        : [SOUND_LABELS[sound], SHORT_LABELS[sound]]
-  const layout = (
-    title: boolean,
-    label: string | undefined,
-    player: string | undefined,
-    note: boolean
-  ): HeaderLayout => ({
-    title,
-    ...(label !== undefined && { label }),
-    ...(player !== undefined && { output: player }),
-    ...(note && { estimated: true }),
-  })
-  return firstFitting(
-    [
-      layout(true, full, output?.full, estimated),
-      layout(true, full, output?.full, false),
-      layout(true, short, output?.full, false),
-      layout(false, short, output?.full, false),
-      layout(false, short, output?.short, false),
-    ],
-    width,
-    (shown) =>
-      [
-        ...(shown.title ? ['tPiano'] : []),
-        state,
-        shown.label,
-        shown.output,
-        shown.estimated ? 'releases estimated' : undefined,
-      ]
-        .filter((part) => part !== undefined)
-        .join('  ')
-  )
-}
-
-type HeaderStateProps = HeaderLayout & {
-  readonly octave: number
-  readonly sustain: boolean
-  readonly taking: Taking
-  /**
-  The player's line is dimmed while there's no sound.
-  */
-  readonly quiet: boolean
+  return headerParts([
+    { text: 'tPiano', bold: true, color: 'cyan', drop: 3 },
+    { text: `octave ${octave}` },
+    sustain && { text: 'sustain', bold: true, color: 'yellow' },
+    taking !== 'off' && {
+      text: taking === 'recording' ? '● take' : '○ take',
+      color: 'record',
+    },
+    sound !== 'piano' &&
+      (named
+        ? { text: `${sampled.name} (sampled)`, short: sampled.name, shorten: 4 }
+        : {
+            text: SOUND_LABELS[sound],
+            short: SHORT_LABELS[sound],
+            shorten: 4,
+          }),
+    muted && output.kind !== 'silent' && { text: 'muted', color: 'muted' },
+    soundPart({
+      player: output.name,
+      off: output.kind === 'silent' && output.name === 'off',
+      noPlayer: output.kind === 'silent' && output.name !== 'off',
+      // A player that plays a file for each note starts them late.
+      looseTiming: output.kind === 'file',
+    }),
+    // Without sound tPiano is muted from the start, which is no news,
+    // unless it still sends to tFx.
+    muted &&
+      output.kind === 'silent' &&
+      sends && { text: 'muted', color: 'muted' },
+    sync !== undefined && {
+      text: sync.replace(/^Sync/v, 'sync'),
+      short: 'sync',
+      shorten: 6,
+      drop: 5,
+    },
+    fxPart(fx),
+  ])
 }
 
 /**
-The header: the title if it fits, the octave, the pedal, a take being
-recorded, the sound, the player and whether releases are estimated.
+What the message line starts with: the start's notice, which says what went
+wrong, and the loop opened from last time, or why the sound asked for can't
+play.
 */
-function HeaderState({
-  title,
-  label,
-  output,
-  estimated,
-  octave,
-  sustain,
-  taking,
-  quiet,
-}: HeaderStateProps) {
-  return (
-    <>
-      {title ? (
-        <Text bold color={ink('cyan')}>
-          tPiano{'  '}
-        </Text>
-      ) : null}
-      <Text>{`octave ${octave}  `}</Text>
-      <Text bold={sustain} color={sustain ? ink('yellow') : undefined}>
-        sustain {sustain ? 'on' : 'off'}
-      </Text>
-      <TakeMark taking={taking} />
-      {label === undefined ? null : <Text>{`  ${label}`}</Text>}
-      {output === undefined ? null : (
-        <Text dimColor={quiet}>{`  ${output}`}</Text>
-      )}
-      {estimated ? <Text dimColor>{'  releases estimated'}</Text> : null}
-    </>
-  )
+const startingMessages = ({
+  notice,
+  opened,
+  setsMissing,
+  cantPlay,
+}: {
+  readonly notice: string | readonly StartProblem[]
+  readonly opened: KeptLoop | undefined
+  readonly setsMissing: string | undefined
+  readonly cantPlay: string | undefined
+}): MessageBoard => {
+  const messages = new MessageBoard()
+  // The newest problem shows, so the most important goes in last.
+  const problems = typeof notice === 'string' ? [notice] : notice
+  for (let index = problems.length - 1; index >= 0; index--) {
+    const problem = problems[index]!
+    const { text, short } =
+      typeof problem === 'string'
+        ? { text: problem, short: undefined }
+        : problem
+    if (text.trim() !== '') {
+      messages.problem(text, { id: `start ${index}`, short })
+    }
+  }
+
+  if (opened) {
+    messages.notice(`Opened your last loop: ${describeLoop(opened)}`)
+    if (setsMissing !== undefined) {
+      messages.problem(setsMissing, { id: 'sets' })
+    }
+  } else if (cantPlay !== undefined) {
+    messages.problem(cantPlay, { id: 'sound' })
+  }
+
+  return messages
 }
 
 /**
@@ -1979,6 +1998,10 @@ type LoopOfferOptions = {
   */
   readonly missing?: string
   readonly say: (text: string) => void
+  /**
+  Say what is wrong, until it is put away with Esc.
+  */
+  readonly problem: (text: string) => void
 }
 
 /**
@@ -1992,6 +2015,7 @@ const useLoopOffer = ({
   following,
   missing,
   say,
+  problem,
 }: LoopOfferOptions) => {
   const [offer, setOffer] = useState(loop)
   const offered = looper === undefined ? undefined : offer
@@ -2012,7 +2036,11 @@ const useLoopOffer = ({
       const opened = describeLoop(
         keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
       )
-      say(afterOpened(`Opened your last loop: ${opened}`, missing))
+      say(`Opened your last loop: ${opened}`)
+      if (missing !== undefined) {
+        problem(missing)
+      }
+
       return true
     }
 
@@ -2038,7 +2066,7 @@ export const offerText = (loop: KeptLoop, width: number): string => {
     'Space plays your last loop, any other key starts fresh',
     'Space: last loop. Other keys: start fresh',
   ]
-  return choices.find((text) => text.length <= width) ?? choices.at(-1)!
+  return choices.find((text) => cellWidth(text) <= width) ?? choices.at(-1)!
 }
 
 /**
@@ -2057,6 +2085,16 @@ const worksPedal = (char: string, key: Key, shifted: boolean): boolean =>
   (key.eventType === 'release' || (!shifted && !key.ctrl && !key.meta))
 
 /**
+Whether a key acts while the help is open: the keys that close it, Ctrl keys
+such as suspend, and releases, so a note held as it opened still ends.
+*/
+const actsBehindHelp = (action: SharedAction | undefined, key: Key): boolean =>
+  action === 'help' ||
+  action === 'silence' ||
+  key.ctrl ||
+  key.eventType === 'release'
+
+/**
 Keys other than notes and the pedal act when pressed. Backspace also acts as
 it repeats, and so does Ctrl+Y, which brings back what it took.
 */
@@ -2071,7 +2109,7 @@ Take back the newest note, or with --undo 0 the newest layer. Returns what
 to tell the player, if anything.
 */
 const undoLast = (looper: Looper): string | undefined => {
-  if (looper.undoNotes === 0) {
+  if (looper.undoNotes === 0 && !looper.canTakeBackClear) {
     return looper.undoLayer() ? undefined : 'Nothing to undo'
   }
 
@@ -2083,6 +2121,10 @@ const undoLast = (looper: Looper): string | undefined => {
 
     case 'unsnapped': {
       return `Put ${notesText(undone.moved)} back where you played them`
+    }
+
+    case 'uncleared': {
+      return unclearedMessage('the loop')
     }
 
     case 'used-up': {
@@ -2143,19 +2185,14 @@ const bringBackLast = (looper: Looper): string => {
       return `Snapped ${notesText(back.moved)} again`
     }
 
+    case 'cleared': {
+      return clearedMessage('the loop')
+    }
+
     case 'nothing': {
       return 'Nothing to bring back'
     }
   }
-}
-
-type LoopResult = {
-  message?: string
-  /**
-  Waiting for a second \\ to clear the loop.
-  */
-  confirmClear: boolean
-  cleared?: boolean
 }
 
 type LoopKeyOptions = {
@@ -2163,7 +2200,6 @@ type LoopKeyOptions = {
   Shift was held: the tempo keys move by 5.
   */
   bigStep: boolean
-  confirmingClear: boolean
   /**
   Keeps the grid 8 moved on to. Returns why it couldn't, if it couldn't.
   */
@@ -2172,16 +2208,16 @@ type LoopKeyOptions = {
 
 /**
 Do what a loop key asks: Enter records, Space plays or stops, Backspace takes
-back the last note, Delete or Alt+Backspace the last layer, Ctrl+Y brings
-back what they took, - and = change
-the tempo, 0 taps it, 5 the click, 8 the grid, \\ twice clears. The app
-handles 9, which saves the loop, itself.
+back the last note (or a clear), Delete, Shift+Backspace or Alt+Backspace
+the last layer, Ctrl+Y brings back what they took, - and = change the tempo,
+0 taps it, 5 the click, 8 the grid. Returns what to tell the player. The app
+handles \\, which asks before it clears, and 9, which saves the loop.
 */
 const actOnLoop = (
   looper: Looper,
   action: SharedAction,
-  { bigStep, confirmingClear, keepQuantize }: LoopKeyOptions
-): LoopResult => {
+  { bigStep, keepQuantize }: LoopKeyOptions
+): string | undefined => {
   switch (action) {
     case 'record': {
       looper.record()
@@ -2194,18 +2230,20 @@ const actOnLoop = (
     }
 
     case 'takeBackNote': {
-      return { message: undoLast(looper), confirmClear: false }
+      return undoLast(looper)
     }
 
     case 'takeBackLayer': {
-      return {
-        message: looper.undoLayer() ? undefined : 'Nothing to undo',
-        confirmClear: false,
+      // A clear comes back with Delete too, as it is all the layers.
+      if (looper.canTakeBackClear) {
+        return undoLast(looper)
       }
+
+      return looper.undoLayer() ? undefined : 'Nothing to undo'
     }
 
     case 'bringBack': {
-      return { message: bringBackLast(looper), confirmClear: false }
+      return bringBackLast(looper)
     }
 
     case 'tempoDown':
@@ -2217,13 +2255,9 @@ const actOnLoop = (
 
     case 'tapTempo': {
       const tempo = looper.tap()
-      return {
-        message:
-          tempo === undefined
-            ? 'Tap 0 again to set the tempo'
-            : `Tempo ${tempo} bpm`,
-        confirmClear: false,
-      }
+      return tempo === undefined
+        ? 'Tap 0 again to set the tempo'
+        : `Tempo ${tempo} bpm`
     }
 
     case 'click': {
@@ -2235,28 +2269,10 @@ const actOnLoop = (
       const quantize = looper.cycleQuantize()
       const text = quantize === 'off' ? 'Snap off' : `Snap to ${quantize} notes`
       const problem = keepQuantize?.(quantize)
-      return {
-        message: problem === undefined ? text : `${text}. ${problem}`,
-        confirmClear: false,
-      }
+      return problem === undefined ? text : `${text}. ${problem}`
     }
 
-    case 'clear': {
-      if (confirmingClear) {
-        looper.clear()
-        return { confirmClear: false, cleared: true }
-      }
-
-      if (looper.hasLoop || looper.running) {
-        return {
-          message: 'Press \\ again to clear the loop',
-          confirmClear: true,
-        }
-      }
-
-      break
-    }
-
+    case 'clear':
     case 'exportMidi':
     case 'snapLoop':
     case 'sampleSets':
@@ -2264,10 +2280,10 @@ const actOnLoop = (
     case 'silence':
     case 'suspend':
     case 'quit': {
-      // Not loop keys.
+      // The app handles \\ and 9 itself; the rest aren't loop keys.
       break
     }
   }
 
-  return { confirmClear: false }
+  return undefined
 }

@@ -102,10 +102,10 @@ test.serial('QWERTY keeps the keys tPiano always had', (t) => {
     "A–' play  W–P sharps  N pedal  Z X octave  ? help"
   )
   t.deepEqual(helpSections()[0]![1].slice(0, 4), [
-    ["A S D F G H J K L ; '", 'play notes (Shift: louder)'],
-    ['W E T Y U O P', 'play the sharps'],
+    ["A–'", 'play notes (Shift: louder)'],
+    ['W–P', 'play the sharps'],
     ['N', 'sustain pedal'],
-    ['Z X  [ ]  or  ↓ ↑', 'octave down / up'],
+    ['Z X', 'octave down / up (↓ ↑, [ ] too)'],
   ])
 })
 
@@ -126,10 +126,10 @@ test.serial(
     t.is(keyForMidi(c + 8, 4), 'z')
     t.is(footerText().full, 'A–Ä play  W–P sharps  N pedal  Y X octave  ? help')
     t.deepEqual(helpSections()[0]![1].slice(0, 4), [
-      ['A S D F G H J K L Ö Ä', 'play notes (Shift: louder)'],
-      ['W E T Z U O P', 'play the sharps'],
+      ['A–Ä', 'play notes (Shift: louder)'],
+      ['W–P', 'play the sharps'],
       ['N', 'sustain pedal'],
-      ['Y X  or  ↓ ↑', 'octave down / up'],
+      ['Y X', 'octave down / up (↓ ↑ too)'],
     ])
   }
 )
@@ -147,10 +147,7 @@ test.serial('AZERTY plays C on Q and E on M, and mutes on the comma', (t) => {
   // Shift+, types ?, the help key, so only a plain comma mutes.
   t.deepEqual(appKeys()['mute']!.keys, [{ char: ',', shift: false }])
   t.is(footerText().full, 'Q–Ù play  Z–P sharps  N pedal  W X octave  ? help')
-  t.deepEqual(helpSections()[2]![1][1], [
-    ',  C  V',
-    'mute, record or save a take, next sound (Shift: previous)',
-  ])
+  t.deepEqual(helpSections()[2]![1][1], [',', 'mute'])
 })
 
 test.serial(
@@ -173,11 +170,11 @@ test.serial(
     t.is(footerText().full, 'A–S play  ,–L sharps  B pedal  ; Q octave  ? help')
     t.deepEqual(
       helpSections()[0]![1].map(([keys]) => keys),
-      ['A O E U I D H T N S', ', . Y F G R L', 'B', '; Q  or  ↓ ↑', '← →']
+      ['A–S', ',–L', 'B', '; Q', '← →']
     )
     t.deepEqual(helpSections()[2]![1].slice(0, 2), [
-      ['P', 'piano roll: auto, below, beside or off'],
-      ['M  J  K', 'mute, record or save a take, next sound (Shift: previous)'],
+      ['P  Tab', 'piano roll: auto, below, beside or off (Shift+Tab: back)'],
+      ['M', 'mute'],
     ])
   }
 )

@@ -155,6 +155,34 @@ test('marks the right edge when keys play past it, and lights it', (t) => {
   t.is(wide[0]!.length, keyboardWidth(2))
 })
 
+test('without colors, keys past the piano’s 88 are dotted', (t) => {
+  const rows = layoutKeyboard({
+    startOctave: 7,
+    octaves: 2,
+    playOctave: 7,
+    monochrome: true,
+    stateOf: () => 'idle',
+  })
+  const label = rows[4]!
+  // C8, the eighth white key, is the last: D8 on are out of reach.
+  t.is(label[2]!.char, 'A')
+  t.not(label[7 * 5 + 2]!.char, '·')
+  t.is(label[8 * 5 + 2]!.char, '·')
+  t.is(label[8 * 5 + 1]!.char, '·')
+  // So are the black keys past it.
+  t.true(rows[0]!.slice(8 * 5).some((cell) => cell.char === '·'))
+  t.false(rows[0]!.slice(0, 7 * 5).some((cell) => cell.char === '·'))
+  // With colors they are grey instead.
+  const colored = layoutKeyboard({
+    startOctave: 7,
+    octaves: 2,
+    playOctave: 7,
+    monochrome: false,
+    stateOf: () => 'idle',
+  })
+  t.false(colored.flat().some((cell) => cell.char === '·'))
+})
+
 test('← and → step from the octaves shown, and keep a choice the window cannot show', (t) => {
   t.is(stepOctaves(1, 4, 1), 2)
   t.is(stepOctaves(2, 4, -1), 1)

@@ -106,7 +106,10 @@ export const appKeys = (
       label: 'Show fewer / more octaves',
     },
     mute: { keys: bindingsAt(['m'], layout), label: 'Mute' },
-    roll: { keys: bindingsAt(['r'], layout), label: 'Piano roll layout' },
+    roll: {
+      keys: [...bindingsAt(['r'], layout), { name: 'tab' }],
+      label: 'Piano roll layout (Shift+Tab: back)',
+    },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
     sound: {
       keys: bindingsAt(['v'], layout),
@@ -154,6 +157,23 @@ the pedal works in this terminal.
 export const PEDAL_TEXT = 'sustain pedal'
 
 /**
+The keys in a run of places, as the help writes them: the first and the
+last, as "A–'", which fits the narrowest window's key column.
+*/
+const span = (places: readonly string[], layout: Layout): string => {
+  const present = places.filter((place) => keyAt(place, layout) !== undefined)
+  return `${keyLabel(present[0]!, layout)!}–${keyLabel(present.at(-1)!, layout)!}`
+}
+
+/**
+The octave row's words, naming [ and ] where the layout has them.
+*/
+const octaveText = (brackets: string): string =>
+  brackets === ''
+    ? 'octave down / up (↓ ↑ too)'
+    : `octave down / up (↓ ↑, ${brackets} too)`
+
+/**
 The keys in some places, as the help writes them in a layout.
 */
 const named = (places: readonly string[], layout: Layout): string =>
@@ -169,16 +189,14 @@ export const helpGroups = (
     title: 'Play',
     rows: [
       {
-        keys: named(WHITE_PLACES, layout),
+        keys: span(WHITE_PLACES, layout),
         text: 'play notes (Shift: louder)',
       },
-      { keys: named(BLACK_PLACES, layout), text: 'play the sharps' },
+      { keys: span(BLACK_PLACES, layout), text: 'play the sharps' },
       { keys: named(['n'], layout), text: PEDAL_TEXT },
       {
-        keys: [named(['z', 'x'], layout), named(['[', ']'], layout), 'or  ↓ ↑']
-          .filter((group) => group !== '')
-          .join('  '),
-        text: 'octave down / up',
+        keys: named(['z', 'x'], layout),
+        text: octaveText(named(['[', ']'], layout)),
       },
       { keys: '← →', text: 'show fewer / more octaves' },
     ],
@@ -191,10 +209,11 @@ export const helpGroups = (
         keys: [['playStop']],
         text: 'play / stop (stopping the first take keeps it)',
       },
+      { keys: [['takeBackNote']], text: 'take back the last note, or a clear' },
+      { keys: [['bringBack']], text: 'bring back what was taken back' },
       {
-        keys: [['takeBackNote'], ['bringBack']],
-        also: ['takeBackLayer'],
-        text: 'take back the last note (Delete: layer), bring it back',
+        keys: [['takeBackLayer']],
+        text: 'take back the last layer (Shift+ or Alt+Backspace too)',
       },
       { keys: [['clear']], text: 'clear (press twice)' },
       {
@@ -215,13 +234,12 @@ export const helpGroups = (
     title: 'More',
     rows: [
       {
-        keys: named(['r'], layout),
-        text: 'piano roll: auto, below, beside or off',
+        keys: `${named(['r'], layout)}  Tab`,
+        text: 'piano roll: auto, below, beside or off (Shift+Tab: back)',
       },
-      {
-        keys: ['m', 'c', 'v'].map((place) => named([place], layout)).join('  '),
-        text: 'mute, record or save a take, next sound (Shift: previous)',
-      },
+      { keys: named(['m'], layout), text: 'mute' },
+      { keys: named(['c'], layout), text: 'record a take, again to save it' },
+      { keys: named(['v'], layout), text: 'next sound (Shift: previous)' },
       { keys: [['sampleSets']], text: 'play a sample set from tSampler' },
       { keys: [['silence']], text: 'all notes off, or close this help' },
       { keys: [['help']], text: 'show or hide this help' },
