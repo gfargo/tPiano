@@ -108,7 +108,10 @@ export const appKeys = (
     mute: { keys: bindingsAt(['m'], layout), label: 'Mute' },
     roll: { keys: bindingsAt(['r'], layout), label: 'Piano roll layout' },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
-    sound: { keys: bindingsAt(['v'], layout), label: 'Next sound' },
+    sound: {
+      keys: bindingsAt(['v'], layout),
+      label: 'Next sound (Shift: previous)',
+    },
   }
 }
 
@@ -217,7 +220,7 @@ export const helpGroups = (
       },
       {
         keys: ['m', 'c', 'v'].map((place) => named([place], layout)).join('  '),
-        text: 'mute, record or save a take, next sound',
+        text: 'mute, record or save a take, next sound (Shift: previous)',
       },
       { keys: [['sampleSets']], text: 'play a sample set from tSampler' },
       { keys: [['silence']], text: 'all notes off, or close this help' },

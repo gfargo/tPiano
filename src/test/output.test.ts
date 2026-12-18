@@ -1256,3 +1256,103 @@ test('with fx but no player that streams, the send is closed at once', async (t)
   t.is(output.kind, 'silent')
   t.is(log.closed, 1)
 })
+
+/**
+A sink that keeps what is sent to tFx, with how much of it sounds.
+*/
+const recordingFx = () => {
+  const sent: Float32Array[] = []
+  return {
+    sent,
+    sound: () => sent.some((block) => block.some((value) => value !== 0)),
+    sink: {
+      send(_time: number, audio: Float32Array) {
+        sent.push(new Float32Array(audio))
+        return true
+      },
+      close() {
+        // Nothing to close.
+      },
+      linked: true,
+    },
+  }
+}
+
+const silentFx = async (fx: boolean) => {
+  const time = new FakeTime()
+  const recording = recordingFx()
+  const { output } = await openOutput(fakeSamples(), {
+    prefer: 'none',
+    clock: time.clock,
+    timers: time.timers,
+    fx,
+    fxSink: recording.sink,
+  })
+  const run = (seconds: number) => {
+    const end = time.time + seconds
+    while (time.time < end - 1e-9) {
+      time.time = Math.min(end, time.time + 0.005)
+      if (output instanceof StreamOutput) {
+        output.stream.pump()
+      }
+    }
+  }
+
+  return { output, run, recording }
+}
+
+test('with --output none and fx, the notes still go to tFx, and sound stays off', async (t) => {
+  const { output, run, recording } = await silentFx(true)
+  t.is(output.kind, 'silent')
+  t.is(output.name, 'off')
+  run(0.3)
+  output.noteOn(60)
+  run(0.5)
+  t.true(recording.sound())
+  output.close()
+})
+
+test('with --output none and no fx, nothing is mixed or sent', async (t) => {
+  const { output, recording } = await silentFx(false)
+  t.true(output instanceof SilentOutput)
+  t.is(output.name, 'off')
+  output.noteOn(60)
+  t.is(recording.sent.length, 0)
+})
+
+test('holding the send keeps clicks out of tFx and the sound goes on', async (t) => {
+  const time = new FakeTime()
+  const recording = recordingFx()
+  const { output: opened } = await openOutput(fakeSamples(), {
+    streamCommand: 'fake-player',
+    available: () => true,
+    launch: fakeLaunch([true]).launch,
+    clock: time.clock,
+    timers: time.timers,
+    fx: true,
+    fxSink: recording.sink,
+  })
+  const output = opened as StreamOutput
+  const run = (seconds: number) => {
+    const end = time.time + seconds
+    while (time.time < end - 1e-9) {
+      time.time = Math.min(end, time.time + 0.005)
+      output.stream.pump()
+    }
+  }
+
+  run(0.3)
+  output.holdFx(true)
+  const before = recording.sent.length
+  output.calibrationEngine.clickAt(output.calibrationEngine.now() + 0.05, true)
+  run(0.5)
+  // Blocks keep rendering, but none went to tFx.
+  t.is(recording.sent.length, before)
+  t.false(recording.sound())
+  output.holdFx(false)
+  output.noteOn(60)
+  run(0.5)
+  t.true(recording.sent.length > before)
+  t.true(recording.sound())
+  output.close()
+})

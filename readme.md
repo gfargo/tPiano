@@ -52,28 +52,28 @@ A window too narrow for two octaves draws one, but `O`, `L`, `P`, `;` and `'` st
 
 ![tPiano widening from two to four octaves, moving down two octaves, then playing up through C2 and C3](docs/screenshots/octaves.gif)
 
-| Keys                              | What they do                           |
-| --------------------------------- | -------------------------------------- |
-| `A`–`K` `L` `;` `'`               | Play notes (white keys)                |
-| `W E T Y U O P`                   | Play the sharps (black keys)           |
-| `Shift` + a note key              | Play the note louder                   |
-| `N`                               | Sustain pedal                          |
-| `Z` / `X`, `[` / `]` or `↓` / `↑` | Octave down / up                       |
-| `←` / `→`                         | Show fewer / more octaves              |
-| `Enter`                           | Loop: record, close, overdub           |
-| `Space`                           | Loop: play / stop                      |
-| `Backspace`                       | Loop: take back the last note          |
-| `Ctrl+Y`                          | Loop: bring back what was taken back   |
-| `R`                               | Piano roll: auto, below, beside or off |
-| `C`                               | Record a take as MIDI, `C` again saves |
-| `V`                               | Next sound: electric piano, organ, pad |
-| `` ` ``                           | Play a sample set from tSampler        |
-| `M`                               | Mute                                   |
-| `Esc`                             | All notes off, or close help           |
-| `?`                               | Show or hide the help                  |
-| `PgDn` / `PgUp`                   | Turn the help's pages                  |
-| `Ctrl+Z`                          | Suspend (`fg` brings it back)          |
-| `Ctrl+C`                          | Quit                                   |
+| Keys                              | What they do                                             |
+| --------------------------------- | -------------------------------------------------------- |
+| `A`–`K` `L` `;` `'`               | Play notes (white keys)                                  |
+| `W E T Y U O P`                   | Play the sharps (black keys)                             |
+| `Shift` + a note key              | Play the note louder                                     |
+| `N`                               | Sustain pedal                                            |
+| `Z` / `X`, `[` / `]` or `↓` / `↑` | Octave down / up                                         |
+| `←` / `→`                         | Show fewer / more octaves                                |
+| `Enter`                           | Loop: record, close, overdub                             |
+| `Space`                           | Loop: play / stop                                        |
+| `Backspace`                       | Loop: take back the last note                            |
+| `Ctrl+Y`                          | Loop: bring back what was taken back                     |
+| `R`                               | Piano roll: auto, below, beside or off                   |
+| `C`                               | Record a take as MIDI, `C` again saves                   |
+| `V` / `Shift+V`                   | Next / previous sound: piano, electric piano, organ, pad |
+| `` ` ``                           | Play a sample set from tSampler                          |
+| `M`                               | Mute                                                     |
+| `Esc`                             | All notes off, or close help                             |
+| `?`                               | Show or hide the help                                    |
+| `PgDn` / `PgUp`                   | Turn the help's pages                                    |
+| `Ctrl+Z`                          | Suspend (`fg` brings it back)                            |
+| `Ctrl+C`                          | Quit                                                     |
 
 The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `Space` plays and stops the loop, as it does there, and the sustain pedal is on `N`. `[` and `]` move the octave, as they do in tBand, and `` ` `` opens the sample sets, the key tSoundKit shares for them. The footer shows the main keys, and `?` lists all of them, in groups for playing, the loop and the rest. Where the window is too small for them all, the help runs to more than one page: `PgDn` and `PgUp` turn its pages, since `↑` and `↓` still move the octave while it's open. tPiano needs a window of at least 44×12; in a smaller one it says so until you make it bigger. On a white or pale terminal, set `"theme": "light"` in your [settings file](#settings) for darker colors that read on it; the keys keep their own white and black. Set `NO_COLOR=1` to draw without colors, whichever theme you use: black keys show in inverse video, and held keys fill with a shade.
 
@@ -159,13 +159,15 @@ Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another 
 
 If tPiano can't link up, it says so and plays on its own. Without `--sync` nothing changes.
 
-Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` it says that sound is off.
+Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` (and `--no-fx`) it says that sound is off.
 
 #### Playing through tFx
 
 Run [tFx](https://github.com/gfargo/tFx) (`npx @gfargo/tfx`) in another terminal, and tPiano's sound goes through its reverb and echo. tPiano plays as usual and sends tFx a copy, so the effects line up with what you hear.
 
 Nothing changes when tFx isn't running: tPiano doesn't wait on it, and joins in when tFx starts. `--no-fx` turns sending off.
+
+`--output none` turns off the sound you hear, not the send: tPiano still mixes what you play, and the loop, and sends it to tFx, so tFx (or a jam with other apps) can have your playing while tPiano itself stays quiet. The header still says `sound: off`. With `--no-fx` there is nothing to mix, and `--output none` plays nothing at all. The clicks of `--calibrate` are never sent to tFx.
 
 #### The piano roll
 
@@ -286,7 +288,7 @@ Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win 
 
 #### Measuring the latency
 
-Start tPiano with `--calibrate` to measure the latency on your setup before the piano starts. tPiano clicks for four bars at 90 bpm, about eleven seconds: the first four clicks are to find the beat, then tap `Space` on each click you hear. tPiano works out the typical gap between a click and your tap, leaving out stray taps, and saves it as `latency` in the settings file, keeping everything else there as it was. Then `Enter` starts the piano with it.
+Start tPiano with `--calibrate` to measure the latency on your setup before the piano starts. tPiano clicks for four bars at 90 bpm, about eleven seconds: the first four clicks are to find the beat, then tap `Space` on each click you hear. tPiano works out the typical gap between a click and your tap, leaving out stray taps, and saves it as `latency` in the settings file, keeping everything else there as it was. The clicks aren't sent to tFx. Then `Enter` starts the piano with it.
 
 ![The latency check: tap Space on each click you hear, with a row of dots for the clicks and a count of taps](docs/screenshots/calibrate.svg)
 
@@ -339,13 +341,13 @@ The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes
 
 ### Other sounds
 
-`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound after the octave and the pedal when it isn't the piano: `e-piano` for the electric piano in a narrow window, where the `tPiano` title also makes way for them, and then the player's name (but never `muted` or a missing player). The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
+`V` moves the keys from the piano to an electric piano, an organ and a pad, and round to the piano again (a sample set you picked comes after the pad), and `Shift+V` goes the other way through the same list; `--sound` picks one to start with, and tPiano keeps your choice in the [settings file](#settings). The header names the sound after the octave and the pedal when it isn't the piano: `e-piano` for the electric piano in a narrow window, where the `tPiano` title also makes way for them, and then the player's name (but never `muted` or a missing player). The three are made after tBand's Glass Keys, Organ and Warm Pad, rendered a note at a time the first time you play it, as the piano's notes are:
 
 - **Electric piano:** a bell-like strike that mellows as it dies away on its own, like the piano, but a little longer in the bass.
 - **Organ:** drawbars from a sub octave up to two octaves above, with a short key click and a gentle tremolo. It sounds for as long as you hold the key or the pedal, and stops quickly when you let go.
 - **Pad:** detuned, softly filtered saws that swell in over half a second, hold while you play, and fade out over about a second.
 
-Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. Each note in the loop keeps the sound you played it with, so you can record a pad, press `V` for the organ and record over it, and hear both. `9` saves the loop like `C` saves a take: each sound on its own channel with its General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2), from channel 1 in the order you first played them, and the WAV file with each sound itself. A loop kept before notes kept their sound plays them with whichever sound you're playing, as it did then. The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
+Where your terminal doesn't report key releases, organ and pad notes stop at the estimated release rather than ringing on. Each note in the loop keeps the sound you played it with, so you can record a pad, press `V` for the organ and record over it, and hear both. `9` saves the loop like `C` saves a take: each sound on its own channel with its General MIDI program (Electric Piano 1, Drawbar Organ or Pad 2), from channel 1 in the order you first played them, and the WAV file with each sound itself. A loop kept before notes kept their sound plays them with whichever sound you're playing, as it did then. The other sounds need a player that streams audio: with the file fallback, `V` says what to install and the keys stay on the piano. With no player, or with `--output none` and `--no-fx`, `V` says why there's no sound to change, and a sound kept from before isn't mentioned at each start: the status line names the player problem instead.
 
 ### Sample sets
 
