@@ -1904,6 +1904,12 @@ export const pianoHeader = ({
       // A player that plays a file for each note starts them late.
       looseTiming: output.kind === 'file',
     }),
+    // The sound part shows off before muted, but with sound off a mute still
+    // stops what goes to tFx, so say both.
+    output.kind === 'silent' &&
+      output.name === 'off' &&
+      muted &&
+      sends && { text: 'muted', color: 'muted' },
     sync !== undefined && {
       text: sync.replace(/^Sync/v, 'sync'),
       short: 'sync',
