@@ -231,9 +231,13 @@ test('with no sets saved, the picker says where they go', async (t) => {
   })
   t.true(await reading(stdin))
   stdin.write(BACKTICK)
+  // The folder's path can be long enough to wrap onto its own line (macOS's
+  // temporary folders are), so read the screen as one line of words.
   t.true(
     await eventually(() =>
-      lastFrame()?.includes(`No sample sets saved in ${directory} yet.`)
+      lastFrame()
+        ?.replaceAll(/\s+/gv, ' ')
+        .includes(`No sample sets saved in ${directory} yet.`)
     )
   )
   t.true(lastFrame()?.includes('Record and cut one with tSampler'))
@@ -325,7 +329,7 @@ test('a file player has only the piano, so ` says what to install', async (t) =>
   stdin.write(BACKTICK)
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('afplay plays only the piano. For the other sounds')
+      lastFrame()?.includes('afplay plays only the piano. Install SoX')
     )
   )
   t.false(lastFrame()?.includes('Play a sample set'))

@@ -851,7 +851,7 @@ test('a file player has only the piano, and says what to install', async (t) => 
   })
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('afplay plays only the piano. For the other sounds')
+      lastFrame()?.includes('afplay plays only the piano. Install SoX')
     )
   )
   t.false(lastFrame()?.includes('sustain off  pad'))
@@ -861,7 +861,7 @@ test('a file player has only the piano, and says what to install', async (t) => 
   stdin.write('v')
   t.true(
     await eventually(() =>
-      lastFrame()?.includes('afplay plays only the piano. For the other sounds')
+      lastFrame()?.includes('afplay plays only the piano. Install SoX')
     )
   )
   t.deepEqual(kept, [])
@@ -898,7 +898,7 @@ test('with no player found, V says what to install', async (t) => {
   t.true(
     await eventually(() =>
       lastFrame()?.includes(
-        "No sound player, so there's no sound to change. For sound:"
+        "No sound player, so there's no sound to change. Install SoX"
       )
     )
   )
