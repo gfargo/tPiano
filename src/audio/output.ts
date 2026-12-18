@@ -1029,21 +1029,7 @@ export const openOutput = async (
     }
   }
 
-  const streamCandidates: StreamPlayer[] = []
-  const custom =
-    options.streamCommand === undefined
-      ? undefined
-      : parseStreamPlayer(options.streamCommand)
-  if (custom) {
-    streamCandidates.push(custom)
-  } else if (options.fileCommand === undefined) {
-    streamCandidates.push(
-      ...streamPlayers(platform, 'tPiano').filter(
-        (player) => prefer === undefined || player.name === prefer
-      )
-    )
-  }
-
+  const { custom, candidates: streamCandidates } = streamChoices(options)
   const isAvailable =
     options.available ??
     ((player: { command: string }) => isOnPath(player.command))
@@ -1095,51 +1081,86 @@ export const openOutput = async (
   // No stream opened, so there's nothing to send.
   fx?.close()
 
-  const fileCandidates: FilePlayer[] = []
-  const customFile =
-    options.fileCommand === undefined
-      ? undefined
-      : parseFilePlayer(options.fileCommand)
-  if (customFile) {
-    fileCandidates.push(customFile)
-  } else if (options.streamCommand === undefined) {
-    fileCandidates.push(
-      ...filePlayers(platform).filter(
-        (player) => prefer === undefined || player.name === prefer
-      )
-    )
-  }
-
-  const filePlayer = fileCandidates.find((player) => isAvailable(player))
-  if (customFile && !filePlayer) {
-    problems.push(`Couldn't find ${customFile.command}`)
-  }
-
+  const filePlayer = findFilePlayer(options, isAvailable, problems)
   if (filePlayer) {
     return { output: new FileOutput(filePlayer, samples), problems }
   }
 
   // A player asked for by name that was never tried: say whether it is
   // missing or not one tPiano knows.
-  const tried = opened.failures.length > 0
-  const unavailable =
-    prefer === undefined || tried
-      ? undefined
-      : unavailablePlayer(prefer, {
-          appName: 'tPiano',
-          players: [
-            ...streamPlayers(platform, 'tPiano'),
-            ...filePlayers(platform),
-          ],
-          available: isAvailable,
-          platform,
-        })
-  if (unavailable !== undefined) {
-    problems.push(unavailable)
+  if (prefer !== undefined && opened.failures.length === 0) {
+    const unavailable = unavailablePlayer(prefer, {
+      appName: 'tPiano',
+      players: [...streamPlayers(platform, 'tPiano'), ...filePlayers(platform)],
+      available: isAvailable,
+      platform,
+    })
+    if (unavailable !== undefined) {
+      problems.push(unavailable)
+    }
   }
 
   return {
     output: new SilentOutput({ reason: problems.join('; ') }),
     problems,
   }
+}
+
+/**
+The stream players to try, best first: the --stream command alone, or,
+without a --player command, those on this platform, only the one --output
+names if it names one.
+*/
+const streamChoices = ({
+  streamCommand,
+  fileCommand,
+  prefer,
+  platform,
+}: OpenOutputOptions): {
+  custom: StreamPlayer | undefined
+  candidates: StreamPlayer[]
+} => {
+  const custom =
+    streamCommand === undefined ? undefined : parseStreamPlayer(streamCommand)
+  if (custom) {
+    return { custom, candidates: [custom] }
+  }
+
+  return {
+    custom,
+    candidates:
+      fileCommand === undefined
+        ? streamPlayers(platform, 'tPiano').filter(
+            (player) => prefer === undefined || player.name === prefer
+          )
+        : [],
+  }
+}
+
+/**
+The first file player that's installed: the --player command alone, or,
+without a --stream command, those on this platform, only the one --output
+names if it names one. A --player command that can't be found is added to
+`problems`.
+*/
+const findFilePlayer = (
+  { fileCommand, streamCommand, prefer, platform }: OpenOutputOptions,
+  isAvailable: (player: { name: string; command: string }) => boolean,
+  problems: string[]
+): FilePlayer | undefined => {
+  const custom =
+    fileCommand === undefined ? undefined : parseFilePlayer(fileCommand)
+  const candidates = custom
+    ? [custom]
+    : streamCommand === undefined
+      ? filePlayers(platform).filter(
+          (player) => prefer === undefined || player.name === prefer
+        )
+      : []
+  const found = candidates.find((player) => isAvailable(player))
+  if (custom && !found) {
+    problems.push(`Couldn't find ${custom.command}`)
+  }
+
+  return found
 }
