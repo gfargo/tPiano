@@ -29,7 +29,7 @@ import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { setLayout } from './layout.js'
-import { setTheme } from './theme.js'
+import { detectTheme, setTheme } from './theme.js'
 import { RENDER_OPTIONS } from './render-options.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -149,8 +149,8 @@ const cli = readFlags(() =>
     mute, velocity, accentVelocity, exportFolder, release (how long notes
     take to die away after you let go, in seconds), layout (qwerty,
     qwertz, azerty or dvorak: the keys stay in their places on your
-    keyboard, and the screen names them as it types them) and theme (dark,
-    or light for a white or pale terminal). Typed options win over the
+    keyboard, and the screen names them as it types them) and theme (auto,
+    dark, or light for a white or pale terminal). Typed options win over the
     file. A file with a mistake in its JSON is copied to settings.json.bak
     before R, V, I, 8 or --calibrate save into it.
 
@@ -198,10 +198,12 @@ const cli = readFlags(() =>
     Ctrl+C                      quit
 
   Colors
-    On a white or pale terminal, set "theme": "light" in the settings file
-    for darker colors that read on it. Set NO_COLOR=1 to draw without
-    colors, in either theme: black keys in inverse video and held keys
-    shaded.
+    tPiano asks the terminal for its background as it starts, and on a
+    white or pale one draws with darker colors that read on it. Set
+    "theme": "dark" or "light" in the settings file to choose. Set
+    NO_COLOR=1 to draw without colors, in either theme: black keys in
+    inverse video, held keys shaded, keys out of reach dotted and problems
+    marked with "!".
 
   Holding and releasing notes needs a terminal that reports key releases
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
@@ -263,7 +265,7 @@ if (flagProblems.length > 0) {
 // The keys stay in their places on the keyboard the settings file names,
 // and the colours suit the terminal's background.
 setLayout(options.layout)
-setTheme(options.theme)
+setTheme(await detectTheme({ setting: options.theme }))
 
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.

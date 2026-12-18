@@ -304,7 +304,13 @@ export const cellColors = ({
 } =>
   backgroundColor === undefined
     ? { color: ink(color) }
-    : { color, backgroundColor: paper(backgroundColor) }
+    : {
+        color,
+        // Only a key out of reach changes, from grey to pale: the keys keep
+        // their own white, black and lit colours.
+        backgroundColor:
+          backgroundColor === 'gray' ? paper(backgroundColor) : backgroundColor,
+      }
 
 function Row({ cells }: { readonly cells: Cell[] }) {
   const runs: Cell[] = []
