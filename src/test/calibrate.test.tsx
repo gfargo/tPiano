@@ -118,14 +118,33 @@ test('saves the typical gap between the clicks and the taps', async (t) => {
     index === 3 ? 0.4 : 0.08 + (index % 3) * 0.004
   )
   t.true(await eventually(() => lastFrame()?.includes('Latency 82 ms')))
-  // The time inside tPiano is taken off.
-  t.deepEqual(saved, [0.082])
-  t.true(lastFrame()?.includes('Saved to /config/tpiano/settings.json'))
+  // Nothing is saved until Enter.
+  t.deepEqual(saved, [])
+  t.true(
+    lastFrame()?.includes('Enter saves it to /config/tpiano/settings.json')
+  )
   stdin.write('\r')
+  // The time inside tPiano is taken off.
+  t.true(await eventually(() => saved.length > 0))
+  t.deepEqual(saved, [0.082])
   t.true(await eventually(() => results.length > 0))
   t.deepEqual(results, [
     { result: 'saved', latency: 0.082, problem: undefined },
   ])
+  unmount()
+})
+
+test('Esc after measuring goes on without saving', async (t) => {
+  const clock = new FakeClock()
+  const { lastFrame, stdin, saved, results, unmount } = setup(clock)
+  await delay(20)
+  await tapAlong(clock, stdin, (index) => 0.08 + (index % 3) * 0.004)
+  t.true(await eventually(() => lastFrame()?.includes('Latency ')))
+  t.true(lastFrame()?.includes('Esc skips'))
+  stdin.write('\u{1B}')
+  t.true(await eventually(() => results.length > 0))
+  t.deepEqual(results, [{ result: 'skipped' }])
+  t.deepEqual(saved, [])
   unmount()
 })
 
