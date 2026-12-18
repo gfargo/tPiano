@@ -553,11 +553,9 @@ test('a loop shows on a piano roll under the keyboard', async (t) => {
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  t.true(
-    await eventually(() =>
-      lastFrame()?.includes('No loop yet. Enter records one')
-    )
-  )
+  // An empty grid, with no hint: the loop line says what Enter does.
+  t.true(await eventually(() => lastFrame()?.includes('┊')))
+  t.true(lastFrame()?.includes('Enter records'))
   stdin.write('\u{1B}[13u') // Enter: count in
   await delay(20)
   engine.advance(9600)
@@ -574,7 +572,6 @@ test('a loop shows on a piano roll under the keyboard', async (t) => {
   // A row a semitone either side.
   t.true(lastFrame()?.includes('C#4  '))
   t.true(lastFrame()?.includes('B3   '))
-  t.false(lastFrame()?.includes('No loop yet'))
   unmount()
 })
 
@@ -608,7 +605,7 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   t.true(
     lastFrame()
       ?.split('\n')
-      .some((line) => line.startsWith(' │') && line.includes('No loop yet'))
+      .some((line) => line.startsWith(' │') && line.includes('┊'))
   )
   stdin.write('\u{1B}[114u') // R
   t.true(
@@ -618,7 +615,7 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
       )
     )
   )
-  t.false(lastFrame()?.includes('No loop yet'))
+  t.false(lastFrame()?.includes('┊'))
   t.true(lastFrame()?.includes('C6'))
   stdin.write('\u{1B}[114u') // R
   t.true(await eventually(() => lastFrame()?.includes('Piano roll: auto')))

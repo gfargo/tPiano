@@ -1671,23 +1671,8 @@ type RollProps = {
 }
 
 /**
-What an empty roll says, from the longest way to say it to the shortest.
-*/
-const rollHint = (looper: Looper): readonly string[] => {
-  if (looper.hasLoop) {
-    return ['No notes in the loop yet', 'No notes yet']
-  }
-
-  return looper.running
-    ? [
-        'The roll fills in when the loop closes',
-        'Fills in when the loop closes',
-      ]
-    : ['No loop yet. Enter records one', 'Enter records a loop']
-}
-
-/**
-The loop on a piano roll, beside or below the keyboard.
+The loop on a piano roll, beside or below the keyboard. An empty roll is an
+empty grid: the loop line under the keys says what Enter does.
 */
 function Roll({
   looper,
@@ -1708,7 +1693,6 @@ function Roll({
       held={held}
       width={width}
       height={rollHeight(notes, height, emptyHeight)}
-      hint={rollHint(looper)}
       plainVelocity={plainVelocity}
       beatsPerBar={looper.beatsPerBar}
     />
