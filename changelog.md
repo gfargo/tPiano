@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.25.0](https://github.com/gfargo/tPiano/compare/v0.24.0...v0.25.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* review pass: undoable clear that asks twice, fading messages and lasting problems, shared header and help, Tab cycles the roll layout, shared light theme ([eeaf776](https://github.com/gfargo/tPiano/commit/eeaf7767e0b78029bd5ae8a164c0bbd7ec62e457))
+
+
+### 🐞 Bug Fixes
+
+* calibrate Esc goes on without saving, Ctrl+Z suspends; loop notes ring their full length with estimated releases ([eeaf776](https://github.com/gfargo/tPiano/commit/eeaf7767e0b78029bd5ae8a164c0bbd7ec62e457))
+
+
+### ✅ Tests
+
+* keep notices up in app tests on slow CI ([#141](https://github.com/gfargo/tPiano/issues/141)) ([d27f2c7](https://github.com/gfargo/tPiano/commit/d27f2c7f67a9e3651052724fadcb20ff1b56e8b3))
+
 ## [0.24.0](https://github.com/gfargo/tPiano/compare/v0.23.0...v0.24.0) (2026-12-18)
 
 
