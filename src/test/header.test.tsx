@@ -1,5 +1,6 @@
 import test from 'ava'
-import { headerLayout } from '../app.js'
+import { fitHeader } from '@gfargo/tsoundkit/header'
+import { pianoHeader } from '../app.js'
 import type { NoteOutput } from '../audio/output.js'
 import { renderSized } from './app-helpers.js'
 
@@ -48,64 +49,82 @@ const quietOutput = (): NoteOutput => ({
   },
 })
 
-test('a narrow header keeps the octave, pedal, take and sound', (t) => {
-  const state = { octave: 4, sustain: false, taking: 'off' as const }
-  // Wide: everything, with the title.
-  t.deepEqual(headerLayout({ ...state, width: 98, sound: 'electric-piano' }), {
-    title: true,
-    label: 'electric piano',
-  })
-  // The whole header, with a take and the electric piano, is 53 columns.
-  t.deepEqual(
-    headerLayout({
-      ...state,
-      taking: 'recording',
-      width: 53,
-      sound: 'electric-piano',
-    }),
-    { title: true, label: 'electric piano' }
+const STREAM = { kind: 'stream', name: 'sox' } as const
+const STATE = {
+  octave: 4,
+  sustain: false,
+  taking: 'off',
+  sound: 'piano',
+  muted: false,
+  output: STREAM,
+} as const
+
+/**
+The header's line at a width, as text.
+*/
+const line = (
+  options: Partial<Parameters<typeof pianoHeader>[0]>,
+  width: number
+): string =>
+  fitHeader(pianoHeader({ ...STATE, ...options }), width)
+    .map((part) => part.text)
+    .join('  ')
+
+test('the header shows only what is unusual', (t) => {
+  // A working player, the pedal up and the piano say nothing.
+  t.is(line({}, 80), 'tPiano  octave 4')
+  t.is(line({ sustain: true }, 80), 'tPiano  octave 4  sustain')
+  t.is(line({ taking: 'waiting' }, 80), 'tPiano  octave 4  ○ take')
+  t.is(line({ muted: true }, 80), 'tPiano  octave 4  muted')
+  t.false(line({}, 80).includes('releases'))
+})
+
+test('the header never leaves out a sound problem', (t) => {
+  const none = { kind: 'silent', name: 'none' } as const
+  const off = { kind: 'silent', name: 'off' } as const
+  t.is(line({ output: none }, 80), 'tPiano  octave 4  sound: no player')
+  t.is(line({ output: off }, 80), 'tPiano  octave 4  sound: off')
+  t.is(
+    line({ output: { kind: 'file', name: 'afplay' } }, 80),
+    'tPiano  octave 4  sound: afplay (loose timing)'
   )
-  t.deepEqual(
-    headerLayout({
-      ...state,
-      taking: 'recording',
-      width: 52,
-      sound: 'electric-piano',
-    }),
-    { title: true, label: 'e-piano' }
+  // The title goes, and then the problem takes its short form, before it
+  // would be left out.
+  t.is(
+    line({ output: none, taking: 'recording' }, 30),
+    'octave 4  ● take  no player'
   )
-  // At the smallest window the title goes before the sound.
-  t.deepEqual(
-    headerLayout({
-      ...state,
-      taking: 'recording',
-      width: 42,
-      sound: 'electric-piano',
-    }),
-    { title: false, label: 'e-piano' }
+  // Off but muted, when tFx would still hear it; with no send, being muted
+  // is no news.
+  t.is(
+    line({ output: off, muted: true, sends: true }, 80),
+    'tPiano  octave 4  sound: off  muted'
   )
-  t.deepEqual(headerLayout({ ...state, width: 42, sound: 'organ' }), {
-    title: true,
-    label: 'organ',
-  })
-  // The piano needs no label.
-  t.deepEqual(headerLayout({ ...state, width: 42, sound: 'piano' }), {
-    title: true,
-  })
+  t.is(line({ output: off, muted: true }, 80), 'tPiano  octave 4  sound: off')
+})
+
+test('a narrow header shortens the sound, then drops the title', (t) => {
+  const state = { taking: 'recording', sound: 'electric-piano' } as const
+  // "tPiano  octave 4  ● take  electric piano" is 40.
+  t.is(line(state, 40), 'tPiano  octave 4  ● take  electric piano')
+  t.is(line(state, 39), 'tPiano  octave 4  ● take  e-piano')
+  t.is(line(state, 32), 'octave 4  ● take  e-piano')
   // A sample set goes by its name, with "sampled" where it fits.
-  const sampled = {
-    ...state,
-    sound: 'sampled' as const,
-    sampled: { name: 'hum' },
-  }
-  t.deepEqual(headerLayout({ ...sampled, width: 44 }), {
-    title: true,
-    label: 'hum (sampled)',
-  })
-  t.deepEqual(headerLayout({ ...sampled, width: 43 }), {
-    title: true,
-    label: 'hum',
-  })
+  const sampled = { sound: 'sampled', sampled: { name: 'hum' } } as const
+  t.is(line(sampled, 80), 'tPiano  octave 4  hum (sampled)')
+  t.is(line(sampled, 30), 'tPiano  octave 4  hum')
+})
+
+test('the tFx link goes first, then the sync status', (t) => {
+  const linked = {
+    fx: { look: 'Dub', linked: true },
+    sync: 'Sync: following tBand',
+  } as unknown as Partial<Parameters<typeof pianoHeader>[0]>
+  t.is(line(linked, 80), 'tPiano  octave 4  sync: following tBand  → tFx Dub')
+  t.is(line(linked, 46), 'tPiano  octave 4  sync: following tBand  → tFx')
+  t.is(line(linked, 44), 'tPiano  octave 4  sync: following tBand')
+  t.is(line(linked, 30), 'tPiano  octave 4  sync')
+  t.is(line(linked, 20), 'tPiano  octave 4')
 })
 
 test('at the smallest window the header shows the octave, pedal, take and sound', async (t) => {
@@ -120,7 +139,7 @@ test('at the smallest window the header shows the octave, pedal, take and sound'
     await eventually(() =>
       lastFrame()
         ?.split('\n', 1)[0]
-        ?.includes('octave 4  sustain off  ○ take  e-piano')
+        ?.includes('octave 4  ○ take  electric piano')
     )
   )
   unmount()

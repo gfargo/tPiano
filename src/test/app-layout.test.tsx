@@ -36,7 +36,7 @@ test.serial(
     await delay(20)
     t.false(events.includes(`on ${midiFor('A', 3)}`))
     stdin.write(',')
-    t.true(await eventually(() => lastFrame()?.includes('sound: muted')))
+    t.true(await eventually(() => lastFrame()?.includes('octave 3  muted')))
     unmount()
   }
 )

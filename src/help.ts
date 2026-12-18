@@ -1,8 +1,7 @@
-import type { Key } from 'ink'
 import {
+  helpFooterText,
   KEY_RELEASE_TEXT,
   layoutHelp,
-  type HelpPageKeys,
 } from '@gfargo/tsoundkit/ink'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
@@ -18,25 +17,17 @@ export const pedalText: Record<InputMode, string> = {
   estimated: 'sustain pedal (tap it on, tap again to let go)',
 }
 
-const HELP_FOOTER = '? or Esc closes help'
-
-/**
-The footer when the help runs to more than one page. ↑ ↓ still move the
-octave while the help is open, so its pages turn on Page Up and Page Down.
-*/
-const HELP_PAGES_FOOTER = 'PgDn PgUp turn pages  ? or Esc closes help'
-
-/**
-The keys the help's page line names, back then on: the ones that turn its
-pages, not the ↑ ↓ it would name by default.
-*/
-export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
 /**
 In time with other apps, under the help's keys.
 */
 const SYNC_NOTE =
   'In time with other apps (--sync): the loop starts on their next bar, counting down the beats, and a tempo change goes to all of them.'
+
+/**
+What the piano roll's marks mean, under the help's keys.
+*/
+export const ROLL_LEGEND =
+  'Piano roll: ● a note of the newest layer, • an older one, ◆ a louder note.'
 
 type HelpOptions = {
   readonly quantize: Quantize | undefined
@@ -45,6 +36,11 @@ type HelpOptions = {
   Playing in time with other apps, from --sync.
   */
   readonly synced: boolean
+  /**
+  Problems still standing, such as one from the start that was put away
+  with Esc, so they can be found again.
+  */
+  readonly problems?: readonly string[]
   readonly width: number
   /**
   The window's height.
@@ -54,12 +50,15 @@ type HelpOptions = {
 
 /**
 The help screen's sections, size and notes for the room between the header
-and the status line, and how many pages it takes there.
+and the status line, and how many pages it takes there. How key releases
+are read is noted only where they are estimated: elsewhere they work as
+they should.
 */
 export const helpFor = ({
   quantize,
   mode,
   synced,
+  problems = [],
   width,
   height,
 }: HelpOptions) => {
@@ -67,12 +66,14 @@ export const helpFor = ({
     sections: helpSections({ quantize, pedal: pedalText[mode] }),
     width,
     height: helpHeight(height),
-    notes: synced ? [SYNC_NOTE] : [],
+    notes: [
+      ROLL_LEGEND,
+      ...(synced ? [SYNC_NOTE] : []),
+      ...(mode === 'estimated' ? [KEY_RELEASE_TEXT.estimated] : []),
+      ...problems,
+    ],
   }
-  const { pages } = layoutHelp(help.sections, {
-    ...help,
-    notes: [...help.notes, KEY_RELEASE_TEXT[mode]],
-  })
+  const { pages } = layoutHelp(help.sections, help)
   return { help, pages: pages.length }
 }
 
@@ -80,8 +81,7 @@ export const helpFor = ({
 The footer under the help: how to turn its pages, if it has more than one,
 and how to close it.
 */
-export const helpFooter = (pages: number): string =>
-  pages > 1 ? HELP_PAGES_FOOTER : HELP_FOOTER
+export const helpFooter = (pages: number): string => helpFooterText(pages)
 
 /**
 How many rows the help has: the window less the header, the status line,
@@ -89,10 +89,3 @@ the footer and, in a roomy window, the blank rows around them.
 */
 export const helpHeight = (height: number): number =>
   height - 3 - (height >= ROOMY_ROWS ? 3 : 0)
-
-/**
-Which way a key turns the help's pages: Page Up back, Page Down on. ↑ ↓ are
-left to the octave, which they move with the help open as without it.
-*/
-export const helpPageKey = (key: Key): -1 | 0 | 1 =>
-  key.eventType === 'release' ? 0 : key.pageUp ? -1 : key.pageDown ? 1 : 0

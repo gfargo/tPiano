@@ -97,7 +97,7 @@ test('a small change writes a fraction of the screen', async (t) => {
   t.true(lines.text.includes('\u{1B}[17G\u{1B}[K'))
   t.true(lines.text.includes('\u{1B}[4G\u{1B}[K'))
   const shown = stripVTControlCharacters(lines.text)
-  t.true(shown.startsWith('3  sustain off'))
+  t.true(shown.startsWith('3'))
   t.false(shown.includes('octave'))
   t.false(shown.includes('│'))
   // Drawing the whole screen again writes more than the first frame did.

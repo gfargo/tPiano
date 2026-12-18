@@ -77,7 +77,7 @@ export const keepLoop = ({
       let text: string | undefined
       if (loop !== undefined) {
         text = serializeLoop(loop)
-      } else if (looper.canTakeBackClear && !closing) {
+      } else if (!closing && looper.canTakeBackClear) {
         // Backspace can still bring the cleared loop back: keep it.
         return undefined
       } else if (hadLoop) {

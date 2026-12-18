@@ -115,7 +115,7 @@ export const saveTake = (
   directory: string,
   tempo: number | undefined,
   program: number
-): { done: boolean; message: string; problem?: string } => {
+): { done: boolean; message: string; short?: string; problem?: string } => {
   const notes = take.finish()
   if (notes.length === 0) {
     return {
@@ -131,7 +131,12 @@ export const saveTake = (
       '.mid',
       takeToMidi(notes, tempo, program)
     )
-    return { done: true, message: `Saved the take to ${file}` }
+    // A narrow line names the file and leaves out its folder.
+    return {
+      done: true,
+      message: `Saved the take to ${file}`,
+      short: `Saved the take as ${path.basename(file)}`,
+    }
   } catch (error) {
     const problem = (error as Error).message
     return {

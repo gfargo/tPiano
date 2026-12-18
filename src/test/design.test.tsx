@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
-import { headerLayout, playerText } from '../app.js'
 import { cutAtWord, firstFitting, textWidth } from '../fit.js'
 import { loopLineParts, type LoopView } from '../components/loop-line.js'
 import { layoutPianoRoll } from '../components/piano-roll.js'
@@ -25,8 +24,6 @@ import { FakeEngine } from './helpers.js'
 What the screens show as the window narrows: lines lose their least useful
 parts rather than being cut off mid-word.
 */
-
-const STATE = { octave: 4, sustain: false, taking: 'off' as const }
 
 test('the first choice that fits is taken, or the last', (t) => {
   t.is(
@@ -55,80 +52,6 @@ test('a long message is cut at the end of a word', (t) => {
     'Saved /a/very/long/…'
   )
   t.is(cutAtWord(' ', 42), ' ')
-})
-
-test('the header drops the release note, then the title, then the player', (t) => {
-  const output = playerText({ hasSound: true, muted: false, name: 'sox' })
-  // "tPiano  octave 4  sustain off  sound: sox  releases estimated" is 61.
-  t.deepEqual(
-    headerLayout({
-      ...STATE,
-      width: 61,
-      sound: 'piano',
-      output,
-      estimated: true,
-    }),
-    {
-      title: true,
-      output: 'sound: sox',
-      estimated: true,
-    }
-  )
-  t.deepEqual(
-    headerLayout({
-      ...STATE,
-      width: 60,
-      sound: 'piano',
-      output,
-      estimated: true,
-    }),
-    {
-      title: true,
-      output: 'sound: sox',
-    }
-  )
-  // "tPiano  octave 4  sustain off  sound: sox" is 41.
-  t.deepEqual(headerLayout({ ...STATE, width: 40, sound: 'piano', output }), {
-    title: false,
-    output: 'sound: sox',
-  })
-  // The player's name goes last of all.
-  t.deepEqual(
-    headerLayout({
-      ...STATE,
-      taking: 'recording',
-      width: 42,
-      sound: 'electric-piano',
-      output,
-    }),
-    { title: false, label: 'e-piano' }
-  )
-})
-
-test('the header always says when there is no sound', (t) => {
-  const muted = playerText({ hasSound: true, muted: true, name: 'sox' })
-  const none = playerText({ hasSound: false, muted: true, name: 'sox' })
-  const off = playerText({ hasSound: false, muted: true, name: 'off' })
-  t.deepEqual(muted, { full: 'sound: muted', short: 'muted' })
-  t.deepEqual(none, {
-    full: 'sound: no player found (see --help)',
-    short: 'no player',
-  })
-  t.deepEqual(off, { full: 'sound: off', short: 'sound: off' })
-  t.deepEqual(
-    headerLayout({ ...STATE, width: 42, sound: 'piano', output: none }),
-    { title: false, output: 'no player' }
-  )
-  t.deepEqual(
-    headerLayout({
-      ...STATE,
-      taking: 'recording',
-      width: 42,
-      sound: 'electric-piano',
-      output: muted,
-    }),
-    { title: false, label: 'e-piano', output: 'muted' }
-  )
 })
 
 const VIEW: LoopView = {
@@ -331,7 +254,7 @@ test('at the smallest window no line of the piano is cut off', async (t) => {
     ),
     lastFrame()
   )
-  t.is(lines()[0]?.trim(), 'octave 4  sustain off  sound: muted')
+  t.is(lines()[0]?.trim(), 'tPiano  octave 4  muted')
   t.is(lines().at(-1)?.trim(), 'N pedal  Z X octave  ? help')
   unmount()
 })

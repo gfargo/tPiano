@@ -268,6 +268,11 @@ export type NoteOutput = {
   Sound is still played while it is held.
   */
   holdFx?(held: boolean): void
+  /**
+  The send to tFx, for outputs that send: what tFx says of tPiano's strip
+  while it's linked, for the header.
+  */
+  readonly fxSend?: FxSend
 }
 
 /**
@@ -498,6 +503,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   /**
   The clock and click the latency check uses.
   */
+  get fxSend(): FxSend | undefined {
+    return this.fx?.send
+  }
+
   get calibrationEngine(): CalibrationEngine {
     return {
       now: () => this.stream.now(),
