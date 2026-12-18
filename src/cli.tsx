@@ -9,6 +9,7 @@ import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import { installHint } from '@gfargo/tsoundkit/players'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import App from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
@@ -521,8 +522,8 @@ if (cli.flags.sync) {
 }
 
 // Saves the loop as it changes; closed when the piano closes, and on the
-// signals that close the terminal.
-let closeKeeper: (() => void) | undefined
+// signals that close the terminal. Says whether the loop was kept.
+let closeKeeper: (() => boolean) | undefined
 
 /**
 Save a choice made with a key in the settings file. Returns what the player
@@ -539,8 +540,6 @@ const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
 
 // What to say once the piano has closed, such as where a take was saved.
 const closingWords: string[] = []
-// A closed terminal has nobody to say it to.
-let hungUp = false
 
 rawMode()
 const app = render(
@@ -579,6 +578,7 @@ const app = render(
               saved: kept.text,
               broken: kept.broken,
               onSave(_file, saves) {
+                report.saved?.()
                 if (saves === 1) {
                   report.note(
                     'Your loop is kept for next time (it saves as you go)'
@@ -591,9 +591,12 @@ const app = render(
             })
             closeKeeper = () => {
               keeper.close()
+              return keeper.saver.problem === undefined
             }
 
-            return closeKeeper
+            return () => {
+              keeper.close()
+            }
           }
         : undefined
     }
@@ -608,25 +611,19 @@ const app = render(
   RENDER_OPTIONS
 )
 
-// A closed terminal or a kill still keeps the loop.
-const closeOnSignal = () => {
-  closeKeeper?.()
-  app.unmount()
-}
-
-process.once('SIGHUP', () => {
-  hungUp = true
-  closeOnSignal()
-})
-process.once('SIGTERM', closeOnSignal)
-
-await app.waitUntilExit()
-closeKeeper?.()
-if (!hungUp) {
-  for (const text of closingWords) {
-    console.log(text)
+// However the piano ends (q, a kill, a closed terminal or a crash), the
+// loop is kept, a take still being recorded is saved, and the sound stops.
+// A signal exits with its usual status, such as 143 for SIGTERM.
+await runUntilExit(app, ({ signal }) => {
+  const kept = closeKeeper?.() ?? true
+  // A closed terminal has nobody to say it to.
+  if (signal !== 'SIGHUP') {
+    for (const text of closingWords) {
+      console.log(text)
+    }
   }
-}
 
-sync?.close()
-output.close()
+  sync?.close()
+  output.close()
+  return kept
+})
