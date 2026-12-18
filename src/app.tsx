@@ -816,10 +816,11 @@ export default function App({
             // ends: let it go now, or the pedal would show it ringing.
             endRecorded(midi)
             changeSounding(without(liveRef.current.sounding, midi))
+          } else {
+            // It rings out by itself, and the loop keeps it as long as it's
+            // heard, even if Enter closes the loop meanwhile.
+            looper?.letRing(liveRef.current.recorded.get(midi))
           }
-
-          // Otherwise, without real key releases, let estimated notes ring
-          // out naturally.
         },
       }),
     [

@@ -337,6 +337,11 @@ A note being held while recording, finished when it stops sounding.
 export type HeldNote = {
   note: LoopNote
   startTick: number
+  /**
+  Its key is up, as far as an estimated release can tell, but it rings on:
+  closing the loop or an overdub leaves it to ring out to its own end.
+  */
+  ringing?: boolean
 }
 
 /**
@@ -777,7 +782,7 @@ export class Looper {
       }
 
       case 'overdub': {
-        this.finishHeld(heard)
+        this.finishHeld(heard, { ringingToo: false })
         this.closeRecording()
         this.state = 'playing'
         this.changed()
@@ -1218,7 +1223,7 @@ export class Looper {
   private closeFirstLoop(heard: number): void {
     const end = this.tickAt(heard)
     const loop = this.closingBars(heard) * this.barTicks
-    this.finishHeld(heard)
+    this.finishHeld(heard, { ringingToo: false })
     this.loopTicks = loop
     for (const note of this.recording?.notes ?? []) {
       // Fold notes played before the start or past the end into the loop.
@@ -1430,10 +1435,28 @@ export class Looper {
     return [...this.layers, ...(this.recording ? [this.recording] : [])]
   }
 
-  private finishHeld(heard: number): void {
+  /**
+  End the notes still held. Notes let go that ring on are left to ring out
+  to their own end, unless `ringingToo`, as when the loop stops.
+  */
+  private finishHeld(heard: number, { ringingToo = true } = {}): void {
     // A Set's iterator copes with handles deleted along the way.
     for (const handle of this.held) {
-      this.noteEnd(handle, heard)
+      if (ringingToo || handle.ringing !== true) {
+        this.noteEnd(handle, heard)
+      }
+    }
+  }
+
+  /**
+  A recorded note's key went up, as an estimated release says, while the
+  note rings on by itself: it keeps recording until `noteEnd`, when it has
+  died away, even past the loop closing, so the loop plays it as long as it
+  was heard.
+  */
+  letRing(handle: HeldNote | undefined): void {
+    if (handle && this.held.has(handle)) {
+      handle.ringing = true
     }
   }
 

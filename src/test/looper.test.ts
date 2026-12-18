@@ -524,6 +524,31 @@ test('clearing forgets the loop', (t) => {
   t.is(looper.state, 'armed')
 })
 
+test('a note let ring keeps its full length past the loop closing', (t) => {
+  const { engine, looper } = newLooper()
+  looper.record()
+  const firstBeat = engine.frame + 96
+  engine.advanceTo(firstBeat + BEAT + 200)
+  const ringing = looper.noteStart(60)
+  const held = looper.noteStart(64)
+  engine.advance(BEAT)
+  // Its key went up, as estimated, but it rings on.
+  looper.letRing(ringing)
+  engine.advanceTo(firstBeat + BEAT + BAR - 500)
+  looper.record() // Close the loop: the held note ends here
+  const lengthOf = (midi: number) =>
+    looper.notes().find((note) => note.midi === midi)!.length
+  t.true(lengthOf(64) < BAR_TICKS)
+  // It dies away two beats into the next pass, and keeps all of that.
+  engine.advance(2 * BEAT + 500)
+  looper.noteEnd(ringing)
+  t.true(lengthOf(60) > lengthOf(64))
+  t.is(lengthOf(60), BAR_TICKS)
+  // A handle already ended is let alone.
+  looper.noteEnd(held)
+  t.pass()
+})
+
 test('tells listeners when something changes', (t) => {
   const { looper } = newLooper()
   let calls = 0
