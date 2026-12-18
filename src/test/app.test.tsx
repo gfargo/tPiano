@@ -830,6 +830,50 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   unmount()
 })
 
+test('Shift+V goes back through the sounds the way V goes on', async (t) => {
+  const { sounds, output } = recordingOutput()
+  const kept: SoundName[] = []
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    onSoundChange(sound) {
+      kept.push(sound)
+      return undefined
+    },
+  })
+  t.true(await reading(stdin))
+  t.true(await eventually(() => sounds.includes('piano')))
+  const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
+  stdin.write('\u{1B}[118;2u') // Shift+V down: round to the pad
+  t.true(await eventually(() => header().includes('sustain off  pad')))
+  t.true(lastFrame()?.includes('Sound: pad'))
+  stdin.write('\u{1B}[118;2:3u') // Shift+V up
+  stdin.write('\u{1B}[118;2u')
+  t.true(await eventually(() => header().includes('sustain off  organ')))
+  stdin.write('\u{1B}[118;2:3u')
+  stdin.write('\u{1B}[118u') // V down: on again
+  t.true(await eventually(() => header().includes('sustain off  pad')))
+  t.deepEqual(kept, ['pad', 'organ', 'pad'])
+  unmount()
+})
+
+test('Shift+V without key releases goes back too', async (t) => {
+  const { sounds, output } = recordingOutput()
+  const { lastFrame, stdin, unmount } = renderApp({ output })
+  t.true(await eventually(() => sounds.includes('piano')))
+  stdin.write('V')
+  t.true(await eventually(() => lastFrame()?.includes('Sound: pad') ?? false))
+  unmount()
+})
+
+test('a silent output that feeds tFx still gets the notes', async (t) => {
+  const { events, output } = recordingOutput('silent')
+  const { stdin, unmount } = renderApp({ output })
+  t.true(await reading(stdin))
+  stdin.write('\u{1B}[97u') // A down
+  t.true(await eventually(() => events.includes('on 60')))
+  unmount()
+})
+
 test('starts with the sound it was given', async (t) => {
   const { sounds, output } = recordingOutput()
   const { lastFrame, unmount } = renderApp({ output, sound: 'organ' })

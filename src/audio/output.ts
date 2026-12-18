@@ -14,11 +14,12 @@ import {
   type StreamPlayer,
 } from '@gfargo/tsoundkit/players'
 import {
+  AudioStream,
   openStream,
   realClock,
-  type AudioStream,
   type Clock,
   type LaunchPlayer,
+  type Renderer,
   type Timers,
 } from '@gfargo/tsoundkit/stream'
 import { resample } from '@gfargo/tsoundkit/wav'
@@ -262,6 +263,56 @@ export type NoteOutput = {
   time.
   */
   readonly calibrationEngine?: CalibrationEngine
+  /**
+  Stop (`true`) or go on (`false`) sending to tFx, for outputs that send.
+  Sound is still played while it is held.
+  */
+  holdFx?(held: boolean): void
+}
+
+/**
+The send to tFx the mixer is rendered through, which can be held: while it
+is, the mixer's audio goes out as it is and tFx gets nothing, as during the
+latency check, whose clicks aren't music.
+*/
+export class FxGate implements Renderer {
+  heldNow = false
+
+  constructor(
+    readonly mixer: Mixer,
+    readonly send: FxSend
+  ) {}
+
+  get frame(): number {
+    return this.send.frame
+  }
+
+  get latency(): number | undefined {
+    return this.send.latency
+  }
+
+  /**
+  The output frame being heard now, from the stream.
+  */
+  get heardFrame(): (() => number) | undefined {
+    return this.send.heardFrame
+  }
+
+  set heardFrame(callback: (() => number) | undefined) {
+    this.send.heardFrame = callback
+  }
+
+  hold(held: boolean): void {
+    this.heldNow = held
+  }
+
+  render(frames: number): Float32Array {
+    return this.heldNow ? this.mixer.render(frames) : this.send.render(frames)
+  }
+
+  close(): void {
+    this.send.close()
+  }
 }
 
 /**
@@ -315,7 +366,12 @@ export type StreamOutputOptions = {
   The send to tFx the mixer is rendered through, if any. The output tells it
   which frame is being heard, and closes it with the stream.
   */
-  fx?: FxSend
+  fx?: FxGate
+  /**
+  Whether the stream has no player: the output is `silent`, as `--output
+  none` is, yet notes are still mixed so they can go to tFx.
+  */
+  silent?: boolean
 }
 
 /**
@@ -335,7 +391,7 @@ reach the player, and a release fades the note out instead of cutting it.
 Timing, the player and moving to another player are the stream's.
 */
 export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
-  readonly kind = 'stream'
+  readonly kind: 'stream' | 'silent'
   readonly canDamp = true
   readonly mixer: Mixer
   readonly stream: AudioStream
@@ -344,7 +400,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   private readonly clicks: { high: Float32Array; low: Float32Array }
   private readonly clock: Clock
   private readonly release: number | undefined
-  private readonly fx: FxSend | undefined
+  private readonly fx: FxGate | undefined
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -370,6 +426,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.stream = options.stream
     this.clock = options.clock ?? realClock
     this.release = options.release
+    this.kind = options.silent ? 'silent' : 'stream'
     this.fx = options.fx
     if (this.fx) {
       this.fx.heardFrame = () => this.stream.heardFrame()
@@ -452,6 +509,13 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       },
       delay: this.stream.renderDelay / this.sampleRate,
     }
+  }
+
+  /**
+  Stop or go on sending to tFx, as the latency check does while it clicks.
+  */
+  holdFx(held: boolean): void {
+    this.fx?.hold(held)
   }
 
   /**
@@ -891,15 +955,50 @@ export type OpenedOutput = {
 const fxSendFor = (
   mixer: Mixer,
   options: OpenOutputOptions
-): FxSend | undefined =>
+): FxGate | undefined =>
   options.fx
-    ? new FxSend(mixer, {
-        app: 'tpiano',
-        sampleRate: SAMPLE_RATE,
-        channels: CHANNELS,
-        sink: options.fxSink,
-      })
+    ? new FxGate(
+        mixer,
+        new FxSend(mixer, {
+          app: 'tpiano',
+          sampleRate: SAMPLE_RATE,
+          channels: CHANNELS,
+          sink: options.fxSink,
+        })
+      )
     : undefined
+
+/**
+The output for `--output none` while sending to tFx: the mixer runs on the
+clock with no player, and goes out through the send. Nothing is heard.
+*/
+const silentFxOutput = (
+  samples: NoteSamples,
+  options: OpenOutputOptions
+): StreamOutput => {
+  const mixer = new Mixer(SAMPLE_RATE)
+  const fx = fxSendFor(mixer, options)!
+  const stream = new AudioStream({
+    renderer: fx,
+    sampleRate: SAMPLE_RATE,
+    channels: CHANNELS,
+    name: 'off',
+    sink: undefined,
+    sinkLatency: 0,
+    lead: LEAD,
+    clock: options.clock,
+    timers: options.timers,
+  })
+  return new StreamOutput({
+    samples,
+    mixer,
+    stream,
+    clock: options.clock,
+    release: options.release,
+    fx,
+    silent: true,
+  })
+}
 
 /**
 Find the best way to make sound on this machine: a stream player if one is
@@ -912,7 +1011,13 @@ export const openOutput = async (
   const problems: string[] = []
   const { prefer, platform } = options
   if (prefer === 'none' || prefer === 'off') {
-    return { output: new SilentOutput({ off: true }), problems }
+    // Sound is off, but tFx can still hear the keys.
+    return {
+      output: options.fx
+        ? silentFxOutput(samples, options)
+        : new SilentOutput({ off: true }),
+      problems,
+    }
   }
 
   const streamCandidates: StreamPlayer[] = []

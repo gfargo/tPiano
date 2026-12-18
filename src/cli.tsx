@@ -93,7 +93,8 @@ const cli = readFlags(() =>
     --sync         Play in time with tPiano, tDrums, tBand or tBass running
                    with --sync in another terminal: the loop starts on their
                    bar and the tempo is shared
-    --no-fx        Don't send to tFx (sends only while tFx is running)
+    --no-fx        Don't send to tFx (sends only while tFx is running;
+                   --output none still sends, but --calibrate clicks never do)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
                    or none
     --stream       Command that plays raw audio from stdin, e.g.
@@ -185,8 +186,8 @@ const cli = readFlags(() =>
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
-    V                           next sound: piano, electric piano, organ, pad
-                                and a sample set picked with ${'`'}
+    V / Shift+V                 next / previous sound: piano, electric piano,
+                                organ, pad and a sample set picked with ${'`'}
     ${'`'}                           play a sample set from tSampler
     9                           save the loop as MIDI and WAV files
                                 (tpiano-loop.mid and .wav, never over an
@@ -418,9 +419,12 @@ latency is saved in the settings file and used from now on.
 const calibrate = async (): Promise<CalibrationResult> => {
   let result: CalibrationResult = { result: 'skipped' }
   rawMode()
+  // The clicks aren't music: they stay out of tFx.
+  output.holdFx?.(true)
   const screen = render(
     <Calibrate
-      engine={output.calibrationEngine}
+      // Silent has nothing to hear the clicks with, even when it feeds tFx.
+      engine={output.kind === 'silent' ? undefined : output.calibrationEngine}
       file={settingsFile}
       save={(latency) => {
         const { saved, text } = keepSettings(settingsFile, { latency })
@@ -437,6 +441,7 @@ const calibrate = async (): Promise<CalibrationResult> => {
     { ...RENDER_OPTIONS, exitOnCtrlC: false }
   )
   await screen.waitUntilExit()
+  output.holdFx?.(false)
   return result
 }
 

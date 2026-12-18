@@ -149,7 +149,7 @@ test.serial('AZERTY plays C on Q and E on M, and mutes on the comma', (t) => {
   t.is(footerText().full, 'Q–Ù play  Z–P sharps  N pedal  W X octave  ? help')
   t.deepEqual(helpSections()[2]![1][1], [
     ',  C  V',
-    'mute, record or save a take, next sound',
+    'mute, record or save a take, next sound (Shift: previous)',
   ])
 })
 
@@ -177,7 +177,7 @@ test.serial(
     )
     t.deepEqual(helpSections()[2]![1].slice(0, 2), [
       ['P', 'piano roll: auto, below, beside or off'],
-      ['M  J  K', 'mute, record or save a take, next sound'],
+      ['M  J  K', 'mute, record or save a take, next sound (Shift: previous)'],
     ])
   }
 )

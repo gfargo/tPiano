@@ -365,7 +365,9 @@ export default function App({
   const [down, setDown] = useState<ReadonlyMap<string, number>>(() => new Map())
   const [sounding, setSounding] = useState<ReadonlySet<number>>(() => new Set())
   const [sustain, setSustain] = useState(false)
-  const [muted, setMuted] = useState(initiallyMuted || !hasSound)
+  const [muted, setMuted] = useState(
+    initiallyMuted || (!hasSound && output.setSound === undefined)
+  )
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
   const [helpPage, setHelpPage] = useState(0)
@@ -883,8 +885,9 @@ export default function App({
     )
   }
 
-  // V moves on to the next sound, and keeps the choice.
-  const nextSound = () => {
+  // V moves on to the next sound, Shift+V back to the one before, and the
+  // choice is kept.
+  const nextSound = (back = false) => {
     if (!output.setSound) {
       setMessage(otherSoundsText(output))
       return
@@ -895,8 +898,8 @@ export default function App({
     const sounds = SOUNDS.filter(
       (each) => each !== 'sampled' || source !== undefined
     )
-    const next =
-      sounds[(sounds.indexOf(liveRef.current.sound) + 1) % sounds.length]!
+    const at = sounds.indexOf(liveRef.current.sound)
+    const next = sounds[(at + (back ? sounds.length - 1 : 1)) % sounds.length]!
     liveRef.current.sound = next
     setSound(next)
     // The sampled sound is kept with the set playing now, so the next start
@@ -942,8 +945,8 @@ export default function App({
   }
 
   // Keys that act once a press: R moves the roll on, C starts or saves a
-  // take, V moves on to the next sound, ` opens the sample sets.
-  const onePress: Record<string, () => void> = {
+  // take, V moves on to the next sound (Shift+V the one before), ` opens the sample sets.
+  const onePress: Record<string, (shifted: boolean) => void> = {
     r() {
       changeRoll(nextRollSetting(liveRef.current.roll))
     },
@@ -954,8 +957,15 @@ export default function App({
 
   // Holding one of them where releases are estimated sends a stream of it:
   // one press acts once.
-  const pressOnce = (letter: string, type: Key['eventType']) => {
-    const act = onePress[letter]!
+  const pressOnce = (
+    letter: string,
+    type: Key['eventType'],
+    shifted: boolean
+  ) => {
+    const act = () => {
+      onePress[letter]!(shifted)
+    }
+
     if (type === undefined) {
       tapFilter.tap(letter, act)
     } else {
@@ -1153,7 +1163,7 @@ export default function App({
         act()
       }
     } else if (letter !== undefined) {
-      pressOnce(letter, type)
+      pressOnce(letter, type, isShifted(press.shift, key))
     } else if (key.upArrow) {
       changeOctave(liveRef.current.octave + 1)
     } else if (key.downArrow) {
