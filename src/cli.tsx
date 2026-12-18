@@ -8,8 +8,9 @@ import React from 'react'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
+import { installHint } from '@gfargo/tsoundkit/players'
 import App from './app.js'
-import { installHint, openOutput, SAMPLE_RATE } from './audio/output.js'
+import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
 import {
   loadLoopSets,
@@ -457,9 +458,9 @@ let notice: string | undefined
 if (problems.length > 0) {
   notice = `Sound: ${problems.join('; ')}`
 } else if (output.kind === 'file') {
-  notice = `Notes start late through ${output.name}. For instant notes: ${installHint()}`
+  notice = `Notes start late through ${output.name}. ${installHint('tPiano with notes on time')}`
 } else if (prefer !== 'none' && prefer !== 'off' && output.kind === 'silent') {
-  notice = `No sound player found. For sound: ${installHint()}`
+  notice = `No sound player found. ${installHint('tPiano')}`
 }
 
 // A setting the file got wrong comes first: the rest of the file still

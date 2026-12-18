@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import process from 'node:process'
 import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
 import { FxSend, type FxSendOptions } from '@gfargo/tsoundkit/fx-link'
@@ -840,24 +839,6 @@ export class SilentOutput implements NoteOutput {
   close(): void {
     // Nothing to close.
   }
-}
-
-/**
-What to install for quick, clean notes, for when only a file player (or
-nothing) was found.
-*/
-export const installHint = (
-  platform: NodeJS.Platform = process.platform
-): string => {
-  if (platform === 'darwin') {
-    return 'brew install sox'
-  }
-
-  if (platform === 'win32') {
-    return 'winget install sox'
-  }
-
-  return 'install pulseaudio-utils, alsa-utils or sox'
 }
 
 export type OpenOutputOptions = {

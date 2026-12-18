@@ -17,7 +17,6 @@ import { AudioStream, type LaunchPlayer } from '@gfargo/tsoundkit/stream'
 import { Mixer } from '../audio/mixer.js'
 import {
   FileOutput,
-  installHint,
   LEAD,
   openOutput,
   panFor,
@@ -396,7 +395,6 @@ test('prefers a stream player on every platform', (t) => {
   t.is(streamPlayers('linux')[0]?.name, 'pacat')
   t.is(filePlayers('darwin')[0]?.name, 'afplay')
   t.is(filePlayers('win32')[0]?.name, 'PowerShell')
-  t.is(installHint('darwin'), 'brew install sox')
 })
 
 test('asking for no sound gives the silent output', async (t) => {

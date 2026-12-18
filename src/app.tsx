@@ -13,9 +13,9 @@ import { Box, HelpScreen, Text } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
+import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import {
-  installHint,
   SAMPLE_RATE,
   SilentOutput,
   type NoteOutput,
@@ -1031,7 +1031,7 @@ export default function App({
       setMessage(
         output.kind === 'silent' && output.name === 'off'
           ? "Sound is off (--output none), so the loop can't play"
-          : `Looping needs a player that streams audio. For one: ${installHint()}`
+          : `Looping needs a player that streams audio. ${installHint('tPiano')}`
       )
       return true
     }
@@ -1678,11 +1678,11 @@ const otherSoundsText = (output: NoteOutput): string => {
 
     const reason = output instanceof SilentOutput ? output.reason : undefined
     return `No sound player, so there's no sound to change. ${
-      reason ?? `For sound: ${installHint()}`
+      reason ?? installHint('tPiano')
     }`
   }
 
-  return `${output.name} plays only the piano. For the other sounds: ${installHint()}`
+  return `${output.name} plays only the piano. ${installHint("tPiano's other sounds")}`
 }
 
 /**
