@@ -110,7 +110,8 @@ const cli = readFlags(() =>
                    (default: the player's usual delay). Loop notes are
                    recorded where they were heard, allowing for it.
     --calibrate    Before the piano starts, measure the latency by tapping
-                   Space along to a click, and save it in the settings file
+                   Space along to a click; Enter saves it in the settings
+                   file, Esc goes on without it
     --last-loop    Open the loop kept from last time straight away
     --fresh        Start without offering the loop kept from last time
     --force        With export: replace the file if it's already there
@@ -122,7 +123,8 @@ const cli = readFlags(() =>
     Space opens and plays it; any other key starts fresh, and the new loop
     replaces it once you record one. --tempo, --quantize and --no-click
     typed with it win over the loop's own; it keeps its own beats to a
-    bar. Clearing the loop clears the kept one too. Only one
+    bar. Clearing the loop clears the kept one too, once Backspace can no
+    longer bring it back. Only one
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
 
@@ -178,12 +180,13 @@ const cli = readFlags(() =>
                                 too)
     Ctrl+Y                      loop: bring back what was taken back, last
                                 first, until you record a new note
-    \ twice                     loop: clear
+    \ twice                     loop: clear (within 3 seconds; Backspace
+                                brings it back)
     - / =                       loop tempo (Shift: ±5)
     0                           loop: tap the tempo
     5 / 8                       loop click on / off, snap to a grid: off,
                                 1/4, 1/8, 1/16 or 1/32
-    R                           piano roll: auto, below, beside or off
+    R, Tab / Shift+Tab          piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
@@ -193,8 +196,9 @@ const cli = readFlags(() =>
     9                           save the loop as MIDI and WAV files
                                 (tpiano-loop.mid and .wav, never over an
                                 existing file)
-    M                           mute,  Esc  all notes off,  ?  toggle help
-    PgDn / PgUp                 turn the help's pages in a small window
+    M                           mute,  ?  toggle help
+    Esc                         all notes off, and put away the messages
+    ↑ ↓, PgUp / PgDn            turn the help's pages in a small window
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
 
