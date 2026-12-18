@@ -1531,7 +1531,7 @@ test('clearing the loop asks for a second press', async (t) => {
   await delay(200)
   stdin.write('\\')
   const records = await eventually(() => lastFrame()?.includes('Enter records'))
-  if (!records || !lastFrame()?.includes('Cleared the loop')) t.log(lastFrame())
+  if (!records || !lastFrame()?.includes('Cleared the loop')) {t.log(lastFrame())}
   t.true(records)
   t.true(lastFrame()?.includes('Cleared the loop'))
   unmount()
@@ -2352,7 +2352,7 @@ test('keeps the loop through keepLoop, and says how it went', async (t) => {
   t.is(given.length, 1)
   report!.note('Your loop is kept for next time (it saves as you go)')
   const kept = await shows(lastFrame, 'Your loop is kept for next time')
-  if (!kept) t.log(lastFrame())
+  if (!kept) {t.log(lastFrame())}
   t.true(kept)
   report!.problem("Couldn't keep the loop: disk full")
   t.true(await shows(lastFrame, "Couldn't keep the loop: disk full"))
