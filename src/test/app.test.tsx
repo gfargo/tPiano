@@ -1606,6 +1606,23 @@ test('a \\ question lapses on any other key, even a note', async (t) => {
   unmount()
 })
 
+test('the note on estimated releases waits while \\ asks', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  const { lastFrame, stdin, unmount } = renderApp({
+    output,
+    lastLoop: LAST_LOOP,
+    openLastLoop: true,
+  })
+  t.true(await reading(stdin))
+  // The first key without key events: releases are estimated from now on.
+  stdin.write('\\')
+  t.true(await eventually(() => lastFrame()?.includes('Press \\ again')))
+  await delay(60)
+  t.false(lastFrame()?.includes('Key releases'))
+  unmount()
+})
+
 test('a held \\ never clears the loop', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)

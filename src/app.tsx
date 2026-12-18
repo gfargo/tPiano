@@ -1346,12 +1346,15 @@ export default function App({
     }
   })
 
-  // Where releases are estimated, say so once, the first time it shows.
+  // Where releases are estimated, say so once, as soon as the line is free:
+  // the first key may have something of its own to say, such as \\ asking
+  // to be pressed again.
+  const lineFree = shownMessage === undefined
   useEffect(() => {
-    if (mode === 'estimated') {
+    if (mode === 'estimated' && lineFree) {
       board.notice(KEY_RELEASE_TEXT.estimated, { once: 'releases' })
     }
-  }, [mode, board])
+  }, [mode, lineFree, board])
 
   if (tooSmall) {
     return (
