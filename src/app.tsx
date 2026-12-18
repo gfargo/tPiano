@@ -148,10 +148,10 @@ export type AppProps = {
   */
   readonly velocities?: Velocities
   /**
-  A line to show under the keyboard until something else needs the space,
-  e.g. how to get faster sound.
+  What is wrong as the piano starts, most important first, such as how to
+  get faster sound: each stays on the message line until Esc.
   */
-  readonly notice?: string
+  readonly notice?: string | readonly StartProblem[]
   /**
   The link to other apps playing in time, from --sync.
   */
@@ -231,6 +231,12 @@ export type AppProps = {
   */
   readonly onClosed?: (text: string) => void
 }
+
+/**
+Something wrong at the start, with a shorter way to say it that leads with
+what to do, for a narrow window.
+*/
+export type StartProblem = string | { text: string; short?: string }
 
 /**
 What keeping the loop has to say.
@@ -323,6 +329,8 @@ const noNotes: ReadonlySet<number> = new Set()
 
 const noSets: readonly SampleSource[] = []
 
+const noProblems: readonly StartProblem[] = []
+
 /**
 Each pitch of the loop once for each sound it plays on, to get ready.
 */
@@ -365,8 +373,7 @@ export default function App({
   release,
   samples,
   velocities = DEFAULT_VELOCITIES,
-  // A blank line keeps the footer still when there is nothing to say.
-  notice = ' ',
+  notice = noProblems,
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
@@ -1912,14 +1919,23 @@ const startingMessages = ({
   setsMissing,
   cantPlay,
 }: {
-  readonly notice: string
+  readonly notice: string | readonly StartProblem[]
   readonly opened: KeptLoop | undefined
   readonly setsMissing: string | undefined
   readonly cantPlay: string | undefined
 }): MessageBoard => {
   const messages = new MessageBoard()
-  if (notice.trim() !== '') {
-    messages.problem(notice, { id: 'start' })
+  // The newest problem shows, so the most important goes in last.
+  const problems = typeof notice === 'string' ? [notice] : notice
+  for (let index = problems.length - 1; index >= 0; index--) {
+    const problem = problems[index]!
+    const { text, short } =
+      typeof problem === 'string'
+        ? { text: problem, short: undefined }
+        : problem
+    if (text.trim() !== '') {
+      messages.problem(text, { id: `start ${index}`, short })
+    }
   }
 
   if (opened) {

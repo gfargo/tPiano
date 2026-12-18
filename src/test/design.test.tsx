@@ -259,6 +259,29 @@ test('at the smallest window no line of the piano is cut off', async (t) => {
   unmount()
 })
 
+test('a narrow window shows the most important start problem, short', async (t) => {
+  const { lastFrame, unmount } = renderSized(
+    {
+      notice: [
+        {
+          text: 'No sound player found. Install SoX (brew install sox) or FFmpeg to hear tPiano.',
+          short: 'Install SoX: brew install sox',
+        },
+        'settings.json: tempo 999 is out of range, so it was left out',
+      ],
+    },
+    44,
+    12
+  )
+  t.true(
+    await eventually(() =>
+      lastFrame()?.includes('! Install SoX: brew install sox')
+    ),
+    lastFrame()
+  )
+  unmount()
+})
+
 test('with no sets saved, the picker offers only Esc', async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-design-'))
   t.teardown(() => {

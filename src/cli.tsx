@@ -10,7 +10,7 @@ import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
-import App from './app.js'
+import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
 import {
@@ -462,13 +462,28 @@ if (cli.flags.calibrate) {
   }
 }
 
-let notice: string | undefined
+// What is wrong as tPiano starts, most important first. Each stays on the
+// message line until Esc, and the help lists them again. A narrow window
+// shows a short form that leads with what to do.
+const startProblems: StartProblem[] = []
+/**
+Put a problem first.
+*/
+const first = (problem: StartProblem) => {
+  startProblems.unshift(problem)
+}
+
 if (problems.length > 0) {
-  notice = `Sound: ${problems.join('; ')}`
+  first(`Sound: ${problems.join('; ')}`)
 } else if (output.kind === 'file') {
-  notice = `Notes start late through ${output.name}. ${installHint('tPiano with notes on time')}`
+  const hint = installHint('tPiano with notes on time')
+  first({
+    text: `Notes start late through ${output.name}. ${hint}`,
+    short: hint,
+  })
 } else if (prefer !== 'none' && prefer !== 'off' && output.kind === 'silent') {
-  notice = `No sound player found. ${installHint('tPiano')}`
+  const hint = installHint('tPiano')
+  first({ text: `No sound player found. ${hint}`, short: hint })
 }
 
 // A setting the file got wrong comes first: the rest of the file still
@@ -479,11 +494,11 @@ const settingsProblems = [
 ]
 if (settingsProblems.length > 0) {
   const problem = settingsProblems.join('; ')
-  notice = notice === undefined ? problem : `${problem}. ${notice}`
+  first(problem)
 }
 
 if (sampleProblem !== undefined) {
-  notice = notice === undefined ? sampleProblem : `${sampleProblem}. ${notice}`
+  first(sampleProblem)
 }
 
 const loopProblem =
@@ -492,7 +507,7 @@ const loopProblem =
     ? 'No loop kept from last time yet, so tPiano starts fresh'
     : undefined)
 if (loopProblem !== undefined) {
-  notice = notice === undefined ? loopProblem : `${loopProblem}. ${notice}`
+  first(loopProblem)
 }
 
 // Only one tPiano keeps the loop at a time, so two don't write over each
@@ -502,7 +517,7 @@ if (loopLock.held) {
   process.once('exit', loopLock.release)
 } else {
   const problem = "Another tPiano is open, so this one's loop isn't kept"
-  notice = notice === undefined ? problem : `${problem}. ${notice}`
+  first(problem)
 }
 
 // With --sync, lead the other apps or follow the one already leading. If
@@ -517,7 +532,7 @@ if (cli.flags.sync) {
     })
   } catch {
     const problem = "Couldn't join the other apps, so tPiano plays on its own"
-    notice = notice === undefined ? problem : `${problem}. ${notice}`
+    first(problem)
   }
 }
 
@@ -559,7 +574,7 @@ const app = render(
       undoNotes: options.undo,
       beatsPerBar: options.beatsPerBar,
     }}
-    notice={notice}
+    notice={startProblems}
     sync={sync}
     roll={options.roll}
     sound={sound}
