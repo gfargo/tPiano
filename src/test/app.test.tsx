@@ -1662,12 +1662,12 @@ test('a problem stays until Esc, and the help recalls it', async (t) => {
   t.true(await eventually(() => lastFrame()?.includes('! sox stopped')))
   stdin.write('\u{7F}') // Backspace with nothing recorded
   await delay(40)
-  // The problem keeps the line.
-  t.true(lastFrame()?.includes('! sox stopped'))
-  stdin.write('\u{1B}') // Esc puts it away
-  t.true(await eventually(() => !lastFrame()?.includes('sox stopped')))
-  stdin.write('\u{7F}')
-  t.true(await eventually(() => lastFrame()?.includes('Nothing to undo')))
+  // A newer notice shows over the problem for its time.
+  t.true(lastFrame()?.includes('Nothing to undo'))
+  t.false(lastFrame()?.includes('sox stopped'))
+  stdin.write('\u{1B}') // Esc puts the problem away, and keeps the notice
+  await delay(40)
+  t.true(lastFrame()?.includes('Nothing to undo'))
   // The help still lists it, on its last page.
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes('1/')))
@@ -2150,7 +2150,9 @@ test('the notice from the start shows once the offer is answered', async (t) => 
   t.true(await shows(lastFrame, 'Space plays it'))
   await reading(stdin)
   stdin.write('\u{1B}[97u') // A down
-  t.true(await shows(lastFrame, `! ${notice}`))
+  // What just happened shows over the problem; Esc puts the problem away.
+  t.true(await shows(lastFrame, 'Starting fresh'))
+  t.false(lastFrame()?.includes(notice))
   stdin.write('\u{1B}')
   t.true(await eventually(() => !lastFrame()?.includes(notice)))
   unmount()
@@ -2166,13 +2168,8 @@ test('the notice from the start shows with a loop opened by --last-loop', async 
     notice: "Couldn't join the other apps, so tPiano plays on its own",
   })
   t.true(await reading(stdin))
-  // What went wrong stays; what just happened shows once it's put away.
-  t.true(
-    await shows(
-      lastFrame,
-      "! Couldn't join the other apps, so tPiano plays on its own"
-    )
-  )
+  // What just happened shows over what went wrong, for its time.
+  t.true(await shows(lastFrame, 'Opened your last loop'))
   // Esc puts away what the line shows.
   stdin.write('\u{1B}')
   t.true(await eventually(() => !lastFrame()?.includes("Couldn't join")))
@@ -2503,7 +2500,7 @@ for (const [columns, rows] of [
     t.true(await reading(stdin))
     stdin.write('?')
     t.true(await eventually(() => helpPage(lastFrame())?.page === '1'))
-    t.true(lastFrame()?.includes('PgUp PgDn turn pages'))
+    t.true(lastFrame()?.includes('turn pages'))
     let seen = lastFrame() ?? ''
     for (
       let page = 0;

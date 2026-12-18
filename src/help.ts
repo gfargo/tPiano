@@ -81,7 +81,8 @@ export const helpFor = ({
 The footer under the help: how to turn its pages, if it has more than one,
 and how to close it.
 */
-export const helpFooter = (pages: number): string => helpFooterText(pages)
+export const helpFooter = (pages: number, width: number): string =>
+  helpFooterText(pages, width)
 
 /**
 How many rows the help has: the window less the header, the status line,

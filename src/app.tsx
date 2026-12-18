@@ -1807,7 +1807,7 @@ const bottomLine = ({
   picker
     ? pickerFooter(picker, width)
     : showHelp
-      ? helpFooter(helpPages)
+      ? helpFooter(helpPages, width)
       : footer(width)
 
 /**
@@ -1894,19 +1894,16 @@ export const pianoHeader = ({
             short: SHORT_LABELS[sound],
             shorten: 4,
           }),
-    muted && output.kind !== 'silent' && { text: 'muted', color: 'muted' },
     soundPart({
       player: output.name,
+      // Without sound tPiano is muted from the start, which is no news,
+      // unless it still sends to tFx.
+      muted: muted && (output.kind !== 'silent' || sends),
       off: output.kind === 'silent' && output.name === 'off',
       noPlayer: output.kind === 'silent' && output.name !== 'off',
       // A player that plays a file for each note starts them late.
       looseTiming: output.kind === 'file',
     }),
-    // Without sound tPiano is muted from the start, which is no news,
-    // unless it still sends to tFx.
-    muted &&
-      output.kind === 'silent' &&
-      sends && { text: 'muted', color: 'muted' },
     sync !== undefined && {
       text: sync.replace(/^Sync/v, 'sync'),
       short: 'sync',

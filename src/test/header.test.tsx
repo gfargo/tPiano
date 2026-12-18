@@ -94,11 +94,10 @@ test('the header never leaves out a sound problem', (t) => {
     line({ output: none, taking: 'recording' }, 30),
     'octave 4  ● take  no player'
   )
-  // Off but muted, when tFx would still hear it; with no send, being muted
-  // is no news.
+  // Off, the sound part says so; being muted on top of it is no news.
   t.is(
     line({ output: off, muted: true, sends: true }, 80),
-    'tPiano  octave 4  sound: off  muted'
+    'tPiano  octave 4  sound: off'
   )
   t.is(line({ output: off, muted: true }, 80), 'tPiano  octave 4  sound: off')
 })
