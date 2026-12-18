@@ -1518,7 +1518,9 @@ test('the 0 key taps the loop tempo', async (t) => {
   unmount()
 })
 
-test('clearing the loop asks for a second press', async (t) => {
+// Serial: the second press is told from auto-repeat by time, which other
+// tests running beside it on a slow machine can upset.
+test.serial('clearing the loop asks for a second press', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })

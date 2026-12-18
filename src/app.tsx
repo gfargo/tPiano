@@ -120,6 +120,10 @@ import {
 } from './roll-layout.js'
 
 export type AppProps = {
+  /**
+  How long a notice shows, in ms. Only for tests, which can be slow.
+  */
+  readonly noticeMs?: number
   readonly initialOctave?: number
   readonly initialOctaves?: number
   readonly output?: NoteOutput
@@ -374,6 +378,7 @@ export default function App({
   samples,
   velocities = DEFAULT_VELOCITIES,
   notice = noProblems,
+  noticeMs,
   sync,
   roll: initialRoll = 'auto',
   onRollChange,
@@ -419,6 +424,7 @@ export default function App({
       opened: output.loopEngine ? opened : undefined,
       setsMissing: loopSetsMissing,
       cantPlay: soundMissing(wantedSound, output),
+      noticeMs,
     })
   )
   const shownMessage = useMessages(board)
@@ -1921,13 +1927,15 @@ const startingMessages = ({
   opened,
   setsMissing,
   cantPlay,
+  noticeMs,
 }: {
   readonly notice: string | readonly StartProblem[]
   readonly opened: KeptLoop | undefined
   readonly setsMissing: string | undefined
   readonly cantPlay: string | undefined
+  readonly noticeMs?: number
 }): MessageBoard => {
-  const messages = new MessageBoard()
+  const messages = new MessageBoard({ noticeMs })
   // The newest problem shows, so the most important goes in last.
   const problems = typeof notice === 'string' ? [notice] : notice
   for (let index = problems.length - 1; index >= 0; index--) {

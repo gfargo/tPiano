@@ -73,8 +73,13 @@ export const reportReleases = async (stdin: {
   return true
 }
 
+/**
+Notices last a minute here: on a busy machine other tests can hold up the
+event loop for longer than the usual 4 s, and a notice would fade before
+the test looks. A test of fading passes its own `noticeMs`.
+*/
 export const renderApp = (props: AppProps = {}): ReturnType<typeof render> =>
-  render(<App {...props} />)
+  render(<App noticeMs={60_000} {...props} />)
 
 export const recordingOutput = (
   kind: NoteOutput['kind'] = 'stream',
