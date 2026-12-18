@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/gfargo/tPiano/compare/v0.22.1...v0.23.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* send to tFx while it's running ([#130](https://github.com/gfargo/tPiano/issues/130)) ([b5c99e2](https://github.com/gfargo/tPiano/commit/b5c99e2dde8d07abd5a106d7fdf6f94e37d08f03))
+
 ## [0.22.1](https://github.com/gfargo/tPiano/compare/v0.22.0...v0.22.1) (2026-12-17)
 
 
