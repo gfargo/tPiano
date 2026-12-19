@@ -145,7 +145,7 @@ export class Mixer {
     if (this.voices.length > this.maxVoices) {
       const steal = this.toSteal(voice, start)
       if (steal) {
-        cut(steal, start, this.stealFade)
+        cut(steal, start, this.stealFade, this.frame)
       }
     }
 
@@ -189,7 +189,7 @@ export class Mixer {
     const fade =
       fadeSeconds === undefined ? this.defaultFade : this.framesFor(fadeSeconds)
     if (voice.stopAt === undefined || voice.stopAt + voice.fade > at + fade) {
-      cut(voice, at, fade)
+      cut(voice, at, fade, this.frame)
     }
   }
 
@@ -219,7 +219,7 @@ export class Mixer {
         (voice.stopAt === undefined || voice.stopAt + voice.fade > at + fade)
       ) {
         // A shorter fade can cut in on a longer one, never the other way.
-        cut(voice, at, fade)
+        cut(voice, at, fade, this.frame)
       }
     }
   }
@@ -247,7 +247,7 @@ export class Mixer {
         voice.stopAt === undefined ||
         voice.stopAt + voice.fade > this.frame + fade
       ) {
-        cut(voice, this.frame, fade)
+        cut(voice, this.frame, fade, this.frame)
       }
 
       return true
@@ -359,10 +359,26 @@ const sampleAt = (voice: Voice, offset: number): number => {
 }
 
 /**
-Start fading `voice` out at frame `at`, from whatever level it has there, so
-a fade that cuts in on another never jumps.
+Fade `voice` out over `fade` frames from frame `at`, from whatever level it
+has there, so a fade that cuts in on another never jumps. `now` is the next
+frame to be rendered.
+
+A voice is at full level until its fade starts, so a fade that is already
+under way, or starts before `at`, can't simply be moved to `at`: the frames
+in between would jump back up to full level, then down again at `at`. That
+was the click when a key was struck again while its last note was still
+dying away, as in a trill or a repeated chord. Such a fade carries on from
+where it is instead, and is made steeper to end where the new one would.
 */
-const cut = (voice: Voice, at: number, fade: number): void => {
+const cut = (voice: Voice, at: number, fade: number, now: number): void => {
+  if (voice.stopAt !== undefined && voice.stopAt < at) {
+    const from = Math.max(voice.stopAt, now)
+    voice.fadeFrom = levelAt(voice, from)
+    voice.stopAt = from
+    voice.fade = Math.max(1, at + fade - from)
+    return
+  }
+
   voice.fadeFrom = levelAt(voice, at)
   voice.stopAt = at
   voice.fade = fade
