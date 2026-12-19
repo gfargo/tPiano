@@ -226,7 +226,7 @@ Run `tpiano --help` for every option and key:
 | `--slices`        | Play a sample set saved in tSampler, by its name (see [Sample sets](#sample-sets))                   |
 | `--slice-mode`    | How the keys play the set: `pitched` (default) or `keys`                                             |
 | `--undo`          | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                            |
-| `--sync`          | Play in time with tDrums, tBand, tBass or tSynth running with `--sync` in another terminal           |
+| `--sync`          | Play in time with tDrums, tBand, tBass, tSynth or a second tPiano running with `--sync` in another terminal           |
 | `--no-fx`         | Don't send to tFx (it sends only while tFx is running)                                               |
 | `--output`        | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                     |
 | `--stream`        | Command that plays raw audio from stdin (see [Sound](#sound))                                        |
