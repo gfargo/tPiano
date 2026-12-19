@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import path from 'node:path'
 import process from 'node:process'
+import { clearImmediate, setImmediate } from 'node:timers'
 import { fileURLToPath } from 'node:url'
 import { saveProblems } from '@gfargo/tsoundkit/autosave'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
@@ -19,7 +20,7 @@ import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { startApp } from '@gfargo/tsoundkit/start'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import App, { type StartProblem } from './app.js'
-import { openOutput, SAMPLE_RATE } from './audio/output.js'
+import { openOutput } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
 import {
   loadLoopSets,
@@ -36,7 +37,8 @@ import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS, LAUNCH } from './cli-flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { appKeys, KEYS } from './keys.js'
-import { setLayout } from './layout.js'
+import { noteKeys, setLayout } from './layout.js'
+import { midiFor } from './notes.js'
 import { applyTheme } from './theme.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
@@ -99,6 +101,10 @@ const cli = readFlags(
     --latency      How late the sound player plays, in seconds, 0-${MAX_LATENCY}
                    (default: the player's usual delay). Loop notes are
                    recorded where they were heard, allowing for it.
+    --sample-rate  The rate to play and write WAV files at, in Hz: 22050,
+                   44100 or 48000 (default 44100). 22050 has nothing above
+                   about 10 kHz, so it sounds duller, but it makes notes
+                   faster and keeps them in half the memory.
     --calibrate    Before the piano starts, measure the latency by tapping
                    Space along to a click; Enter saves it in the settings
                    file, Esc goes on without it
@@ -142,12 +148,13 @@ const cli = readFlags(
     example {"keys": {"record": "Ctrl+R"}}), octave, octaves, tempo,
     beatsPerBar, quantize, click, undo, roll, sound, slices, sliceMode,
     mute, velocity, accentVelocity, exportFolder, release (how long notes
-    take to die away after you let go, in seconds), layout (qwerty,
-    qwertz, azerty or dvorak: the keys stay in their places on your
-    keyboard, and the screen names them as it types them) and theme (auto,
-    dark, or light for a white or pale terminal). Typed options win over the
-    file. A file with a mistake in its JSON is kept as
-    settings.broken-<time>.json before R, V, I, 8 or --calibrate save into it.
+    take to die away after you let go, in seconds), sampleRate (22050,
+    44100 or 48000: see --sample-rate), layout (qwerty, qwertz, azerty or
+    dvorak: the keys stay in their places on your keyboard, and the screen
+    names them as it types them) and theme (auto, dark, or light for a
+    white or pale terminal). Typed options win over the file. A file with a
+    mistake in its JSON is kept as settings.broken-<time>.json before R, V,
+    I, 8 or --calibrate save into it.
 
 ${soundHelpText('tPiano', {
   verb: 'mixes',
@@ -235,6 +242,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     stream: cli.flags.stream,
     player: cli.flags.player,
     latency: cli.flags.latency,
+    sampleRate: cli.flags.sampleRate,
   },
   environment: process.env,
   file: settingsFile,
@@ -278,7 +286,7 @@ let unplayableSet: string | undefined
 if (options.slices !== undefined) {
   try {
     sampled = loadSampleSource(options.slices, options.sliceMode, {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: options.sampleRate,
       directory: slicesFolder,
     })
   } catch (error) {
@@ -317,7 +325,7 @@ mode, and what to say about those that can't be played.
 */
 const setsFor = (loop: KeptLoop | undefined) => {
   const { sets, missing } = loadLoopSets(loop?.layers.flat() ?? [], {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: options.sampleRate,
     directory: slicesFolder,
     loaded: sampled,
   })
@@ -348,6 +356,7 @@ if (command === 'export') {
     setsMissing: loopSets.missing,
     pianoInstead,
     release: options.release,
+    sampleRate: options.sampleRate,
     samples,
     directory: options.exportFolder ?? process.cwd(),
     cwd: process.cwd(),
@@ -386,15 +395,45 @@ const lastLoopSets = setsFor(lastLoop)
 // Opened straight away, the loop's tempo is the one other apps are offered.
 const startTempo = openLastLoop ? lastLoop.tempo : options.tempo
 
+/**
+Make a note of the starting sound, which is then kept.
+*/
+const makeNote = (midi: number) => {
+  if (sound === 'piano') {
+    samples.sound(midi, options.sampleRate)
+  } else if (sound === 'sampled') {
+    sampled?.instrument.soundFor(midi)
+  } else {
+    synthNote(sound, midi, options.sampleRate)
+  }
+}
+
 // The first note made also sets up the piano and warms up its code, which
 // takes a few times as long as the notes after it: do that now, not on the
 // first key press.
-samples.sound(60, SAMPLE_RATE)
-if (sound === 'sampled') {
-  sampled?.instrument.soundFor(60)
-} else if (sound !== 'piano') {
-  synthNote(sound, 60, SAMPLE_RATE)
+samples.sound(60, options.sampleRate)
+makeNote(60)
+
+// The rest of the letter keys' notes are made while the sound player
+// starts, one per turn so that start isn't held up: at 44.1 kHz a chord of
+// notes made from scratch takes longer than the lead. The piano gets the
+// keys ready again once it opens, and finds these made.
+const startKeys = Object.values(noteKeys()).map(
+  (offset) => midiFor('C', options.octave) + offset
+)
+let warming: ReturnType<typeof setImmediate> | undefined
+const warmNext = () => {
+  const midi = startKeys.shift()
+  if (midi === undefined) {
+    warming = undefined
+    return
+  }
+
+  makeNote(midi)
+  warming = setImmediate(warmNext)
 }
+
+warming = setImmediate(warmNext)
 
 // Sets picked with ` are read on a thread of their own, started now so the
 // first pick doesn't wait for it. startApp stops it on the way out.
@@ -404,6 +443,7 @@ audioWorker.warm()
 const prefer = options.output
 const openSound = async (latency: number | undefined) =>
   openOutput(samples, {
+    sampleRate: options.sampleRate,
     prefer,
     streamCommand: options.stream,
     fileCommand: options.player,
@@ -414,6 +454,8 @@ const openSound = async (latency: number | undefined) =>
   })
 
 let { output, problems } = await openSound(options.latency)
+// The piano gets its keys ready itself from here on.
+clearImmediate(warming)
 
 let calibrationProblems: string[] = []
 if (cli.flags.calibrate) {
@@ -556,6 +598,7 @@ await startApp(
     velocities={options}
     exportDirectory={options.exportFolder}
     release={options.release}
+    sampleRate={options.sampleRate}
     samples={samples}
     loop={{
       tempo: startTempo,

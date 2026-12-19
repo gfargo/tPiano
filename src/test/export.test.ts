@@ -8,7 +8,7 @@ import {
   wavInSlices,
   wavLengthProblem,
 } from '@gfargo/tsoundkit/wav-export'
-import { SAMPLE_RATE } from '../audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from '../audio/output.js'
 import { SOUNDS } from '../audio/sounds.js'
 import {
   BUILT_IN_PIANO,
@@ -38,7 +38,7 @@ const oneBar = (notes: LoopToExport['notes']): LoopToExport => ({
   tempo: 120,
 })
 
-const framesPerTick = (SAMPLE_RATE * 60) / (120 * PPQ)
+const framesPerTick = (DEFAULT_SAMPLE_RATE * 60) / (120 * PPQ)
 
 /**
 The first frame either channel isn't silent from `from` on, or -1.
@@ -84,7 +84,7 @@ test('a WAV may be up to twenty minutes long', (t) => {
 
 test('an empty loop is the loop of silence', (t) => {
   const audio = renderLoop(oneBar([]), 'piano', BUILT_IN_PIANO)
-  t.is(audio.length, 2 * SAMPLE_RATE * 2)
+  t.is(audio.length, 2 * DEFAULT_SAMPLE_RATE * 2)
   t.is(peak(audio), 0)
 })
 
@@ -101,7 +101,7 @@ test('a note starts on its own frame, from the very first', (t) => {
 })
 
 test('the file ends with the loop, or once the last note has died away', (t) => {
-  const loopFrames = 2 * SAMPLE_RATE
+  const loopFrames = 2 * DEFAULT_SAMPLE_RATE
   // A short organ note let go well inside the bar.
   const inside = renderLoop(oneBar([note(60, 0, PPQ)]), 'organ', BUILT_IN_PIANO)
   t.is(inside.length / 2, loopFrames)
@@ -118,15 +118,15 @@ test('the file ends with the loop, or once the last note has died away', (t) => 
 })
 
 test('with a release set, the last note dies away over that long', (t) => {
-  const loopFrames = 2 * SAMPLE_RATE
+  const loopFrames = 2 * DEFAULT_SAMPLE_RATE
   // An organ note held to the very end of the bar: its own release is 0.05
   // seconds.
   const loop = oneBar([note(60, PPQ * 3, PPQ)])
   const own = renderLoop(loop, 'organ', BUILT_IN_PIANO)
-  t.is(own.length / 2, loopFrames + Math.ceil(0.05 * SAMPLE_RATE))
+  t.is(own.length / 2, loopFrames + Math.ceil(0.05 * DEFAULT_SAMPLE_RATE))
   const long = renderLoop(loop, 'organ', BUILT_IN_PIANO, { release: 1 })
-  t.is(long.length / 2, loopFrames + SAMPLE_RATE)
-  t.true(peak(long, loopFrames + 0.7 * SAMPLE_RATE) > 0.01)
+  t.is(long.length / 2, loopFrames + DEFAULT_SAMPLE_RATE)
+  t.true(peak(long, loopFrames + 0.7 * DEFAULT_SAMPLE_RATE) > 0.01)
   t.true(peak(long, long.length / 2 - 8) < 0.01)
 })
 
@@ -155,7 +155,7 @@ test('every sound plays, within the limiter', (t) => {
     note(60, 0, PPQ * 2, 127),
     note(64, 0, PPQ * 2, 127),
   ])
-  const sampled = humSet(SAMPLE_RATE)
+  const sampled = humSet(DEFAULT_SAMPLE_RATE)
   for (const sound of SOUNDS) {
     const audio = renderLoop(loop, sound, BUILT_IN_PIANO, { sampled })
     const loudest = peak(audio)
@@ -191,7 +191,7 @@ test('the piano plays from the sample files it is given', (t) => {
   const audio = renderLoop(oneBar([note(60, 0, PPQ)]), 'piano', {
     sound(midi, sampleRate) {
       asked.push(midi)
-      t.is(sampleRate, SAMPLE_RATE)
+      t.is(sampleRate, DEFAULT_SAMPLE_RATE)
       return new Float32Array(100).fill(0.5)
     },
   })
@@ -210,11 +210,11 @@ test('the sampled sound plays its set at each key’s pitch', (t) => {
     'sampled',
     BUILT_IN_PIANO,
     {
-      sampled: humSet(SAMPLE_RATE),
+      sampled: humSet(DEFAULT_SAMPLE_RATE),
     }
   )
   const heard = leftOf(audio).slice(200, 2200)
-  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  t.true(Math.abs(pitchOf(heard, DEFAULT_SAMPLE_RATE) - 440) < 15)
   // Without a set the sampled sound plays nothing.
   const without = renderLoop(
     oneBar([note(69, 0, PPQ)]),
@@ -228,29 +228,29 @@ test('a sampled note with a loop rings for as long as it is held', (t) => {
   const looping = new SampledInstrument(
     [
       {
-        sound: sine(220, 0.5, SAMPLE_RATE, 0.8),
+        sound: sine(220, 0.5, DEFAULT_SAMPLE_RATE, 0.8),
         note: 57,
         loop: { start: 2000, end: 10_000 },
       },
     ],
-    { sampleRate: SAMPLE_RATE }
+    { sampleRate: DEFAULT_SAMPLE_RATE }
   )
   // Held for four beats, four times as long as the slice.
   const held = oneBar([note(69, 0, PPQ * 4)])
   const audio = leftOf(
     renderLoop(held, 'sampled', BUILT_IN_PIANO, { sampled: looping })
   )
-  const heldUntil = Math.round(SAMPLE_RATE * 2)
+  const heldUntil = Math.round(DEFAULT_SAMPLE_RATE * 2)
   const late = audio.slice(heldUntil - 2200, heldUntil - 200)
   t.true(peak(late) > 0.1)
-  t.true(Math.abs(pitchOf(late, SAMPLE_RATE) - 440) < 15)
+  t.true(Math.abs(pitchOf(late, DEFAULT_SAMPLE_RATE) - 440) < 15)
   // Then it fades with the release.
   const sounding = audio.findLastIndex((value) => Math.abs(value) > 1e-3)
-  t.true(sounding < heldUntil + SAMPLE_RATE * 0.5)
+  t.true(sounding < heldUntil + DEFAULT_SAMPLE_RATE * 0.5)
   // Without the loop the same note stops when its slice runs out.
   const once = leftOf(
     renderLoop(held, 'sampled', BUILT_IN_PIANO, {
-      sampled: humSet(SAMPLE_RATE),
+      sampled: humSet(DEFAULT_SAMPLE_RATE),
     })
   )
   t.true(once.findLastIndex((value) => Math.abs(value) > 1e-3) < heldUntil / 2)
@@ -266,12 +266,12 @@ test('a set loaded at another rate is played at the render’s', (t) => {
     }
   )
   const heard = leftOf(audio).slice(200, 2200)
-  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  t.true(Math.abs(pitchOf(heard, DEFAULT_SAMPLE_RATE) - 440) < 15)
   // Still about a quarter of a second, as at its own rate.
   const sounding = leftOf(audio).findLastIndex(
     (value) => Math.abs(value) > 1e-3
   )
-  t.true(Math.abs(sounding / SAMPLE_RATE - 0.25) < 0.03)
+  t.true(Math.abs(sounding / DEFAULT_SAMPLE_RATE - 0.25) < 0.03)
 })
 
 test('the WAV file is the render, as 16-bit stereo', (t) => {
@@ -283,9 +283,9 @@ test('the WAV file is the render, as 16-bit stereo', (t) => {
   }
   const wav = loopToWav(loop, 'electric-piano', BUILT_IN_PIANO)
   const audio = renderLoop(loop, 'electric-piano', BUILT_IN_PIANO)
-  t.deepEqual(wav, encodeWav(audio, SAMPLE_RATE, 2))
+  t.deepEqual(wav, encodeWav(audio, DEFAULT_SAMPLE_RATE, 2))
   const info = readWavInfo(wav)
-  t.is(info.sampleRate, SAMPLE_RATE)
+  t.is(info.sampleRate, DEFAULT_SAMPLE_RATE)
   t.is(info.channels, 2)
   t.is(info.bitsPerSample, 16)
   t.true(info.seconds >= 4)
@@ -301,7 +301,7 @@ test('written in slices, the WAV is the same, and other work goes on between', a
   let pauses = 0
   const sliced = await runSlices(
     wavInSlices(renderSlices(loop, 'organ', BUILT_IN_PIANO, {}), {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: DEFAULT_SAMPLE_RATE,
       channels: 2,
       sliceFrames: 4096,
     }),
@@ -350,13 +350,13 @@ test('a note on a sample set plays that set, or the piano when it is gone', (t) 
     sound: { name: 'sampled' as const, set: 'hum', mode: 'pitched' as const },
   }
   const loop = oneBar([humNote])
-  const hum = humSet(SAMPLE_RATE)
+  const hum = humSet(DEFAULT_SAMPLE_RATE)
   const audio = renderLoop(loop, 'piano', BUILT_IN_PIANO, {
     sets: (set, mode) =>
       set === 'hum' && mode === 'pitched' ? hum : undefined,
   })
   const heard = leftOf(audio).slice(200, 2200)
-  t.true(Math.abs(pitchOf(heard, SAMPLE_RATE) - 440) < 15)
+  t.true(Math.abs(pitchOf(heard, DEFAULT_SAMPLE_RATE) - 440) < 15)
   const plain = oneBar([note(69, 0, PPQ)])
   t.deepEqual(
     renderLoop(loop, 'organ', BUILT_IN_PIANO),

@@ -5,7 +5,7 @@ import test from 'ava'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { sine } from '@gfargo/tsoundkit/testing'
 import { decodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
-import { SAMPLE_RATE } from '../audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from '../audio/output.js'
 import { BUILT_IN_PIANO } from '../export.js'
 import { runExport, type ExportRequest } from '../export-command.js'
 import type { KeptLoop } from '../loop-file.js'
@@ -143,8 +143,8 @@ test('writes a WAV played on the sample set, and MIDI with the piano for it', (t
       name: 'hum',
       mode: 'pitched' as const,
       instrument: new SampledInstrument(
-        [{ sound: sine(220, 0.5, SAMPLE_RATE, 0.8), note: 57 }],
-        { sampleRate: SAMPLE_RATE }
+        [{ sound: sine(220, 0.5, DEFAULT_SAMPLE_RATE, 0.8), note: 57 }],
+        { sampleRate: DEFAULT_SAMPLE_RATE }
       ),
     }
     const wav = runExport({

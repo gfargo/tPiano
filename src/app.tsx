@@ -47,7 +47,7 @@ import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
 import { useHelp } from '@gfargo/tsoundkit/app-help'
 import {
-  SAMPLE_RATE,
+  DEFAULT_SAMPLE_RATE,
   SilentOutput,
   type NoteOutput,
   type NoteToPrepare,
@@ -148,6 +148,12 @@ export type AppProps = {
   of the sound's own: the release setting, which the output plays with too.
   */
   readonly release?: number
+  /**
+  The rate the 9 key's WAV is written at, and sample sets are loaded at in
+  the picker: the sampleRate setting. Default: the output's own rate, or
+  `DEFAULT_SAMPLE_RATE` for an output that doesn't mix.
+  */
+  readonly sampleRate?: number
   /**
   The piano's sample files, which the 9 key's WAV is played with. Defaults
   to the built-in piano.
@@ -378,6 +384,13 @@ const ROLL_TEXT: Record<RollSetting, string> = {
   off: 'Piano roll: off',
 }
 
+/**
+The rate the 9 key's WAV and the picker's sets are made at: the one asked
+for, or the output's own.
+*/
+const rateFor = (output: NoteOutput, wanted: number | undefined): number =>
+  wanted ?? output.sampleRate ?? DEFAULT_SAMPLE_RATE
+
 export default function App({
   initialOctave = 4,
   initialOctaves = 2,
@@ -386,6 +399,7 @@ export default function App({
   loop: loopSettings,
   exportDirectory,
   release,
+  sampleRate: wantedRate,
   samples,
   velocities = DEFAULT_VELOCITIES,
   notice = noProblems,
@@ -410,6 +424,7 @@ export default function App({
   onClosed,
 }: AppProps) {
   const hasSound = output.kind !== 'silent'
+  const sampleRate = rateFor(output, wantedRate)
   const { columns, rows } = useWindowSize()
   const { suspendTerminal } = useApp()
 
@@ -1039,7 +1054,7 @@ export default function App({
 
   const samplePicker = useSamplePicker({
     directory: sampleDirectory,
-    sampleRate: SAMPLE_RATE,
+    sampleRate,
     playing: () => liveRef.current.sampled,
     onChosen: playSet,
     say,
@@ -1143,6 +1158,7 @@ export default function App({
       sampled: liveRef.current.sampled,
       sets: findSet,
       release,
+      sampleRate,
       samples: samples ?? BUILT_IN_PIANO,
       say,
     })

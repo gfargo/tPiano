@@ -12,7 +12,7 @@ import {
   SET_LEVEL,
   sourceText,
 } from '../audio/sample-sets.js'
-import { SAMPLE_RATE } from '../audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from '../audio/output.js'
 import { RINGS_OUT, SOUND_PROGRAMS, SOUND_RELEASES } from '../audio/sounds.js'
 import { pitchOf, saveTestSet } from './helpers.js'
 
@@ -25,7 +25,15 @@ const folder = (t: { teardown: (function_: () => void) => void }) => {
 Whether a sound is at `hertz`, within 3 %, measured past its fade in.
 */
 const isAt = (sound: Float32Array | undefined, hertz: number): boolean => {
-  const pitch = sound && pitchOf(sound.subarray(500, 3000), SAMPLE_RATE)
+  const pitch =
+    sound &&
+    pitchOf(
+      sound.subarray(
+        Math.round(0.023 * DEFAULT_SAMPLE_RATE),
+        Math.round(0.136 * DEFAULT_SAMPLE_RATE)
+      ),
+      DEFAULT_SAMPLE_RATE
+    )
   return pitch !== undefined && Math.abs(pitch - hertz) < hertz * 0.03
 }
 
@@ -46,7 +54,7 @@ test('pitched: a slice plays on every key, at the key’s pitch', (t) => {
     notes: [57],
   })
   const source = loadSampleSource('hum', 'pitched', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.is(source.mode, 'pitched')
@@ -78,7 +86,7 @@ test('pitched: slices with notes each cover the keys nearest them', (t) => {
     notes: [57, 76],
   })
   const source = loadSampleSource('two', 'pitched', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.deepEqual(source.instrument.roots, [57, 76])
@@ -91,7 +99,7 @@ test('pitched: a set with no notes plays its first slice from middle C', (t) => 
   const directory = folder(t)
   saveTestSet(directory, 'drums', { frequencies: [A3, A4] })
   const source = loadSampleSource('drums', 'pitched', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.is(source.kind, 'hits')
@@ -103,7 +111,7 @@ test('keys: each slice is on a key of its own, from middle C', (t) => {
   const directory = folder(t)
   saveTestSet(directory, 'kit', { frequencies: [200, 400, 800] })
   const source = loadSampleSource('kit', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.is(KEYS_FIRST_NOTE, 60)
@@ -125,7 +133,7 @@ test('a copied set is named for its folder, not what its slices.json says', (t) 
     recursive: true,
   })
   const source = loadSampleSource('hum copy', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.is(source.name, 'hum copy')
@@ -139,7 +147,7 @@ test('a set plays about as loud as the piano, however it was recorded', (t) => {
   const level = (name: string) =>
     peakOf(
       loadSampleSource(name, 'keys', {
-        sampleRate: SAMPLE_RATE,
+        sampleRate: DEFAULT_SAMPLE_RATE,
         directory,
       }).instrument.soundFor(60)
     )
@@ -184,15 +192,15 @@ const floatWav = (samples: Float32Array, sampleRate: number): Uint8Array => {
 test('a slice with samples that are not numbers still plays', (t) => {
   const directory = folder(t)
   saveTestSet(directory, 'kit', { frequencies: [A3, A4] })
-  const samples = sine(A3, 1 / 3, SAMPLE_RATE, 0.8)
+  const samples = sine(A3, 1 / 3, DEFAULT_SAMPLE_RATE, 0.8)
   samples[1000] = NaN
   samples[2000] = Infinity
   fs.writeFileSync(
     path.join(directory, 'kit', '01.wav'),
-    floatWav(samples, SAMPLE_RATE)
+    floatWav(samples, DEFAULT_SAMPLE_RATE)
   )
   const source = loadSampleSource('kit', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   for (const midi of [60, 61]) {
@@ -207,7 +215,7 @@ test('a slice with samples that are not numbers still plays', (t) => {
 
 test('a set that has gone, or is silent, says why', (t) => {
   const directory = folder(t)
-  const options = { sampleRate: SAMPLE_RATE, directory }
+  const options = { sampleRate: DEFAULT_SAMPLE_RATE, directory }
   t.throws(() => loadSampleSource('gone', 'pitched', options), {
     message: 'not a slice set',
   })
@@ -230,7 +238,7 @@ test('slices that cannot be read are named, and the rest still play', (t) => {
   saveTestSet(directory, 'kit', { frequencies: [200, 400] })
   fs.writeFileSync(path.join(directory, 'kit', '02.wav'), 'not a wav')
   const source = loadSampleSource('kit', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.is(source.problems.length, 1)
@@ -248,7 +256,7 @@ test('the sampled sound rings out like the piano and saves as the piano', (t) =>
 test('the sets a loop was played on are loaded, and those that cannot be are named', (t) => {
   const directory = folder(t)
   saveTestSet(directory, 'hum', { frequencies: [A3] })
-  const options = { sampleRate: SAMPLE_RATE, directory }
+  const options = { sampleRate: DEFAULT_SAMPLE_RATE, directory }
   const loaded = loadSampleSource('hum', 'keys', options)
   const { sets, missing } = loadLoopSets(
     [

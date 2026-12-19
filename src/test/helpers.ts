@@ -30,7 +30,6 @@ const ENGINE_RATE = 9600
 A loop engine whose frames move only when a test renders them.
 */
 export class FakeEngine implements LoopEngine {
-  readonly sampleRate = ENGINE_RATE
   frame = 0
   onBlock: ((from: number, to: number) => void) | undefined
   notes: Scheduled[] = []
@@ -49,6 +48,12 @@ export class FakeEngine implements LoopEngine {
   The sound of each note in `silencedNotes`.
   */
   silencedSounds: Array<NoteSound | undefined> = []
+
+  /**
+  A fake engine whose frames run at `sampleRate`: by default 9600, where a
+  tick at 60 bpm is exactly 100 frames.
+  */
+  constructor(readonly sampleRate: number = ENGINE_RATE) {}
 
   // As tSoundKit's loop engine has it, in its object form.
   scheduleNote({
@@ -212,15 +217,26 @@ export const saveTestSet = (
 }
 
 /**
-The pitch of a sound from how often it crosses zero, in Hz.
+The pitch of a sound from how often it crosses zero, in Hz: the half turns
+from its first crossing to its last, so where the stretch starts and ends
+doesn't count, at any rate.
 */
 export const pitchOf = (samples: ArrayLike<number>, sampleRate: number) => {
   let crossings = 0
+  let first = -1
+  let last = -1
   for (let index = 1; index < samples.length; index++) {
-    if (samples[index - 1]! < 0 !== samples[index]! < 0) {
-      crossings++
+    if (samples[index - 1]! < 0 === samples[index]! < 0) {
+      continue
     }
+
+    crossings++
+    if (first < 0) {
+      first = index
+    }
+
+    last = index
   }
 
-  return (crossings / 2 / samples.length) * sampleRate
+  return crossings < 2 ? 0 : ((crossings - 1) / 2 / (last - first)) * sampleRate
 }

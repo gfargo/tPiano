@@ -69,6 +69,11 @@ export type ExportRequest = {
   sound's own.
   */
   release?: number
+  /**
+  The rate a WAV is written at: the sampleRate setting. Default:
+  `DEFAULT_SAMPLE_RATE`.
+  */
+  sampleRate?: number
   samples: PianoSamples
   /**
   Where a file is written when none is named: the export folder.
@@ -151,6 +156,7 @@ export const runExport = ({
   setsMissing,
   pianoInstead,
   release,
+  sampleRate,
   samples,
   directory,
   cwd,
@@ -216,6 +222,7 @@ export const runExport = ({
             sampled: sampled?.instrument,
             sets,
             release,
+            sampleRate,
           })
     writeExportFile(target, bytes)
   } catch (error) {

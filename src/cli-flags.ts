@@ -20,6 +20,7 @@ export const FLAGS = {
   stream: { type: 'string' },
   player: { type: 'string' },
   latency: { type: 'number' },
+  sampleRate: { type: 'number' },
   calibrate: { type: 'boolean', default: false },
   sync: { type: 'boolean', default: false },
   fx: { type: 'boolean', default: true },

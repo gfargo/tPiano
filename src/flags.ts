@@ -1,4 +1,5 @@
 import { isSetName } from '@gfargo/tsoundkit/sample-sets'
+import { isSampleRate, SAMPLE_RATES } from './audio/rate.js'
 import { isSampleMode, SAMPLE_MODES } from './audio/sample-sets.js'
 import { SOUNDS } from './audio/sounds.js'
 import { ROLL_SETTINGS } from './roll-layout.js'
@@ -40,6 +41,15 @@ it is fine.
 */
 export const sliceModeReason = (value: string): string | undefined =>
   isSampleMode(value) ? undefined : `must be one of: ${SAMPLE_MODES.join(', ')}`
+
+/**
+Why --sample-rate can't be used, worded to follow its name, or nothing when
+it is fine.
+*/
+export const sampleRateReason = (value: number): string | undefined =>
+  isSampleRate(value)
+    ? undefined
+    : `must be one of: ${SAMPLE_RATES.join(', ')} (Hz)`
 
 /**
 A check for a number of seconds from 0 to `max`, such as --release. Returns

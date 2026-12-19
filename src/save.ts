@@ -11,7 +11,7 @@ import {
 } from '@gfargo/tsoundkit/wav-export'
 import { CHANNELS } from './audio/mixer.js'
 import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
-import { SAMPLE_RATE } from './audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from './audio/output.js'
 import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import { loopSeconds, renderSlices, type PianoSamples } from './export.js'
@@ -37,6 +37,7 @@ export const saveLoop = (
     sampled,
     sets,
     release,
+    sampleRate = DEFAULT_SAMPLE_RATE,
     samples,
     say,
   }: {
@@ -49,6 +50,10 @@ export const saveLoop = (
     }
     sets?: SetLookup
     release?: number
+    /**
+    The rate the WAV is rendered and written at.
+    */
+    sampleRate?: number
     samples: PianoSamples
     say: (text: string) => void
   }
@@ -97,9 +102,10 @@ export const saveLoop = (
           sampled: sampled?.instrument,
           sets,
           release,
+          sampleRate,
         }),
         {
-          sampleRate: SAMPLE_RATE,
+          sampleRate,
           channels: CHANNELS,
           seconds: loopSeconds(loop),
           // The name was free when picked; one made since is never replaced.
