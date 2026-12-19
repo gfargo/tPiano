@@ -3,6 +3,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
@@ -27,8 +28,7 @@ import { runExport } from './export-command.js'
 import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
-import { FLAGS } from './cli-flags.js'
-import { repeatedFlagProblem } from './flags.js'
+import { FLAGS, LAUNCH } from './cli-flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { appKeys, KEYS } from './keys.js'
 import { setLayout } from './layout.js'
@@ -40,26 +40,10 @@ const settingsFile = settingsPath(APP)
 const loopFile = loopPath(APP)
 const slicesFolder = slicesDirectory()
 
-/**
-Read the flags. A flag typed twice is named in one line, not a stack trace.
-*/
-const readFlags = <T,>(parse: () => T): T => {
-  try {
-    return parse()
-  } catch (error) {
-    const problem = repeatedFlagProblem(error)
-    if (problem === undefined) {
-      throw error
-    }
-
-    console.error(problem)
-    process.exit(2)
-  }
-}
-
-const cli = readFlags(() =>
-  meow(
-    String.raw`
+const cli = readFlags(
+  () =>
+    meow(
+      String.raw`
   Usage
     $ tpiano                    Play
     $ tpiano export [file]      Write the loop kept from last time to a .wav
@@ -219,16 +203,15 @@ const cli = readFlags(() =>
   (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
   Windows Terminal 1.25+ or VS Code. Elsewhere tPiano estimates releases.
 `,
-    {
-      importMeta: import.meta,
-      // A mistyped flag stops with an error rather than being ignored.
-      allowUnknownFlags: false,
-      // Options that weren't typed are left out, so the settings file and the
-      // defaults can fill them in.
-      booleanDefault: undefined,
-      flags: FLAGS,
-    }
-  )
+      {
+        importMeta: import.meta,
+        // Options that weren't typed are left out, so the settings file and the
+        // defaults can fill them in.
+        booleanDefault: undefined,
+        flags: FLAGS,
+      }
+    ),
+  LAUNCH
 )
 
 const { options, flagProblems, fileProblems } = resolveOptions({
@@ -271,6 +254,10 @@ if (flagProblems.length > 0) {
   console.error(flagProblems.join('\n'))
   process.exit(1)
 }
+
+// Checked after the flags, so a mistyped flag in a script is named as such
+// rather than as a missing terminal.
+checkTerminal(LAUNCH)
 
 // The keys stay in their places on the keyboard the settings file names,
 // and the colours suit the terminal's background.

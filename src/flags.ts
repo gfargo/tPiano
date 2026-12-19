@@ -53,23 +53,4 @@ export const secondsCheck =
       ? undefined
       : `must be a number of seconds from 0 to ${max}`
 
-/**
-The flag that sets a setting, as it's typed: --slice-mode for sliceMode.
-*/
-export const flagName = (name: string): string =>
-  `--${name.replaceAll(/\p{Uppercase_Letter}/gv, (letter) => `-${letter.toLowerCase()}`)}`
-
-/**
-What to say when the flag parser stopped on a flag typed more than once,
-named the way it is typed, or nothing for any other error.
-*/
-export const repeatedFlagProblem = (error: unknown): string | undefined => {
-  const name =
-    error instanceof Error
-      ? /^The flag --(?<name>\S+) can only be set once\.$/v.exec(error.message)
-          ?.groups?.['name']
-      : undefined
-  return name === undefined
-    ? undefined
-    : `${flagName(name)} can be given only once`
-}
+export { flagName, repeatedFlagProblem } from '@gfargo/tsoundkit/cli'
