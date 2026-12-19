@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.26.0](https://github.com/gfargo/tPiano/compare/v0.25.1...v0.26.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* key rebinding, playerBuffer and shared flags (tSoundKit 0.24) ([#147](https://github.com/gfargo/tPiano/issues/147)) ([e6ee2a1](https://github.com/gfargo/tPiano/commit/e6ee2a1998d57a79382a8d386c5355b1451fc7c5))
+
+
+### 📦 Code Refactoring
+
+* use tSoundKit's chordName, syncStatus, snapLoopNotes and NOTE_NAMES ([#145](https://github.com/gfargo/tPiano/issues/145)) ([b1fe35d](https://github.com/gfargo/tPiano/commit/b1fe35d83132affa7a252f0a4bb952082b85969d))
+
 ## [0.25.1](https://github.com/gfargo/tPiano/compare/v0.25.0...v0.25.1) (2026-12-19)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tpiano",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "description": "A playable piano for your terminal, built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tPiano",
