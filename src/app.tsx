@@ -25,9 +25,6 @@ import {
   KEY_RELEASE_TEXT,
   MessageLine,
   Text,
-  helpOwnsKey,
-  helpPageStep,
-  turnHelpPage,
   useFxState,
   useMessages,
 } from '@gfargo/tsoundkit/ink'
@@ -48,6 +45,7 @@ import {
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
+import { useHelp } from '@gfargo/tsoundkit/app-help'
 import {
   SAMPLE_RATE,
   SilentOutput,
@@ -108,7 +106,7 @@ import {
   type Velocities,
 } from './notes.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
-import { helpFooter, helpFor } from './help.js'
+import { helpFor } from './help.js'
 import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
 import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
@@ -418,7 +416,6 @@ export default function App({
   )
   const [mode, setMode] = useState<InputMode>('unknown')
   const [showHelp, setShowHelp] = useState(false)
-  const [helpPage, setHelpPage] = useState(0)
   // With --last-loop the loop from last time opens at once; otherwise
   // it's offered.
   const [opened, offer] = splitLastLoop(lastLoop, openLastLoop)
@@ -908,15 +905,17 @@ export default function App({
     Math.min(octave, MAX_OCTAVE + 1 - drawnOctaves)
   )
 
-  const { help: helpProps, pages: helpPages } = helpFor({
-    quantize: looper?.quantize,
-    mode,
-    synced: sync !== undefined,
-    problems: board.recall(),
-    width: width - 2,
-    height,
+  const help = useHelp({
+    open: showHelp,
+    ...helpFor({
+      quantize: looper?.quantize,
+      mode,
+      synced: sync !== undefined,
+      problems: board.recall(),
+      width: width - 2,
+      height,
+    }),
   })
-  const shownHelpPage = Math.min(helpPage, helpPages - 1)
 
   const changeRoll = (next: RollSetting) => {
     liveRef.current.roll = next
@@ -1339,7 +1338,6 @@ export default function App({
       silence()
     } else if (action === 'help') {
       setShowHelp((previous) => !previous)
-      setHelpPage(0)
     }
   }
 
@@ -1369,10 +1367,7 @@ export default function App({
         // ↑ ↓ Page Up and Page Down turn a help of more pages; two presses
         // in one read turn two pages. Behind the help only the keys that
         // close it, suspend and releases act.
-        if (helpOwnsKey(characterKey, helpPages)) {
-          const step = helpPageStep(characterKey)
-          setHelpPage((previous) => turnHelpPage(previous, step, helpPages))
-        } else if (actsBehindHelp(action, characterKey)) {
+        if (!help.onKey(characterKey) && actsBehindHelp(action, characterKey)) {
           handleKey(character, characterKey)
         }
       } else if (!offerKey(character, characterKey)) {
@@ -1492,7 +1487,7 @@ export default function App({
           <SamplePicker
             state={samplePicker.state}
             playing={playingSet(sound, sampled)}
-            rows={helpProps.height}
+            rows={help.props.height}
             width={width - 2}
           />
         </Box>
@@ -1503,7 +1498,7 @@ export default function App({
           marginTop={roomy ? 1 : 0}
           overflow="hidden"
         >
-          <HelpScreen {...helpProps} page={shownHelpPage} />
+          <HelpScreen {...help.props} />
         </Box>
       ) : (
         <PlayArea
@@ -1526,8 +1521,7 @@ export default function App({
         <Text dimColor wrap="truncate-end">
           {bottomLine({
             picker: samplePicker.state,
-            showHelp,
-            helpPages,
+            helpFooter: showHelp ? help.footer(width - 2) : undefined,
             width: width - 2,
           })}
         </Text>
@@ -1825,20 +1819,17 @@ The line under everything: the picker's keys, the help's, or the piano's.
 */
 const bottomLine = ({
   picker,
-  showHelp,
-  helpPages,
+  helpFooter,
   width,
 }: {
   readonly picker: PickerState | undefined
-  readonly showHelp: boolean
-  readonly helpPages: number
+  /**
+  The help's footer, while it is open.
+  */
+  readonly helpFooter: string | undefined
   readonly width: number
 }): string =>
-  picker
-    ? pickerFooter(picker, width)
-    : showHelp
-      ? helpFooter(helpPages, width)
-      : footer(width)
+  picker ? pickerFooter(picker, width) : (helpFooter ?? footer(width))
 
 /**
 What messages call a sound: a sample set by its name.

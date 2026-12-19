@@ -159,7 +159,7 @@ export const SCENES = [
     name: 'help',
     title: 'tpiano --help',
     // Wide enough that no line wraps, then cut down to the text.
-    size: [200, 140],
+    size: [200, 190],
     // --help is read only on its own, so this one goes without --stream.
     sound: false,
     trim: true,

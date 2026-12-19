@@ -3,7 +3,6 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { saveProblems } from '@gfargo/tsoundkit/autosave'
-import { render } from 'ink'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
@@ -11,7 +10,8 @@ import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
-import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { keyReleaseHelpText, soundHelpText } from '@gfargo/tsoundkit/help-text'
+import { renderApp, startApp } from '@gfargo/tsoundkit/start'
 import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
@@ -32,8 +32,7 @@ import { FLAGS, LAUNCH } from './cli-flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { appKeys, KEYS } from './keys.js'
 import { setLayout } from './layout.js'
-import { detectTheme, setTheme } from './theme.js'
-import { RENDER_OPTIONS } from './render-options.js'
+import { applyTheme } from './theme.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
 
 const settingsFile = settingsPath(APP)
@@ -145,13 +144,11 @@ const cli = readFlags(
     file. A file with a mistake in its JSON is kept as
     settings.broken-<time>.json before R, V, I, 8 or --calibrate save into it.
 
-  Sound
-    tPiano mixes its own audio and streams it to a player on your PATH:
-    pacat or aplay on Linux, SoX (play) or ffplay anywhere. Notes start within
-    a few hundredths of a second and fade out when you let go. Without one it
-    plays each note through afplay (macOS), pw-play/paplay (Linux) or
-    PowerShell (Windows): slower to start, and notes ring out. Install SoX for
-    the best sound: brew install sox, apt install sox, or winget install sox.
+${soundHelpText('tPiano', {
+  verb: 'mixes',
+  more: 'Notes start within a few hundredths of a second and fade out when you let go.',
+  files: { each: 'note', after: ': slower to start, and notes ring out' },
+})}
 
   Keys (on a US keyboard; the layout setting keeps them in their places, and
   the keys setting moves the shared ones: the screen names the keys in use)
@@ -199,9 +196,7 @@ const cli = readFlags(
     inverse video, held keys shaded, keys out of reach dotted and problems
     marked with "!".
 
-  Holding and releasing notes needs a terminal that reports key releases
-  (kitty keyboard protocol): kitty, Ghostty, WezTerm, iTerm2, Alacritty, foot,
-  Windows Terminal 1.25+ or VS Code. Elsewhere tPiano estimates releases.
+${keyReleaseHelpText('Holding notes', 'Holding and releasing notes needs')}
 `,
       {
         importMeta: import.meta,
@@ -269,7 +264,7 @@ const keyProblems = applyKeysSetting(KEYS, options.keys, {
   app: 'tPiano',
   source: settingsFile,
 })
-setTheme(await detectTheme({ setting: options.theme }))
+await applyTheme(options.theme)
 
 // The sample set the sampled sound plays: one typed has to play, one kept
 // from last time that has gone leaves the piano playing.
@@ -410,25 +405,15 @@ const openSound = async (latency: number | undefined) =>
 
 let { output, problems } = await openSound(options.latency)
 
-// Ink asks the terminal about key-release support as soon as it starts, before
-// its input hook switches the terminal to raw mode. Switching early keeps the
-// terminal's answer from being echoed onto the screen.
-const rawMode = () => {
-  if (process.stdin.isTTY) {
-    process.stdin.setRawMode(true)
-  }
-}
-
 /**
 The latency check from --calibrate, before the piano starts. A measured
 latency is saved in the settings file and used from now on.
 */
 const calibrate = async (): Promise<CalibrationResult> => {
   let result: CalibrationResult = { result: 'skipped' }
-  rawMode()
   // The clicks aren't music: they stay out of tFx.
   output.holdFx?.(true)
-  const screen = render(
+  const screen = renderApp(
     <Calibrate
       // Silent has nothing to hear the clicks with, even when it feeds tFx.
       engine={output.kind === 'silent' ? undefined : output.calibrationEngine}
@@ -443,9 +428,9 @@ const calibrate = async (): Promise<CalibrationResult> => {
       onDone={(done) => {
         result = done
       }}
-    />,
-    // Ctrl+C quits from the check's own keys, so tPiano doesn't start.
-    { ...RENDER_OPTIONS, exitOnCtrlC: false }
+    />
+    // Ctrl+C quits from the check's own keys (exitOnCtrlC is false), so
+    // tPiano doesn't start.
   )
   await screen.waitUntilExit()
   output.holdFx?.(false)
@@ -558,8 +543,7 @@ const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
 // What to say once the piano has closed, such as where a take was saved.
 const closingWords: string[] = []
 
-rawMode()
-const app = render(
+await startApp(
   <App
     initialOctave={options.octave}
     initialOctaves={options.octaves}
@@ -635,22 +619,22 @@ const app = render(
       closingWords.push(text)
     }}
   />,
-  RENDER_OPTIONS
-)
-
-// However the piano ends (q, a kill, a closed terminal or a crash), the
-// loop is kept, a take still being recorded is saved, and the sound stops.
-// A signal exits with its usual status, such as 143 for SIGTERM.
-await runUntilExit(app, ({ signal }) => {
-  const loopKept = closeKeeper?.() ?? true
-  // A closed terminal has nobody to say it to.
-  if (signal !== 'SIGHUP') {
-    for (const text of closingWords) {
-      console.log(text)
+  // However the piano ends (q, a kill, a closed terminal or a crash), the
+  // loop is kept, a take still being recorded is saved, and the sound stops.
+  // A signal exits with its usual status, such as 143 for SIGTERM.
+  ({ signal }) => {
+    const loopKept = closeKeeper?.() ?? true
+    // A closed terminal has nobody to say it to.
+    if (signal !== 'SIGHUP') {
+      for (const text of closingWords) {
+        console.log(text)
+      }
     }
-  }
 
-  sync?.close()
-  output.close()
-  return loopKept
-})
+    sync?.close()
+    output.close()
+    return loopKept
+  },
+  // Ctrl+C quits through Ink, which unmounts the piano.
+  { exitOnCtrlC: true }
+)
