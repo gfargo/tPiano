@@ -1,0 +1,61 @@
+{
+  "version": 3,
+  "ticksPerQuarter": 96,
+  "tempo": 92,
+  "quantize": "1/16",
+  "click": true,
+  "beatsPerBar": 3,
+  "bars": 2,
+  "layers": [
+    [
+      {
+        "midi": 60,
+        "tick": 0,
+        "length": 40,
+        "velocity": 96,
+        "sound": "piano"
+      },
+      {
+        "midi": 64,
+        "tick": 96,
+        "length": 40,
+        "velocity": 80,
+        "sound": "piano"
+      },
+      {
+        "midi": 67,
+        "tick": 192,
+        "length": 40,
+        "velocity": 80,
+        "sound": "piano"
+      },
+      {
+        "midi": 48,
+        "tick": 288,
+        "length": 200,
+        "velocity": 110,
+        "sound": "organ"
+      }
+    ],
+    [
+      {
+        "midi": 72,
+        "tick": 96,
+        "length": 25,
+        "velocity": 70,
+        "sound": "sampled",
+        "set": "hum",
+        "mode": "pitched"
+      },
+      {
+        "midi": 76,
+        "tick": 384,
+        "length": 25,
+        "velocity": 64,
+        "sound": "sampled",
+        "set": "hum",
+        "mode": "pitched"
+      }
+    ]
+  ]
+}

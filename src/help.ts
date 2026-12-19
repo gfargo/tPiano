@@ -1,8 +1,5 @@
-import {
-  helpFooterText,
-  KEY_RELEASE_TEXT,
-  layoutHelp,
-} from '@gfargo/tsoundkit/ink'
+import type { AppHelpOptions } from '@gfargo/tsoundkit/app-help'
+import { KEY_RELEASE_TEXT } from '@gfargo/tsoundkit/ink'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { helpSections } from './keys.js'
@@ -49,10 +46,9 @@ type HelpOptions = {
 }
 
 /**
-The help screen's sections, size and notes for the room between the header
-and the status line, and how many pages it takes there. How key releases
-are read is noted only where they are estimated: elsewhere they work as
-they should.
+The help for the room between the header and the status line, for
+`useHelp`: its sections, size and notes. How key releases are read is noted
+only where they are estimated: elsewhere they work as they should.
 */
 export const helpFor = ({
   quantize,
@@ -61,28 +57,19 @@ export const helpFor = ({
   problems = [],
   width,
   height,
-}: HelpOptions) => {
-  const help = {
-    sections: helpSections({ quantize, pedal: pedalText[mode] }),
-    width,
-    height: helpHeight(height),
-    notes: [
-      ROLL_LEGEND,
-      ...(synced ? [SYNC_NOTE] : []),
-      ...(mode === 'estimated' ? [KEY_RELEASE_TEXT.estimated] : []),
-      ...problems,
-    ],
-  }
-  const { pages } = layoutHelp(help.sections, help)
-  return { help, pages: pages.length }
-}
-
-/**
-The footer under the help: how to turn its pages, if it has more than one,
-and how to close it.
-*/
-export const helpFooter = (pages: number, width: number): string =>
-  helpFooterText(pages, width)
+}: HelpOptions): Omit<AppHelpOptions, 'sections'> & {
+  readonly sections: ReturnType<typeof helpSections>
+} => ({
+  sections: helpSections({ quantize, pedal: pedalText[mode] }),
+  width,
+  height: helpHeight(height),
+  problems,
+  notes: [
+    ROLL_LEGEND,
+    ...(synced ? [SYNC_NOTE] : []),
+    ...(mode === 'estimated' ? [KEY_RELEASE_TEXT.estimated] : []),
+  ],
+})
 
 /**
 How many rows the help has: the window less the header, the status line,

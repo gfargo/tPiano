@@ -127,6 +127,11 @@ test('reading: a broken file names itself and what is wrong', (t) => {
     read.problem,
     `Couldn't open the last loop (${file}): it isn't JSON. It's kept aside as a loop.broken-… copy before a new loop is kept`
   )
+  // A narrow window says it without the path.
+  t.is(
+    read.short,
+    "Couldn't open the last loop; it's copied aside before a new one is kept"
+  )
   t.true(read.broken)
 })
 

@@ -129,6 +129,15 @@ test('the header says sound failed when every player tried did not start', (t) =
   t.is(line({ output: failed }, 80), 'tPiano  octave 4  sound: failed')
 })
 
+test('the header names the player that gave up', (t) => {
+  const gaveUp = {
+    kind: 'stream',
+    name: 'stopped',
+    soundState: { player: 'sox', failed: true },
+  } as const
+  t.is(line({ output: gaveUp }, 80), 'tPiano  octave 4  sound: sox failed')
+})
+
 test('a narrow header shortens the sound, then drops the title', (t) => {
   const state = { taking: 'recording', sound: 'electric-piano' } as const
   // "tPiano  octave 4  ● take  electric piano" is 40.

@@ -5,6 +5,7 @@ for a white or pale terminal. The `theme` setting picks one, or `auto` asks
 the terminal for its background as tPiano starts.
 */
 export {
+  applyTheme,
   color,
   currentTheme,
   detectTheme,

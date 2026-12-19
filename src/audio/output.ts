@@ -18,7 +18,7 @@ import {
   type Timers,
 } from '@gfargo/tsoundkit/stream'
 import { resample } from '@gfargo/tsoundkit/wav'
-import type { LoopEngine, ScheduledNote } from '../looper.js'
+import type { LoopEngine } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
 import { CHANNELS, Mixer } from './mixer.js'
 import type { SampleLibrary } from './samples.js'
@@ -627,10 +627,14 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.preparing = setImmediate(next)
   }
 
+  // As tSoundKit's loop engine has it.
+  // eslint-disable-next-line max-params
   scheduleNote(
-    { midi, velocity, sound }: ScheduledNote,
+    midi: number,
     on: number,
-    off: number
+    off: number,
+    velocity: number,
+    sound?: NoteSound
   ): void {
     const played = this.playedFor(sound)
     const note = this.soundOf(played, midi)
@@ -980,11 +984,12 @@ export type OpenOutputOptions = {
   fx?: boolean
   platform?: NodeJS.Platform
   /**
-  For tests: how players are found, how stream players are started, and the
-  clock they are timed on.
+  For tests: how players are found, how stream players are started, how
+  long one must run to count as started, and the clock they are timed on.
   */
   available?: (player: { name: string; command: string }) => boolean
   launch?: LaunchPlayer
+  settleMs?: number
   clock?: Clock
   timers?: Timers
   fxSink?: FxSendOptions['sink']
@@ -1025,6 +1030,7 @@ export const openOutput = async (
     platform: options.platform,
     available: options.available,
     launch: options.launch,
+    settleMs: options.settleMs,
     clock: options.clock,
     timers: options.timers,
     fx: options.fx === true && {

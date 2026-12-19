@@ -4,8 +4,8 @@ import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
+import { APP_RENDER_OPTIONS as RENDER_OPTIONS } from '@gfargo/tsoundkit/start'
 import App from '../app.js'
-import { RENDER_OPTIONS } from '../render-options.js'
 
 const delay = async (ms: number) =>
   new Promise((resolve) => {
