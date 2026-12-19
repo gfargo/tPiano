@@ -1,19 +1,5 @@
+import { NOTE_NAMES } from '@gfargo/tsoundkit/instrument'
 import { noteKeys } from './layout.js'
-
-export const NOTE_NAMES = [
-  'C',
-  'C#',
-  'D',
-  'D#',
-  'E',
-  'F',
-  'F#',
-  'G',
-  'G#',
-  'A',
-  'A#',
-  'B',
-] as const
 
 export type NoteName = (typeof NOTE_NAMES)[number]
 

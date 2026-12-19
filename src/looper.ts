@@ -2,8 +2,10 @@ import { beatsBetween } from '@gfargo/tsoundkit/click'
 import {
   gridTicks,
   nextQuantize,
+  snapLoopNotes,
   snapTick,
   type Quantize,
+  type SnapMove,
 } from '@gfargo/tsoundkit/quantize'
 import type { BarWait } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
@@ -11,39 +13,6 @@ import { UndoHistory } from '@gfargo/tsoundkit/undo'
 import type { NoteSound } from './audio/note-sound.js'
 import type { KeptLoop } from './loop-file.js'
 import { PLAIN_VELOCITY } from './notes.js'
-
-/**
-A note of the loop that a snap moves, with where it was and where it goes,
-so the snap can be taken back.
-*/
-type SnapMove<T> = { note: T; from: number; to: number }
-
-/**
-Where each note of a loop goes when the whole loop snaps to the grid. Notes
-already on it are left out, and nothing is moved: the looper moves them and
-keeps the list to put them back. The same as `snapLoopNotes` in tSoundKit
-0.16, for when tPiano moves to it.
-*/
-const snapLoopNotes = <T extends { tick: number }>(
-  notes: Iterable<T>,
-  quantize: Quantize,
-  ppq: number,
-  loop: number
-): Array<SnapMove<T>> => {
-  if (gridTicks(quantize, ppq) === 0) {
-    return []
-  }
-
-  const moves: Array<SnapMove<T>> = []
-  for (const note of notes) {
-    const to = snapTick(note.tick, quantize, ppq, { loop })
-    if (to !== note.tick) {
-      moves.push({ note, from: note.tick, to })
-    }
-  }
-
-  return moves
-}
 
 /**
 The loop recorder: record a few bars, then keep playing over them while they
@@ -661,7 +630,7 @@ export class Looper {
       ),
       this.quantize,
       PPQ,
-      this.loopTicks
+      { loop: this.loopTicks }
     )
     if (moves.length === 0) {
       return { result: 'on-grid' }
