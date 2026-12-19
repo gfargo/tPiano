@@ -6,6 +6,7 @@ import {
   exportProgressText,
   exportWav,
   MAX_WAV_SECONDS,
+  nothingSavedText,
   wavLengthProblem,
 } from '@gfargo/tsoundkit/wav-export'
 import { CHANNELS } from './audio/mixer.js'
@@ -101,6 +102,8 @@ export const saveLoop = (
           sampleRate: SAMPLE_RATE,
           channels: CHANNELS,
           seconds: loopSeconds(loop),
+          // The name was free when picked; one made since is never replaced.
+          replace: false,
           onProgress(fraction) {
             const text = exportProgressText(`${base}.wav`, fraction)
             if (text === shown) {
@@ -115,7 +118,7 @@ export const saveLoop = (
       say(savedText({ base, extensions: ['.mid', '.wav'], folder: directory }))
     } catch (error) {
       say(
-        `Saved ${base}.mid but couldn't write ${base}.wav: ${(error as Error).message}`
+        `Saved ${base}.mid. ${nothingSavedText(error, { file: `${base}.wav` })}`
       )
     }
   })()

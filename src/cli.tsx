@@ -142,8 +142,8 @@ const cli = readFlags(
     qwertz, azerty or dvorak: the keys stay in their places on your
     keyboard, and the screen names them as it types them) and theme (auto,
     dark, or light for a white or pale terminal). Typed options win over the
-    file. A file with a mistake in its JSON is copied to settings.json.bak
-    before R, V, I, 8 or --calibrate save into it.
+    file. A file with a mistake in its JSON is kept as
+    settings.broken-<time>.json before R, V, I, 8 or --calibrate save into it.
 
   Sound
     tPiano mixes its own audio and streams it to a player on your PATH:

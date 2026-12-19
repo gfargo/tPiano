@@ -468,11 +468,13 @@ test('a settings file with a mistake is kept aside before a choice replaces it',
   const { file, remove } = withFile(broken)
   const { saved, text } = keepSettings(file, { roll: 'below' })
   t.true(saved)
-  t.is(
-    text,
-    'Your settings file had a mistake, so it was kept as settings.json.bak'
-  )
-  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), broken)
+  const kept = fs
+    .readdirSync(path.dirname(file))
+    .find((name) => /^settings\.broken-.+\.json$/.test(name))
+  t.truthy(kept)
+  t.is(text, `Your settings file had a mistake, so it was kept as ${kept}`)
+  t.false(fs.existsSync(`${file}.bak`))
+  t.is(fs.readFileSync(path.join(path.dirname(file), kept!), 'utf8'), broken)
   t.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { roll: 'below' })
   remove()
 })
