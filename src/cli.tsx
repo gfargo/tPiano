@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
 import meow from 'meow'
 import React from 'react'
+import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync } from '@gfargo/tsoundkit/sync'
@@ -29,6 +30,7 @@ import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS } from './cli-flags.js'
 import { repeatedFlagProblem } from './flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
+import { appKeys, KEYS } from './keys.js'
 import { setLayout } from './layout.js'
 import { detectTheme, setTheme } from './theme.js'
 import { RENDER_OPTIONS } from './render-options.js'
@@ -147,7 +149,9 @@ const cli = readFlags(() =>
   Settings
     Options can also be kept in ${settingsFile}
     as JSON, for example {"output": "sox", "latency": 0.06, "tempo": 110}.
-    It takes output, stream, player, latency, octave, octaves, tempo,
+    It takes output, stream, player, latency, playerBuffer (1-4: a longer
+    player buffer, for fewer dropouts), keys (move the shared keys, for
+    example {"keys": {"record": "Ctrl+R"}}), octave, octaves, tempo,
     beatsPerBar, quantize, click, undo, roll, sound, slices, sliceMode,
     mute, velocity, accentVelocity, exportFolder, release (how long notes
     take to die away after you let go, in seconds), layout (qwerty,
@@ -165,7 +169,8 @@ const cli = readFlags(() =>
     PowerShell (Windows): slower to start, and notes ring out. Install SoX for
     the best sound: brew install sox, apt install sox, or winget install sox.
 
-  Keys (on a US keyboard; the layout setting keeps them in their places)
+  Keys (on a US keyboard; the layout setting keeps them in their places, and
+  the keys setting moves the shared ones: the screen names the keys in use)
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
     N                           sustain pedal
@@ -270,6 +275,13 @@ if (flagProblems.length > 0) {
 // The keys stay in their places on the keyboard the settings file names,
 // and the colours suit the terminal's background.
 setLayout(options.layout)
+// The user's own keys for shared actions, checked against tPiano's own keys
+// for the layout just set.
+const keyProblems = applyKeysSetting(KEYS, options.keys, {
+  own: appKeys(),
+  app: 'tPiano',
+  source: settingsFile,
+})
 setTheme(await detectTheme({ setting: options.theme }))
 
 // The sample set the sampled sound plays: one typed has to play, one kept
@@ -404,6 +416,7 @@ const openSound = async (latency: number | undefined) =>
     streamCommand: options.stream,
     fileCommand: options.player,
     latency,
+    playerBuffer: options.playerBuffer,
     release: options.release,
     fx: cli.flags.fx,
   })
@@ -494,6 +507,7 @@ if (problems.length > 0) {
 // counts, so the player should know which one didn't.
 const settingsProblems = [
   ...fileProblems,
+  ...keyProblems,
   ...(calibrationProblem === undefined ? [] : [calibrationProblem]),
 ]
 if (settingsProblems.length > 0) {

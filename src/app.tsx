@@ -32,7 +32,11 @@ import {
   useMessages,
 } from '@gfargo/tsoundkit/ink'
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
-import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
+import {
+  actionFor,
+  actionKeyLabel,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { cellWidth } from '@gfargo/tsoundkit/text'
@@ -2072,11 +2076,12 @@ What the start offers, as much as fits in `width`: Space plays the loop from
 last time, any other key starts fresh.
 */
 export const offerText = (loop: KeptLoop, width: number): string => {
+  const play = actionKeyLabel(KEYS, 'playStop', { first: true })
   const choices = [
-    `Your last loop is kept (${describeLoop(loop)}): Space plays it, any other key starts fresh`,
-    `Last loop (${barsText(loop)}, ${loop.tempo} bpm): Space plays it, any other key starts fresh`,
-    'Space plays your last loop, any other key starts fresh',
-    'Space: last loop. Other keys: start fresh',
+    `Your last loop is kept (${describeLoop(loop)}): ${play} plays it, any other key starts fresh`,
+    `Last loop (${barsText(loop)}, ${loop.tempo} bpm): ${play} plays it, any other key starts fresh`,
+    `${play} plays your last loop, any other key starts fresh`,
+    `${play}: last loop. Other keys: start fresh`,
   ]
   return choices.find((text) => cellWidth(text) <= width) ?? choices.at(-1)!
 }
@@ -2140,7 +2145,7 @@ const undoLast = (looper: Looper): string | undefined => {
     }
 
     case 'used-up': {
-      return `Backspace takes back the last ${looper.undoNotes} notes; Delete takes back a whole layer`
+      return `${actionKeyLabel(KEYS, 'takeBackNote', { first: true })} takes back the last ${looper.undoNotes} notes; ${actionKeyLabel(KEYS, 'takeBackLayer', { first: true })} takes back a whole layer`
     }
 
     case 'nothing': {
@@ -2160,7 +2165,10 @@ export const snapLoopNow = (looper: Looper): string => {
   const snapped = looper.snapLoop()
   switch (snapped.result) {
     case 'snapped': {
-      const undo = looper.undoNotes > 0 ? '; Backspace puts them back' : ''
+      const undo =
+        looper.undoNotes > 0
+          ? `; ${actionKeyLabel(KEYS, 'takeBackNote', { first: true })} puts them back`
+          : ''
       return `Snapped ${notesText(snapped.moved)} to ${snapped.quantize}${undo}`
     }
 

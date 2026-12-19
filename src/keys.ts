@@ -1,4 +1,5 @@
 import {
+  actionKeyLabel,
   formatBinding,
   keyMap,
   type ActionKeys,
@@ -264,7 +265,7 @@ export const footerText = (
 ): { full: string; narrow: string } => {
   const label = (place: string) => keyLabel(place, layout)!
   const highest = Object.keys(noteKeys(layout)).at(-1)!.toUpperCase()
-  const keys = `${label('n')} pedal  ${keyLabels(['z', 'x'], layout)} octave  ? help`
+  const keys = `${label('n')} pedal  ${keyLabels(['z', 'x'], layout)} octave  ${actionKeyLabel(KEYS, 'help', { first: true })} help`
   return {
     full: `${label('a')}–${highest} play  ${label('w')}–${label('p')} sharps  ${keys}`,
     narrow: keys,
