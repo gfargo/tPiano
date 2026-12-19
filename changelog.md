@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/gfargo/tPiano/compare/v0.31.0...v0.31.1) (2026-12-19)
+
+
+### 🐞 Bug Fixes
+
+* **mixer:** a key struck again while its note dies away no longer clicks ([#158](https://github.com/gfargo/tPiano/issues/158)) ([4f42cd6](https://github.com/gfargo/tPiano/commit/4f42cd6e640c9ef6a30dc91116df0012c35a0c37))
+
 ## [0.31.0](https://github.com/gfargo/tPiano/compare/v0.30.0...v0.31.0) (2026-12-19)
 
 
