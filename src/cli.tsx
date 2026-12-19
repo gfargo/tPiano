@@ -11,7 +11,6 @@ import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
-import { installHint } from '@gfargo/tsoundkit/players'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
@@ -478,17 +477,9 @@ const first = (problem: StartProblem) => {
   startProblems.unshift(problem)
 }
 
+// With no stream player, this says what to install too.
 if (problems.length > 0) {
   first(`Sound: ${problems.join('; ')}`)
-} else if (output.kind === 'file') {
-  const hint = installHint('tPiano with notes on time')
-  first({
-    text: `Notes start late through ${output.name}. ${hint}`,
-    short: hint,
-  })
-} else if (prefer !== 'none' && prefer !== 'off' && output.kind === 'silent') {
-  const hint = installHint('tPiano')
-  first({ text: `No sound player found. ${hint}`, short: hint })
 }
 
 // A setting the file got wrong comes first: the rest of the file still
