@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/gfargo/tPiano/compare/v0.28.0...v0.29.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.28 (shared help and start-up, fixes, shared looper) ([#152](https://github.com/gfargo/tPiano/issues/152)) ([036ad76](https://github.com/gfargo/tPiano/commit/036ad76e1c4ca40d48515d664a53ddd5980eab68))
+
 ## [0.28.0](https://github.com/gfargo/tPiano/compare/v0.27.0...v0.28.0) (2026-12-19)
 
 
