@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/gfargo/tPiano/compare/v0.26.0...v0.27.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.25 (safe saved files, WAV export in slices, sync wording) ([#148](https://github.com/gfargo/tPiano/issues/148)) ([a556553](https://github.com/gfargo/tPiano/commit/a556553caf05e86d0824a2c8cb0654400ad5dfaf))
+
 ## [0.26.0](https://github.com/gfargo/tPiano/compare/v0.25.1...v0.26.0) (2026-12-19)
 
 
