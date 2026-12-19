@@ -1,6 +1,11 @@
 import { Limiter } from '@gfargo/tsoundkit/dsp'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import { encodeWav, Pcm16Encoder, resample } from '@gfargo/tsoundkit/wav'
+import { resample } from '@gfargo/tsoundkit/wav'
+import {
+  finishSlices,
+  wavInSlices,
+  type SliceWork,
+} from '@gfargo/tsoundkit/wav-export'
 import { CHANNELS, Mixer } from './audio/mixer.js'
 import {
   noteGain,
@@ -79,29 +84,11 @@ export const BUILT_IN_PIANO: PianoSamples = (() => {
 })()
 
 /**
-The longest WAV export, in seconds. The whole file is held in memory while
-it's written, so a longer one could use more than a computer has.
-*/
-export const MAX_WAV_SECONDS = 20 * 60
-
-/**
 How long one pass of the loop plays, in seconds.
 */
 export const loopSeconds = (
   loop: Pick<LoopToExport, 'loopTicks' | 'tempo'>
 ): number => ((loop.loopTicks / PPQ) * 60) / loop.tempo
-
-/**
-Why the loop is too long to write as a WAV file, or undefined.
-*/
-export const wavLengthProblem = (
-  loop: Pick<LoopToExport, 'loopTicks' | 'tempo'>
-): string | undefined => {
-  const seconds = loopSeconds(loop)
-  return seconds <= MAX_WAV_SECONDS
-    ? undefined
-    : `Too long for a WAV file: ${Math.ceil(seconds / 60)} minutes, and the most is ${MAX_WAV_SECONDS / 60}`
-}
 
 /**
 Frames rendered between pauses: a few hundredths of a second's work, so the
@@ -120,8 +107,10 @@ Render one pass of the loop, plus the ring of its last notes, a slice at a
 time, yielding between slices. Each note is played as the loop plays it:
 the same sound, level, pan and release. `sound` is for notes without a
 sound of their own.
+
+@yields How far the render has got, from 0 to 1, once the notes are made.
 */
-function* renderSlices(
+export function* renderSlices(
   loop: LoopToExport,
   sound: SoundName,
   samples: PianoSamples,
@@ -131,7 +120,7 @@ function* renderSlices(
     sets = () => undefined,
     release: releaseSetting,
   }: RenderOptions
-): Generator<void, Float32Array> {
+): SliceWork<Float32Array> {
   const framesPerTick = (sampleRate * 60) / (loop.tempo * PPQ)
   const queue: Array<{
     midi: number
@@ -231,73 +220,11 @@ function* renderSlices(
       )
     }
 
-    yield
+    yield sliceEnd / total
   }
 
   return audio
 }
-
-/**
-Render the loop, then encode it as a 16-bit WAV file a slice at a time,
-yielding between slices.
-*/
-function* wavSlices(
-  loop: LoopToExport,
-  sound: SoundName,
-  samples: PianoSamples,
-  options: RenderOptions
-): Generator<void, Uint8Array> {
-  const { sampleRate = SAMPLE_RATE } = options
-  const rendering = renderSlices(loop, sound, samples, options)
-  let rendered = rendering.next()
-  while (!rendered.done) {
-    yield
-    rendered = rendering.next()
-  }
-
-  const audio = rendered.value
-  // An empty file's header, its sizes then set for the audio that follows.
-  const header = encodeWav(new Float32Array(0), sampleRate, CHANNELS)
-  const bytes = new Uint8Array(header.length + audio.length * 2)
-  bytes.set(header)
-  const view = new DataView(bytes.buffer)
-  view.setUint32(4, bytes.length - 8, true)
-  // The data chunk's size ends the header.
-  view.setUint32(header.length - 4, audio.length * 2, true)
-  // One encoder carries its dither on from slice to slice, so the file is
-  // the same as `encodeWav` makes in one go.
-  const encoder = new Pcm16Encoder()
-  const step = SLICE_FRAMES * CHANNELS
-  for (let from = 0; from < audio.length; from += step) {
-    yield
-    bytes.set(
-      encoder.encode(audio.subarray(from, from + step)),
-      header.length + from * 2
-    )
-  }
-
-  return bytes
-}
-
-/**
-Run a slice generator to its end at once.
-*/
-const finish = <T>(slices: Generator<void, T>): T => {
-  for (;;) {
-    const { done, value } = slices.next()
-    if (done) {
-      return value
-    }
-  }
-}
-
-/**
-Wait for whatever else is due, such as drawing the screen and playing.
-*/
-const breathe = async () =>
-  new Promise<void>((resolve) => {
-    setImmediate(resolve)
-  })
 
 /**
 One pass of the loop as interleaved stereo, plus the ring of its last notes,
@@ -308,7 +235,7 @@ export const renderLoop = (
   sound: SoundName,
   samples: PianoSamples,
   options: RenderOptions = {}
-): Float32Array => finish(renderSlices(loop, sound, samples, options))
+): Float32Array => finishSlices(renderSlices(loop, sound, samples, options))
 
 /**
 One pass of the loop, plus the ring of its last notes, as a 16-bit stereo
@@ -319,33 +246,18 @@ export const loopToWav = (
   sound: SoundName,
   samples: PianoSamples,
   options: RenderOptions = {}
-): Uint8Array => finish(wavSlices(loop, sound, samples, options))
+): Uint8Array =>
+  finishSlices(
+    wavInSlices(renderSlices(loop, sound, samples, options), {
+      sampleRate: options.sampleRate ?? SAMPLE_RATE,
+      channels: CHANNELS,
+      sliceFrames: SLICE_FRAMES,
+    })
+  )
 
 /**
-`loopToWav` a second of audio at a time, letting the app draw and play in
-between.
+The file formats tPiano writes.
 */
-export const loopToWavInSlices = async (
-  loop: LoopToExport,
-  sound: SoundName,
-  samples: PianoSamples,
-  {
-    pause = breathe,
-    ...options
-  }: RenderOptions & { pause?: () => Promise<void> } = {}
-): Promise<Uint8Array> => {
-  const slices = wavSlices(loop, sound, samples, options)
-  for (;;) {
-    const { done, value } = slices.next()
-    if (done) {
-      return value
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- one slice at a time
-    await pause()
-  }
-}
-
 export type ExportFormat = 'wav' | 'mid'
 
 /**

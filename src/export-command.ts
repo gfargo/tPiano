@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { exportTarget, writeExportFile } from '@gfargo/tsoundkit/export-file'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { wavLengthProblem } from '@gfargo/tsoundkit/wav-export'
 import {
   noteSoundOf,
   playedSound,
@@ -13,8 +14,9 @@ import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
   exportFormat,
+  loopSeconds,
   loopToWav,
-  wavLengthProblem,
+  type ExportFormat,
   type PianoSamples,
 } from './export.js'
 import { describeLoop, type KeptLoop } from './loop-file.js'
@@ -179,7 +181,7 @@ export const runExport = ({
   }
 
   const { file } = target
-  const format = exportFormat(file)
+  const format: ExportFormat | undefined = exportFormat(file)
   if (format === undefined) {
     return {
       ok: false,
@@ -187,7 +189,8 @@ export const runExport = ({
     }
   }
 
-  const tooLong = format === 'wav' ? wavLengthProblem(loop) : undefined
+  const tooLong =
+    format === 'wav' ? wavLengthProblem(loopSeconds(loop)) : undefined
   if (tooLong !== undefined) {
     return { ok: false, text: `${tooLong}. A .mid file has no limit` }
   }

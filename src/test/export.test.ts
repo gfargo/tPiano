@@ -1,6 +1,12 @@
 import test from 'ava'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { decodeWav, encodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
+import {
+  MAX_WAV_SECONDS,
+  runSlices,
+  wavInSlices,
+  wavLengthProblem,
+} from '@gfargo/tsoundkit/wav-export'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { SOUNDS } from '../audio/sounds.js'
 import {
@@ -8,10 +14,8 @@ import {
   exportFormat,
   loopSeconds,
   loopToWav,
-  loopToWavInSlices,
-  MAX_WAV_SECONDS,
+  renderSlices,
   renderLoop,
-  wavLengthProblem,
   type LoopToExport,
 } from '../export.js'
 import { BAR_TICKS, PPQ } from '../looper.js'
@@ -68,9 +72,11 @@ test('a loop lasts its bars at its tempo', (t) => {
 
 test('a WAV may be up to twenty minutes long', (t) => {
   const bars = ((MAX_WAV_SECONDS / 60) * 40) / 4
-  t.is(wavLengthProblem({ loopTicks: BAR_TICKS * bars, tempo: 40 }), undefined)
+  const seconds = (extra: number) =>
+    loopSeconds({ loopTicks: BAR_TICKS * (bars + extra), tempo: 40 })
+  t.is(wavLengthProblem(seconds(0)), undefined)
   t.is(
-    wavLengthProblem({ loopTicks: BAR_TICKS * (bars + 1), tempo: 40 }),
+    wavLengthProblem(seconds(1)),
     'Too long for a WAV file: 21 minutes, and the most is 20'
   )
 })
@@ -289,11 +295,18 @@ test('written in slices, the WAV is the same, and other work goes on between', a
     tempo: 120,
   }
   let pauses = 0
-  const sliced = await loopToWavInSlices(loop, 'organ', BUILT_IN_PIANO, {
-    async pause() {
-      pauses++
-    },
-  })
+  const sliced = await runSlices(
+    wavInSlices(renderSlices(loop, 'organ', BUILT_IN_PIANO, {}), {
+      sampleRate: SAMPLE_RATE,
+      channels: 2,
+      sliceFrames: 4096,
+    }),
+    {
+      async pause() {
+        pauses++
+      },
+    }
+  )
   t.deepEqual(sliced, loopToWav(loop, 'organ', BUILT_IN_PIANO))
   t.true(pauses > 4)
 })

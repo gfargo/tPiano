@@ -122,7 +122,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file. The MIDI file is one pass long, so a DAW can loop it as it is, and in the loop's time (4/4, or 3/4 and so on, see below). Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
-The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later while you keep playing; the message line then names both and where they went. A loop over 20 minutes long gets the MIDI file only.
+The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later in slices while you keep playing; the message line shows `Writing tpiano-loop.wav… 40%` as it goes, then names both files and where they went. The WAV is written in one step, so a crash never leaves half a file. A loop over 20 minutes long gets the MIDI file only, and `tpiano export` of one says "Too long for a WAV file: 25 minutes, and the most is 20".
 
 #### Exporting from the command line
 
