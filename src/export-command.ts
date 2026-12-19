@@ -1,5 +1,5 @@
-import fs from 'node:fs'
 import path from 'node:path'
+import { exportTarget, writeExportFile } from '@gfargo/tsoundkit/export-file'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import {
   noteSoundOf,
@@ -18,7 +18,7 @@ import {
   type PianoSamples,
 } from './export.js'
 import { describeLoop, type KeptLoop } from './loop-file.js'
-import { loopToMidi, writeNewFile } from './midi.js'
+import { loopToMidi } from './midi.js'
 
 export type ExportRequest = {
   /**
@@ -164,19 +164,26 @@ export const runExport = ({
     }
   }
 
-  const file = named === undefined ? undefined : path.resolve(cwd, named)
-  const format = file === undefined ? 'wav' : exportFormat(file)
+  // With no file named: tpiano-loop.wav in the export folder, made if it
+  // isn't there, with -2 and so on when that's taken.
+  const target = exportTarget({
+    named,
+    force,
+    folder: directory,
+    name: 'tpiano-loop',
+    stamp: false,
+    cwd,
+  })
+  if ('problem' in target) {
+    return { ok: false, text: target.problem }
+  }
+
+  const { file } = target
+  const format = exportFormat(file)
   if (format === undefined) {
     return {
       ok: false,
-      text: `Can't export to ${path.basename(file!)}: tPiano writes .wav or .mid files`,
-    }
-  }
-
-  if (file !== undefined && !force && fs.existsSync(file)) {
-    return {
-      ok: false,
-      text: `${file} already exists. Add --force to replace it`,
+      text: `Can't export to ${path.basename(file)}: tPiano writes .wav or .mid files`,
     }
   }
 
@@ -194,7 +201,7 @@ export const runExport = ({
     loopTicks: loop.loopTicks,
     tempo: loop.tempo,
   }
-  let written: string
+  const written = file
   try {
     const bytes =
       format === 'mid'
@@ -207,16 +214,11 @@ export const runExport = ({
             sets,
             release,
           })
-    if (file === undefined) {
-      written = writeNewFile(directory, 'tpiano-loop', '.wav', bytes)
-    } else {
-      fs.writeFileSync(file, bytes, { flag: force ? 'w' : 'wx' })
-      written = file
-    }
+    writeExportFile(target, bytes)
   } catch (error) {
     return {
       ok: false,
-      text: `Couldn't write ${file ?? directory}: ${(error as Error).message}`,
+      text: `Couldn't write ${file}: ${(error as Error).message}`,
     }
   }
 

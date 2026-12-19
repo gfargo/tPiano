@@ -1,6 +1,3 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import test from 'ava'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { decodeWav, encodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
@@ -9,7 +6,6 @@ import { SOUNDS } from '../audio/sounds.js'
 import {
   BUILT_IN_PIANO,
   exportFormat,
-  freeBase,
   loopSeconds,
   loopToWav,
   loopToWavInSlices,
@@ -310,20 +306,6 @@ test('only .wav and .mid files are written', (t) => {
   t.is(exportFormat('loop.mp3'), undefined)
   t.is(exportFormat('loop'), undefined)
   t.is(exportFormat('wav'), undefined)
-})
-
-test('a free name has neither a MIDI nor a WAV file yet', (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-export-'))
-  try {
-    const extensions = ['.mid', '.wav']
-    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop')
-    fs.writeFileSync(path.join(directory, 'tpiano-loop.wav'), '')
-    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop-2')
-    fs.writeFileSync(path.join(directory, 'tpiano-loop-2.mid'), '')
-    t.is(freeBase(directory, 'tpiano-loop', extensions), 'tpiano-loop-3')
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-  }
 })
 
 test('each note is rendered on the sound it was played on', (t) => {

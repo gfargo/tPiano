@@ -76,7 +76,7 @@ export const SETTINGS = {
   mute: 'boolean',
   velocity: 'number',
   accentVelocity: 'number',
-  exportFolder: 'string',
+  exportFolder: ALL_SHARED_SETTINGS.exportFolder,
   release: 'number',
   layout: 'string',
   theme: 'string',
@@ -200,10 +200,6 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
   sliceMode: sliceModeReason,
   velocity: wholeNumber(1, 127),
   accentVelocity: wholeNumber(1, 127),
-  exportFolder: (value) =>
-    path.isAbsolute(value)
-      ? undefined
-      : 'must be a full path, starting from the top of the disk',
   release: secondsCheck(MAX_RELEASE),
   layout: oneOf(LAYOUTS),
   theme: oneOf(THEME_SETTINGS),

@@ -1,8 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { Autosaver, type SaveTimers } from '@gfargo/tsoundkit/autosave'
-import { backupPath, serializeLoop } from './loop-file.js'
+import {
+  Autosaver,
+  keepAside as keepFileAside,
+  type SaveTimers,
+} from '@gfargo/tsoundkit/autosave'
+import { serializeLoop } from './loop-file.js'
 import { MAX_TEMPO, MIN_TEMPO, type Looper } from './looper.js'
 
 export type KeepLoopOptions = {
@@ -17,16 +21,21 @@ export type KeepLoopOptions = {
   */
   saved?: string
   /**
-  The file is there but isn't a loop: copy it aside before the first save
-  writes over it.
+  The file is there but isn't a loop: copy it aside, as `loop.broken-DATE.json`,
+  before the first save writes over it.
   */
   broken?: boolean
+  /**
+  Copies a file aside and returns the copy's path, throwing when it can't.
+  The kit's `keepAside` unless a test says otherwise.
+  */
+  keepAside?: (file: string) => string
   /**
   How long after a change to save, in milliseconds. Default 1000.
   */
   delay?: number
   onSave?: (file: string, saves: number) => void
-  onError?: (error: Error) => void
+  onError?: (error: Error, file: string | undefined) => void
   timers?: SaveTimers
 }
 
@@ -62,6 +71,7 @@ export const keepLoop = ({
   file,
   saved,
   broken = false,
+  keepAside = keepFileAside,
   delay,
   onSave,
   onError,
@@ -86,7 +96,7 @@ export const keepLoop = ({
 
       if (text !== undefined && copyFirst) {
         // Throws, and so writes nothing, if the copy fails.
-        copyAside(file)
+        keepAside(file)
         copyFirst = false
       }
 
@@ -95,9 +105,7 @@ export const keepLoop = ({
     delay,
     saved,
     onSave,
-    onError(error) {
-      onError?.(error)
-    },
+    onError,
     timers,
   })
   const stopListening = looper.listen(() => {
@@ -116,19 +124,6 @@ export const keepLoop = ({
       return saver.close()
     },
     saver,
-  }
-}
-
-/**
-Copy a file that isn't a loop to its backup, unless it has gone.
-*/
-const copyAside = (file: string): void => {
-  try {
-    fs.copyFileSync(file, backupPath(file))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw error
-    }
   }
 }
 

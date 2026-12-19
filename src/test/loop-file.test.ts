@@ -3,7 +3,6 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import {
-  backupPath,
   describeLoop,
   loopPath,
   noteCount,
@@ -126,10 +125,9 @@ test('reading: a broken file names itself and what is wrong', (t) => {
   t.is(read.loop, undefined)
   t.is(
     read.problem,
-    `Couldn't open the last loop (${file}): it isn't JSON. It's copied to loop.json.bak before a new loop is kept`
+    `Couldn't open the last loop (${file}): it isn't JSON. It's kept aside as a loop.broken-… copy before a new loop is kept`
   )
   t.true(read.broken)
-  t.is(backupPath(file), `${file}.bak`)
 })
 
 test('reading: a kept loop, or none, is not broken', (t) => {

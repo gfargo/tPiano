@@ -2,6 +2,7 @@
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { saveProblems } from '@gfargo/tsoundkit/autosave'
 import { render } from 'ink'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -597,17 +598,27 @@ const app = render(
               file: loopFile,
               saved: kept.text,
               broken: kept.broken,
-              onSave(_file, saves) {
-                report.saved?.()
-                if (saves === 1) {
-                  report.note(
-                    'Your loop is kept for next time (it saves as you go)'
-                  )
+              ...saveProblems(
+                {
+                  problem(text) {
+                    report.problem(text)
+                  },
+                  resolve() {
+                    report.saved?.()
+                  },
+                },
+                {
+                  id: 'keep',
+                  text: (error) => `Couldn't keep the loop: ${error.message}`,
+                  onSave(_file, saves) {
+                    if (saves === 1) {
+                      report.note(
+                        'Your loop is kept for next time (it saves as you go)'
+                      )
+                    }
+                  },
                 }
-              },
-              onError(error) {
-                report.problem(`Couldn't keep the loop: ${error.message}`)
-              },
+              ),
             })
             closeKeeper = () => {
               keeper.close()

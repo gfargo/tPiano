@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { Limiter } from '@gfargo/tsoundkit/dsp'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { encodeWav, Pcm16Encoder, resample } from '@gfargo/tsoundkit/wav'
@@ -356,31 +354,4 @@ The format a file name asks for, or undefined when tPiano can't write it.
 export const exportFormat = (file: string): ExportFormat | undefined => {
   const match = /\.(?<extension>wav|mid)$/iv.exec(file)
   return match?.groups?.['extension']?.toLowerCase() as ExportFormat | undefined
-}
-
-/**
-The first of `base`, `base-2`, `base-3`, ... for which no file with any of
-the `extensions` (with their dots) is in `directory` yet, so the MIDI and WAV
-files of one save share a name and never write over another save's.
-*/
-export const freeBase = (
-  directory: string,
-  base: string,
-  extensions: readonly string[],
-  exists: (file: string) => boolean = fs.existsSync
-): string => {
-  const free = (candidate: string) =>
-    extensions.every(
-      (extension) => !exists(path.join(directory, `${candidate}${extension}`))
-    )
-  if (free(base)) {
-    return base
-  }
-
-  let count = 2
-  while (!free(`${base}-${count}`)) {
-    count++
-  }
-
-  return `${base}-${count}`
 }

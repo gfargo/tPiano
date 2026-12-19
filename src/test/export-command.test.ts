@@ -97,7 +97,7 @@ test('a file already there is kept, unless --force', (t) => {
     fs.writeFileSync(file, 'mine')
     t.deepEqual(runExport({ ...request, file: 'mine.wav' }), {
       ok: false,
-      text: `${file} already exists. Add --force to replace it`,
+      text: `${file} already exists. Add --force to replace it.`,
     })
     t.is(fs.readFileSync(file, 'utf8'), 'mine')
     t.true(runExport({ ...request, file: 'mine.wav', force: true }).ok)

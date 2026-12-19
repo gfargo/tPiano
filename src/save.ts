@@ -1,11 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { freeBase, savedText } from '@gfargo/tsoundkit/export-file'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
 import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
-  freeBase,
   loopToWavInSlices,
   MAX_WAV_SECONDS,
   wavLengthProblem,
@@ -94,7 +94,7 @@ export const saveLoop = (
       await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {
         flag: 'wx',
       })
-      say(`Saved ${base}.mid and .wav in ${directory}`)
+      say(savedText({ base, extensions: ['.mid', '.wav'], folder: directory }))
     } catch (error) {
       say(
         `Saved ${base}.mid but couldn't write ${base}.wav: ${(error as Error).message}`
