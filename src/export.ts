@@ -1,6 +1,5 @@
 import { Limiter } from '@gfargo/tsoundkit/dsp'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import { resample } from '@gfargo/tsoundkit/wav'
 import {
   finishSlices,
   wavInSlices,
@@ -10,12 +9,12 @@ import { CHANNELS, Mixer } from './audio/mixer.js'
 import {
   noteGain,
   panFor,
+  DEFAULT_SAMPLE_RATE,
   RESTRIKE_FADE,
-  SAMPLE_RATE,
   soundNote,
   type NoteSamples,
 } from './audio/output.js'
-import { PIANO_RATE, pianoNote } from './audio/piano.js'
+import { pianoNote } from './audio/piano.js'
 import {
   playedSound,
   soundKey,
@@ -46,7 +45,7 @@ Where the piano's notes come from: its sample files.
 export type PianoSamples = Pick<NoteSamples, 'sound'>
 
 /**
-How a loop is rendered: the rate, the sample set the `sampled` sound
+How a loop is rendered: the rate (default `DEFAULT_SAMPLE_RATE`), the sample set the `sampled` sound
 plays for notes without a sound of their own, the sample sets notes were
 played on, each at its own rate (converted when that isn't the render's),
 and how long notes take to die away, in seconds, in place of each sound's
@@ -60,8 +59,8 @@ export type RenderOptions = {
 }
 
 /**
-The built-in piano, made in memory: what the sample files hold, rung out.
-For when there are no sample files to hand.
+The built-in piano, made in memory at the rate asked for: what the sample
+files hold, rung out. For when there are no sample files to hand.
 */
 export const BUILT_IN_PIANO: PianoSamples = (() => {
   const made = new Map<string, Float32Array | undefined>()
@@ -69,13 +68,7 @@ export const BUILT_IN_PIANO: PianoSamples = (() => {
     sound(midi, sampleRate) {
       const key = `${midi} ${sampleRate}`
       if (!made.has(key)) {
-        const note = pianoNote(midi)
-        made.set(
-          key,
-          note && sampleRate !== PIANO_RATE
-            ? resample(note, PIANO_RATE, sampleRate)
-            : note
-        )
+        made.set(key, pianoNote(midi, 'full', sampleRate))
       }
 
       return made.get(key)
@@ -115,7 +108,7 @@ export function* renderSlices(
   sound: SoundName,
   samples: PianoSamples,
   {
-    sampleRate = SAMPLE_RATE,
+    sampleRate = DEFAULT_SAMPLE_RATE,
     sampled,
     sets = () => undefined,
     release: releaseSetting,
@@ -249,7 +242,7 @@ export const loopToWav = (
 ): Uint8Array =>
   finishSlices(
     wavInSlices(renderSlices(loop, sound, samples, options), {
-      sampleRate: options.sampleRate ?? SAMPLE_RATE,
+      sampleRate: options.sampleRate ?? DEFAULT_SAMPLE_RATE,
       channels: CHANNELS,
       sliceFrames: SLICE_FRAMES,
     })

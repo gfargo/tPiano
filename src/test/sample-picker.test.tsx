@@ -19,7 +19,7 @@ import {
   SET_LEVEL,
   type SampleMode,
 } from '../audio/sample-sets.js'
-import { SAMPLE_RATE } from '../audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from '../audio/output.js'
 import {
   chooseSet,
   chooseSetAsync,
@@ -111,7 +111,7 @@ test('a set picked over another gets its notes ready', async (t) => {
     sampleDirectory: directory,
     sound: 'sampled',
     sampled: loadSampleSource('hum', 'pitched', {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: DEFAULT_SAMPLE_RATE,
       directory,
     }),
   })
@@ -170,7 +170,7 @@ test('the picker opens on the set playing, and Esc or ` closes it', async (t) =>
     sampleDirectory: directory,
     sound: 'sampled',
     sampled: loadSampleSource('kit', 'keys', {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: DEFAULT_SAMPLE_RATE,
       directory,
     }),
   })
@@ -254,7 +254,7 @@ test('V goes round to the set from last time, and keeps the set with it', async 
     sampleDirectory: directory,
     sound: 'pad',
     sampled: loadSampleSource('hum', 'pitched', {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: DEFAULT_SAMPLE_RATE,
       directory,
     }),
     onSoundChange(sound) {
@@ -429,7 +429,7 @@ const pianoPicker = (directory: string) => {
   const states: Array<PickerState | undefined> = []
   const picker = makeSamplePicker({
     directory,
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     onChange(state) {
       states.push(state)
     },
@@ -485,7 +485,7 @@ test('a set moved to previews as loud as it plays once loaded (#114)', async (t)
   const preview = previews.findLast((each) => each !== undefined)
   // The first slice, as the loaded set plays it on its key.
   const loaded = loadSampleSource('soft-start', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   const played = peakOf(loaded.instrument.soundFor(60))
@@ -514,7 +514,12 @@ test('Enter loads the marked set and closes the picker', (t) => {
     return
   }
 
-  const source = chooseSet(picker, step.set.name, step.mode!, SAMPLE_RATE)
+  const source = chooseSet(
+    picker,
+    step.set.name,
+    step.mode!,
+    DEFAULT_SAMPLE_RATE
+  )
   t.like(source, { name: 'kit', mode: 'keys', lowest: 60, highest: 62 })
   t.false(picker.isOpen)
   // Choosing stops the preview.
@@ -526,13 +531,13 @@ test('a set that fails to load is marked with why, and the picker stays open', (
   const { picker, states } = pianoPicker(directory)
   picker.open()
   fs.rmSync(path.join(directory, 'hum'), { recursive: true })
-  t.is(chooseSet(picker, 'hum', 'pitched', SAMPLE_RATE), undefined)
+  t.is(chooseSet(picker, 'hum', 'pitched', DEFAULT_SAMPLE_RATE), undefined)
   t.true(picker.isOpen)
   t.deepEqual(picker.state?.problems, { hum: 'not a slice set' })
   t.deepEqual(states.at(-1)?.problems, { hum: 'not a slice set' })
   // A set made silent says so.
   saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
-  t.is(chooseSet(picker, 'hush', 'keys', SAMPLE_RATE), undefined)
+  t.is(chooseSet(picker, 'hush', 'keys', DEFAULT_SAMPLE_RATE), undefined)
   t.is(picker.state?.problems['hush'], 'it is silent')
 })
 
@@ -546,13 +551,13 @@ test('on the worker, a set loads as it does on the key press, and fails the same
     picker,
     'kit',
     'keys',
-    SAMPLE_RATE,
+    DEFAULT_SAMPLE_RATE,
     worker
   )
   t.like(source, { name: 'kit', mode: 'keys', lowest: 60, highest: 62 })
   t.false(picker.isOpen)
   const there = loadSampleSource('kit', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   t.deepEqual(source?.instrument.soundFor(61), there?.instrument.soundFor(61))
@@ -560,14 +565,14 @@ test('on the worker, a set loads as it does on the key press, and fails the same
   picker.open()
   fs.rmSync(path.join(directory, 'hum'), { recursive: true })
   t.is(
-    await chooseSetAsync(picker, 'hum', 'pitched', SAMPLE_RATE, worker),
+    await chooseSetAsync(picker, 'hum', 'pitched', DEFAULT_SAMPLE_RATE, worker),
     undefined
   )
   t.true(picker.isOpen)
   t.deepEqual(picker.state?.problems, { hum: 'not a slice set' })
   saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
   t.is(
-    await chooseSetAsync(picker, 'hush', 'keys', SAMPLE_RATE, worker),
+    await chooseSetAsync(picker, 'hush', 'keys', DEFAULT_SAMPLE_RATE, worker),
     undefined
   )
   t.is(picker.state?.problems['hush'], 'it is silent')
@@ -584,7 +589,7 @@ test('on the worker, picking another set cancels the one still loading', async (
     picker,
     'kit',
     'keys',
-    SAMPLE_RATE,
+    DEFAULT_SAMPLE_RATE,
     worker,
     controller.signal
   )
@@ -610,7 +615,7 @@ test('in the piano, a set moved to is heard at the loaded level', async (t) => {
   t.true(await eventually(() => lastFrame()?.includes('› soft-start')))
   t.true(await eventually(() => previews.at(-1) === A3))
   const loaded = loadSampleSource('soft-start', 'keys', {
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     directory,
   })
   const played = peakOf(loaded.instrument.soundFor(60))

@@ -37,12 +37,17 @@ import {
   type PlayedSound,
 } from './note-sound.js'
 import type { SampleMode } from './sample-sets.js'
+import { DEFAULT_SAMPLE_RATE } from './rate.js'
 
-/**
-The rate tPiano mixes at, which is the rate its piano samples are stored at.
-Stream players convert it to whatever the sound card wants.
-*/
-export const SAMPLE_RATE = 22_050
+export {
+  DEFAULT_SAMPLE_RATE,
+  isSampleRate,
+  // Kept for code that mixes tPiano's notes itself, such as the web demo.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  SAMPLE_RATE,
+  SAMPLE_RATES,
+  type SampleRate,
+} from './rate.js'
 
 /**
 How long a note takes to die away after its key comes up, in seconds. Long
@@ -197,6 +202,11 @@ Where notes go.
 export type NoteOutput = {
   readonly kind: 'stream' | 'file' | 'silent'
   readonly name: string
+  /**
+  The rate the output mixes at, for outputs that mix: sample sets heard in
+  the picker are loaded at it.
+  */
+  readonly sampleRate?: number
   /**
   How the sound stands, for the header's sound part.
   */
@@ -954,6 +964,10 @@ export class SilentOutput implements NoteOutput {
 
 export type OpenOutputOptions = {
   /**
+  The rate to mix at. Default: `DEFAULT_SAMPLE_RATE`.
+  */
+  sampleRate?: number
+  /**
   Which output to use: a player name such as "sox" or "afplay", or "none".
   */
   prefer?: string
@@ -1014,14 +1028,15 @@ export const openOutput = async (
 ): Promise<OpenedOutput> => {
   // One output for the whole session: if its player quits later, the sound
   // moves to another without the notes or the loop losing time.
-  const mixer = new Mixer(SAMPLE_RATE)
+  const sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE
+  const mixer = new Mixer(sampleRate)
   // The live stream is the only place the sound goes to tFx: the mixer is
   // rendered through the send, which returns its audio untouched. Export, the
   // file player and silence never send.
   let gate: FxGate | undefined
   const opened = await openAppOutput<FileOutput>(mixer, {
     appName: 'tPiano',
-    sampleRate: SAMPLE_RATE,
+    sampleRate,
     channels: CHANNELS,
     lead: LEAD,
     prefer: options.prefer,

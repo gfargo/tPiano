@@ -29,7 +29,7 @@ import {
   openOutput,
   panFor,
   RELEASE_FADE,
-  SAMPLE_RATE,
+  DEFAULT_SAMPLE_RATE,
   SilentOutput,
   StreamOutput,
   type NoteSamples,
@@ -39,7 +39,9 @@ import { SampleLibrary } from '../audio/samples.js'
 import { ACCENT_VELOCITY, PLAIN_VELOCITY } from '../notes.js'
 import { biggestJump, pitchOf, saveTestSet } from './helpers.js'
 
-const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE, 0.8)): NoteSamples => ({
+const fakeSamples = (
+  sound = sine(440, 2, DEFAULT_SAMPLE_RATE, 0.8)
+): NoteSamples => ({
   file: (midi) => `/samples/${midi}.wav`,
   sound: (midi) => (midi === 99 ? undefined : sound),
 })
@@ -47,10 +49,10 @@ const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE, 0.8)): NoteSamples => ({
 const streamOutput = (samples = fakeSamples(), release?: number) => {
   const time = new FakeTime()
   const sink = new RecordingSink()
-  const mixer = new Mixer(SAMPLE_RATE)
+  const mixer = new Mixer(DEFAULT_SAMPLE_RATE)
   const stream = new AudioStream({
     renderer: mixer,
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     name: 'test',
     sink,
     lead: LEAD,
@@ -75,10 +77,10 @@ const firstSound = (samples: number[], from = 0): number =>
 
 test('the frame heard now is the one heard at this moment on the clock', (t) => {
   const time = new FakeTime()
-  const mixer = new Mixer(SAMPLE_RATE)
+  const mixer = new Mixer(DEFAULT_SAMPLE_RATE)
   const stream = new AudioStream({
     renderer: mixer,
-    sampleRate: SAMPLE_RATE,
+    sampleRate: DEFAULT_SAMPLE_RATE,
     name: 'test',
     sink: new RecordingSink(),
     lead: LEAD,
@@ -99,8 +101,10 @@ test('the frame heard now is the one heard at this moment on the clock', (t) => 
 
   const heard = output.heardFrame()
   // A second in, sound from about a tenth of a second ago is being heard.
-  t.true(heard < SAMPLE_RATE * 0.92 && heard > SAMPLE_RATE * 0.9)
-  t.true(Math.abs(output.heardAt(heard) - time.time) < 1 / SAMPLE_RATE)
+  t.true(
+    heard < DEFAULT_SAMPLE_RATE * 0.92 && heard > DEFAULT_SAMPLE_RATE * 0.9
+  )
+  t.true(Math.abs(output.heardAt(heard) - time.time) < 1 / DEFAULT_SAMPLE_RATE)
 })
 
 test('a note is in the stream within the lead time of the key press', (t) => {
@@ -111,12 +115,12 @@ test('a note is in the stream within the lead time of the key press', (t) => {
   run(0.1)
   const startFrame = firstSound(sink.mono)
   t.true(startFrame > 0)
-  const delay = startFrame / SAMPLE_RATE - pressedAt
+  const delay = startFrame / DEFAULT_SAMPLE_RATE - pressedAt
   // The whole wait inside tPiano is the lead; the old player-per-note path
   // added a process start and a sound device open on top of the player.
   t.true(delay >= 0)
   t.true(
-    delay <= LEAD + (output.stream.renderDelay + 2) / SAMPLE_RATE,
+    delay <= LEAD + (output.stream.renderDelay + 2) / DEFAULT_SAMPLE_RATE,
     `${delay}`
   )
 })
@@ -134,11 +138,11 @@ test('keys pressed at any moment between pumps sound one lead later', (t) => {
     const from = sink.mono.length
     output.noteOn(60)
     run(0.1)
-    delays.push(firstSound(sink.mono, from) / SAMPLE_RATE - pressedAt)
+    delays.push(firstSound(sink.mono, from) / DEFAULT_SAMPLE_RATE - pressedAt)
   }
 
   const spread = Math.max(...delays) - Math.min(...delays)
-  t.true(spread <= 1.5 / SAMPLE_RATE, `${spread * 1000} ms`)
+  t.true(spread <= 1.5 / DEFAULT_SAMPLE_RATE, `${spread * 1000} ms`)
 })
 
 test('reads the progress SoX and ffplay print', (t) => {
@@ -168,9 +172,9 @@ test('reads the progress SoX and ffplay print', (t) => {
   t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
   // Both players are asked to report progress, or there'd be none to read.
   const [sox, ffplay] = streamPlayers('darwin')
-  t.true(sox?.args(SAMPLE_RATE, 2).includes('-S'))
-  t.false(sox?.args(SAMPLE_RATE, 2).includes('-q'))
-  t.true(ffplay?.args(SAMPLE_RATE, 2).includes('-stats'))
+  t.true(sox?.args(DEFAULT_SAMPLE_RATE, 2).includes('-S'))
+  t.false(sox?.args(DEFAULT_SAMPLE_RATE, 2).includes('-q'))
+  t.true(ffplay?.args(DEFAULT_SAMPLE_RATE, 2).includes('-stats'))
 })
 
 test('SoX keeps a bigger buffer on macOS, where it also feeds the device', (t) => {
@@ -178,7 +182,7 @@ test('SoX keeps a bigger buffer on macOS, where it also feeds the device', (t) =
     const playerArguments =
       streamPlayers(platform)
         .find((player) => player.name === 'sox')
-        ?.args(SAMPLE_RATE, 2) ?? []
+        ?.args(DEFAULT_SAMPLE_RATE, 2) ?? []
     return playerArguments[playerArguments.indexOf('--buffer') + 1]
   }
 
@@ -196,7 +200,7 @@ test('releasing a key fades the note out with no click', (t) => {
   t.true(biggestJump(sink.mono) <= steady + 1e-3)
   // Quiet again once the fade is done.
   const tail = sink.mono.slice(
-    Math.round((0.2 + LEAD + RELEASE_FADE + 0.01) * SAMPLE_RATE)
+    Math.round((0.2 + LEAD + RELEASE_FADE + 0.01) * DEFAULT_SAMPLE_RATE)
   )
   t.true(tail.every((value) => value === 0))
 })
@@ -223,7 +227,7 @@ test('tapping a key and letting go at once leaves no blip', (t) => {
 
 test('says when a note has died away', (t) => {
   const { output, run } = streamOutput(
-    fakeSamples(sine(440, 0.1, SAMPLE_RATE, 0.8))
+    fakeSamples(sine(440, 0.1, DEFAULT_SAMPLE_RATE, 0.8))
   )
   const ended: number[] = []
   output.listen({
@@ -250,7 +254,7 @@ test('notes are got ready one at a time, and a new set replaces the rest', async
     file: (midi) => `/samples/${midi}.wav`,
     sound(midi) {
       asked.push(midi)
-      return sine(440, 0.1, SAMPLE_RATE, 0.8)
+      return sine(440, 0.1, DEFAULT_SAMPLE_RATE, 0.8)
     },
   })
   output.prepare([60, 62, 64])
@@ -560,17 +564,17 @@ test('loads each piano sample once, at the mixing rate', (t) => {
     reads++
     return fs.readFileSync(file)
   })
-  const a4 = library.sound(69, SAMPLE_RATE)
+  const a4 = library.sound(69, DEFAULT_SAMPLE_RATE)
   t.truthy(a4)
-  t.true(a4!.length > SAMPLE_RATE)
-  t.is(library.sound(69, SAMPLE_RATE), a4)
+  t.true(a4!.length > DEFAULT_SAMPLE_RATE)
+  t.is(library.sound(69, DEFAULT_SAMPLE_RATE), a4)
   t.is(reads, 1)
   t.is(library.file(69), path.join(assets, 'A4.wav'))
 })
 
 test('a missing sample is undefined, not a crash', (t) => {
   const library = new SampleLibrary('/nonexistent')
-  t.is(library.sound(60, SAMPLE_RATE), undefined)
+  t.is(library.sound(60, DEFAULT_SAMPLE_RATE), undefined)
 })
 
 test('a loop note is mixed at its frame and fades out from its release', (t) => {
@@ -593,7 +597,7 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   // reaches the player after the limiter's look-ahead.
   const delay = output.stream.renderDelay
   t.is(firstSound(sink.mono), on + delay + 1)
-  const fadeEnd = off + delay + Math.round(RELEASE_FADE * SAMPLE_RATE)
+  const fadeEnd = off + delay + Math.round(RELEASE_FADE * DEFAULT_SAMPLE_RATE)
   t.true(
     sink.mono.slice(off + delay - 200, off + delay).some((value) => value !== 0)
   )
@@ -613,11 +617,11 @@ test('with a release set, a let-go note dies away over that long', (t) => {
   // Still sounding 0.4 seconds on, and gone by 0.7.
   t.true(
     tail
-      .slice(0.4 * SAMPLE_RATE, 0.45 * SAMPLE_RATE)
+      .slice(0.4 * DEFAULT_SAMPLE_RATE, 0.45 * DEFAULT_SAMPLE_RATE)
       .some((value) => Math.abs(value) > 0.01)
   )
   t.is(output.mixer.activeVoices, 0)
-  t.true(tail.slice(-SAMPLE_RATE / 20).every((value) => value === 0))
+  t.true(tail.slice(-DEFAULT_SAMPLE_RATE / 20).every((value) => value === 0))
 })
 
 test('with a release set, a loop note dies away over that long', (t) => {
@@ -638,9 +642,9 @@ test('with a release set, a loop note dies away over that long', (t) => {
 
   run(1.2)
   const delay = output.stream.renderDelay
-  const fadeEnd = off + delay + Math.round(release * SAMPLE_RATE)
+  const fadeEnd = off + delay + Math.round(release * DEFAULT_SAMPLE_RATE)
   // Past the piano's own release, it is still sounding.
-  const late = off + delay + Math.round(0.4 * SAMPLE_RATE)
+  const late = off + delay + Math.round(0.4 * DEFAULT_SAMPLE_RATE)
   t.true(
     sink.mono.slice(late, late + 200).some((value) => Math.abs(value) > 0.01)
   )
@@ -649,7 +653,7 @@ test('with a release set, a loop note dies away over that long', (t) => {
 
 test('loop notes never count as the keys being played', (t) => {
   const { output, run } = streamOutput(
-    fakeSamples(sine(440, 0.05, SAMPLE_RATE, 0.8))
+    fakeSamples(sine(440, 0.05, DEFAULT_SAMPLE_RATE, 0.8))
   )
   const ended: number[] = []
   output.listen({
@@ -763,7 +767,7 @@ test('the click is the one tDrums and tBand play, higher on the bar', (t) => {
 
     run(0.3)
     const start = firstSound(sink.mono) - 1
-    const shared = clickSound(SAMPLE_RATE, accent)
+    const shared = clickSound(DEFAULT_SAMPLE_RATE, accent)
     const heard = sink.mono.slice(start, start + shared.length)
     // The same shape at any level: their correlation is 1.
     let both = 0
@@ -787,7 +791,7 @@ test('closing while a note rings fades it to silence instead of cutting it', (t)
   output.close()
   t.true(sink.finished, 'the player is left to play the fade')
   t.false(sink.closed)
-  const tail = sink.left.slice(-Math.round(0.03 * SAMPLE_RATE))
+  const tail = sink.left.slice(-Math.round(0.03 * DEFAULT_SAMPLE_RATE))
   // A 440 Hz sine at this level moves at most about 0.05 a sample: no
   // jump past that, and silence at the very end.
   t.true(biggestJump(tail) < 0.06, String(biggestJump(tail)))
@@ -890,7 +894,7 @@ test('a key struck with Shift sounds louder, at the level it was struck', (t) =>
         output.scheduleNote({
           midi: 60,
           on: from,
-          off: from + 4000,
+          off: from + Math.round(0.18 * DEFAULT_SAMPLE_RATE),
           velocity: velocity ?? PLAIN_VELOCITY,
         })
       }
@@ -906,9 +910,11 @@ test('a key struck with Shift sounds louder, at the level it was struck', (t) =>
   t.is(peak(PLAIN_VELOCITY), plain)
   const ratio = peak(ACCENT_VELOCITY) / plain
   t.true(Math.abs(ratio - ACCENT_VELOCITY / PLAIN_VELOCITY) < 0.05, `${ratio}`)
-  // The loop plays its notes as loud as they were played.
-  t.is(peak(PLAIN_VELOCITY, true), plain)
-  t.is(peak(ACCENT_VELOCITY, true), peak(ACCENT_VELOCITY))
+  // The loop plays its notes as loud as they were played, to within a
+  // 16-bit step: the note's frames fall on other samples of the sine.
+  const step = 1.5 / 32_768
+  t.true(Math.abs(peak(PLAIN_VELOCITY, true) - plain) < step)
+  t.true(Math.abs(peak(ACCENT_VELOCITY, true) - peak(ACCENT_VELOCITY)) < step)
 })
 
 test('another sound plays its own notes, and an organ note holds until let go', (t) => {
@@ -923,14 +929,16 @@ test('another sound plays its own notes, and an organ note holds until let go', 
   output.noteOn(60)
   // Far past the end of the organ note's samples, it is still sounding.
   run(1.5)
-  const lastSecond = sink.mono.slice(-SAMPLE_RATE)
+  const lastSecond = sink.mono.slice(-DEFAULT_SAMPLE_RATE)
   t.true(lastSecond.some((value) => Math.abs(value) > 0.1))
   t.deepEqual(ended, [])
   const steady = biggestJump(sink.mono)
   output.noteOff(60)
   run(0.3)
   t.true(biggestJump(sink.mono) <= steady + 1e-3)
-  t.true(sink.mono.slice(-SAMPLE_RATE / 10).every((value) => value === 0))
+  t.true(
+    sink.mono.slice(-DEFAULT_SAMPLE_RATE / 10).every((value) => value === 0)
+  )
   t.deepEqual(ended, [60])
 })
 
@@ -943,13 +951,15 @@ test('a pad note dies away slowly after its key comes up', (t) => {
   const from = sink.mono.length
   run(0.6)
   // Half a second after the release it is still fading.
-  t.true(sink.mono.slice(from + SAMPLE_RATE / 2).some((value) => value !== 0))
+  t.true(
+    sink.mono.slice(from + DEFAULT_SAMPLE_RATE / 2).some((value) => value !== 0)
+  )
   run(1)
   t.is(output.mixer.activeVoices, 0)
 })
 
 test('the piano is back to its own samples after another sound', (t) => {
-  const piano = new Float32Array(SAMPLE_RATE).fill(0.25)
+  const piano = new Float32Array(DEFAULT_SAMPLE_RATE).fill(0.25)
   const { sink, output, run } = streamOutput(fakeSamples(piano))
   output.setSound('electric-piano')
   output.setSound('piano')
@@ -965,8 +975,8 @@ test('the piano is back to its own samples after another sound', (t) => {
 test('the loop plays its notes with the sound being played', (t) => {
   const { sink, output, run } = streamOutput()
   output.setSound('organ')
-  const on = 2000
-  const off = 2000 + SAMPLE_RATE
+  const on = Math.round(0.09 * DEFAULT_SAMPLE_RATE)
+  const off = on + DEFAULT_SAMPLE_RATE
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
       output.scheduleNote({
@@ -986,7 +996,11 @@ test('the loop plays its notes with the sound being played', (t) => {
       .slice(off + delay - 500, off + delay)
       .some((value) => value > 0.05)
   )
-  t.true(sink.mono.slice(off + delay + 2000).every((value) => value === 0))
+  t.true(
+    sink.mono
+      .slice(off + delay + Math.round(0.09 * DEFAULT_SAMPLE_RATE))
+      .every((value) => value === 0)
+  )
 })
 
 const sampleSet = (
@@ -999,7 +1013,10 @@ const sampleSet = (
     kind: 'instrument',
     notes: [57],
   })
-  return loadSampleSource('hum', mode, { sampleRate: SAMPLE_RATE, directory })
+  return loadSampleSource('hum', mode, {
+    sampleRate: DEFAULT_SAMPLE_RATE,
+    directory,
+  })
 }
 
 test('the sampled sound plays the set at each key’s pitch, and dies away by itself', (t) => {
@@ -1016,7 +1033,7 @@ test('the sampled sound plays the set at each key’s pitch, and dies away by it
   run(0.2)
   const heard = sink.mono.filter((value) => value !== 0)
   t.true(heard.length > 2000)
-  const pitch = pitchOf(heard.slice(200, 2200), SAMPLE_RATE)
+  const pitch = pitchOf(heard.slice(200, 2200), DEFAULT_SAMPLE_RATE)
   t.true(Math.abs(pitch - 440) < 15)
   // A third of a second at A3 is a sixth of one an octave up: it ends
   // without a release.
@@ -1082,10 +1099,10 @@ test('a set heard in the picker plays once, in place of the last, and stops', (t
       ended.push(midi)
     },
   })
-  output.preview(sine(220, 1, SAMPLE_RATE, 0.5))
+  output.preview(sine(220, 1, DEFAULT_SAMPLE_RATE, 0.5))
   run(0.2)
   t.true(sink.mono.some((value) => value !== 0))
-  output.preview(sine(440, 1, SAMPLE_RATE, 0.5))
+  output.preview(sine(440, 1, DEFAULT_SAMPLE_RATE, 0.5))
   run(0.1)
   // The first has faded out: only the second is still sounding.
   t.is(output.mixer.activeVoices, 1)
@@ -1157,12 +1174,12 @@ test('a loop note plays on its own sound, not the keys’', (t) => {
   const heard = sink.mono.filter((value) => value !== 0)
   t.true(heard.length > 2000)
   const steady = heard.slice(200, 2200)
-  t.true(Math.abs(pitchOf(steady, SAMPLE_RATE) - 440) < 15)
+  t.true(Math.abs(pitchOf(steady, DEFAULT_SAMPLE_RATE) - 440) < 15)
 })
 
 test('a loop note on a set that is not kept plays on the piano', (t) => {
   const { sink, output, run } = streamOutput(
-    fakeSamples(sine(330, 0.5, SAMPLE_RATE, 0.8))
+    fakeSamples(sine(330, 0.5, DEFAULT_SAMPLE_RATE, 0.8))
   )
   output.setSound('organ')
   output.onBlock = (from) => {
@@ -1183,7 +1200,7 @@ test('a loop note on a set that is not kept plays on the piano', (t) => {
   run(0.2)
   const heard = sink.mono.filter((value) => value !== 0)
   const steady = heard.slice(200, 2200)
-  t.true(Math.abs(pitchOf(steady, SAMPLE_RATE) - 330) < 15)
+  t.true(Math.abs(pitchOf(steady, DEFAULT_SAMPLE_RATE) - 330) < 15)
 })
 
 test('loop notes are got ready on their own sounds', async (t) => {

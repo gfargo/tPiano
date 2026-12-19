@@ -15,12 +15,14 @@ import {
   updateSettings,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetReason } from '@gfargo/tsoundkit/undo'
+import { DEFAULT_SAMPLE_RATE, type SampleRate } from './audio/rate.js'
 import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
 import {
   flagName,
   oneOf,
   rollReason,
+  sampleRateReason,
   secondsCheck,
   sliceModeReason,
   slicesReason,
@@ -78,6 +80,7 @@ export const SETTINGS = {
   accentVelocity: 'number',
   exportFolder: ALL_SHARED_SETTINGS.exportFolder,
   release: 'number',
+  sampleRate: 'number',
   layout: 'string',
   theme: 'string',
 } as const
@@ -129,6 +132,11 @@ export type Options = {
   */
   release?: number
   /**
+  The rate tPiano mixes, makes its notes and writes WAV files at, in Hz:
+  22050, 44100 or 48000.
+  */
+  sampleRate: SampleRate
+  /**
   The computer keyboard's layout, so the keys stay in their places.
   */
   layout: Layout
@@ -172,6 +180,7 @@ export const DEFAULT_OPTIONS: Options = {
   mute: false,
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
+  sampleRate: DEFAULT_SAMPLE_RATE,
   layout: 'qwerty',
   theme: 'auto',
 }
@@ -201,6 +210,7 @@ export const SETTING_CHECKS: SettingChecks<typeof SETTINGS> = {
   velocity: wholeNumber(1, 127),
   accentVelocity: wholeNumber(1, 127),
   release: secondsCheck(MAX_RELEASE),
+  sampleRate: sampleRateReason,
   layout: oneOf(LAYOUTS),
   theme: oneOf(THEME_SETTINGS),
 }

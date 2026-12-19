@@ -5,7 +5,7 @@ import { eventually, kittyKey } from '@gfargo/tsoundkit/testing'
 import { renderSized as renderSizedElement } from '@gfargo/tsoundkit/testing/ink'
 import App, { type AppProps } from '../app.js'
 import {
-  SAMPLE_RATE,
+  DEFAULT_SAMPLE_RATE,
   type NoteOutput,
   type OutputEvents,
 } from '../audio/output.js'
@@ -97,7 +97,9 @@ export const recordingOutput = (
       },
       preview(sound: Float32Array | undefined) {
         previews.push(
-          sound ? Math.round(pitchOf(sound, SAMPLE_RATE) / 10) * 10 : 'stop'
+          sound
+            ? Math.round(pitchOf(sound, DEFAULT_SAMPLE_RATE) / 10) * 10
+            : 'stop'
         )
         let loudest = 0
         for (const value of sound ?? []) {

@@ -10,7 +10,7 @@ import {
   kittyKey,
   temporaryFolder,
 } from '@gfargo/tsoundkit/testing'
-import { SAMPLE_RATE } from '../audio/output.js'
+import { DEFAULT_SAMPLE_RATE } from '../audio/output.js'
 import { loadSampleSource } from '../audio/sample-sets.js'
 import { BAR_TICKS } from '../looper.js'
 import {
@@ -106,7 +106,7 @@ test('9 saves a loop played on a sample set as a WAV of the set', async (t) => {
     exportDirectory: directory,
     sound: 'sampled',
     sampled: loadSampleSource('hum', 'pitched', {
-      sampleRate: SAMPLE_RATE,
+      sampleRate: DEFAULT_SAMPLE_RATE,
       directory: sets,
     }),
     lastLoop: {

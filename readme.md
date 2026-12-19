@@ -122,7 +122,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file: if a WAV by that name turns up while it is being written, `9` leaves it and says `… is there already; nothing was saved`. The MIDI file is one pass long, so a DAW can loop it as it is, and in the loop's time (4/4, or 3/4 and so on, see below). Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
-The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later in slices while you keep playing; the message line shows `Writing tpiano-loop.wav… 40%` as it goes, then names both files and where they went. The WAV is written in one step, so a crash never leaves half a file. A loop over 20 minutes long gets the MIDI file only, and `tpiano export` of one says "Too long for a WAV file: 25 minutes, and the most is 20".
+The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at the [`sampleRate`](#sample-rate) tPiano plays at (44,100 Hz unless you set it). The MIDI file is written at once and the WAV a moment later in slices while you keep playing; the message line shows `Writing tpiano-loop.wav… 40%` as it goes, then names both files and where they went. The WAV is written in one step, so a crash never leaves half a file. A loop over 20 minutes long gets the MIDI file only, and `tpiano export` of one says "Too long for a WAV file: 25 minutes, and the most is 20".
 
 #### Exporting from the command line
 
@@ -232,6 +232,7 @@ Run `tpiano --help` for every option and key:
 | `--stream`        | Command that plays raw audio from stdin (see [Sound](#sound))                                               |
 | `--player`        | Command that plays a .wav file, for example `"mpv {file}"`                                                  |
 | `--latency`       | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))                             |
+| `--sample-rate`   | Rate to play and write WAVs at: `22050`, `44100` (default) or `48000` Hz (see [Sample rate](#sample-rate))  |
 | `--calibrate`     | Measure the latency by tapping along to a click, and save it, before the piano starts                       |
 | `--last-loop`     | Open the loop kept from last time straight away                                                             |
 | `--fresh`         | Start without offering the loop kept from last time                                                         |
@@ -283,6 +284,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)                                                                                |
 | `exportFolder`   | Where takes and loop exports are saved: a full path, `~` for your home folder, or a path from the settings file's folder (default: the folder you started tPiano in) |
 | `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)                                                                        |
+| `sampleRate`     | The rate tPiano plays, makes its notes and writes WAV files at: `22050`, `44100` (default) or `48000` Hz, as for `--sample-rate` (see [Sample rate](#sample-rate))   |
 | `layout`         | Your keyboard's layout: `"qwerty"` (default), `"qwertz"`, `"azerty"` or `"dvorak"` (see [Keyboard layouts](#keyboard-layouts))                                       |
 | `theme`          | `"auto"` (default) asks the terminal for its background; `"light"` for a white or pale one, `"dark"` for tPiano's usual colors                                       |
 
@@ -291,6 +293,20 @@ Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win 
 `latency` is the sound player's delay: tPiano records loop notes where you heard the loop, and with `--sync` lines its bars up with the other apps by what you hear, so it needs to know how late the player plays. Without it, tPiano uses the player's usual delay, which is close for most setups.
 
 `release` sets how long every sound's notes take to die away once you let go of the key and the pedal, in place of each sound's own (0.15 seconds for the piano, 1.2 for the pad). The loop plays with it, and so do the WAV files `9` and `tpiano export` write. Leave it out for each sound's own.
+
+#### Sample rate
+
+`sampleRate` (or `--sample-rate`) sets how many samples a second tPiano mixes at: `44100` unless you set it, the rate tDrums, tBand, tBass, tSynth and tFx mix at, or `22050` or `48000`. Any other value is skipped and named on the status line, and `--sample-rate` typed wrong stops tPiano with `--sample-rate must be one of: 22050, 44100, 48000 (Hz)`.
+
+Every note is made at that rate, the piano and the other sounds alike, so the top end is really there rather than stretched from a lower rate. At `22050` nothing above about 10 kHz can play, so tPiano sounds duller: the electric piano loses the bell of its tine above F5, the pad and organ lose their top harmonics, and a sample set recorded at 44.1 or 48 kHz is turned down to 22,050 Hz. The level, length and attack of each note are the same at every rate, and loops are saved in beats, not samples, so a loop plays the same whichever rate you play it back at.
+
+What else it changes:
+
+- **Delay:** a player that is fed a block at a time, as SoX is, holds one more block, which takes half as long at 44.1 kHz: about 46 ms in place of 93 ms.
+- **tFx:** tFx mixes at 44.1 kHz, so at `44100` tPiano's send goes in as it is; at another rate it is converted first.
+- **Making notes:** each note is made the first time it is needed, which takes about twice as long at 44.1 kHz (roughly 10 ms for a piano note). tPiano makes the keys you can reach ahead, while the player starts and again after `Z`/`X` or `V`, so playing isn't held up.
+- **Memory:** each note is kept once made, at twice the size: up to about 90 MB for all 88 piano notes at 44.1 kHz, in place of 45 MB.
+- **WAV files:** `9` and `tpiano export` write at the rate you play at, so a WAV at 44.1 kHz is twice the size.
 
 `playerBuffer` doubles the player's buffer (and the delay it adds) at `2`, and so on up to `4`. ffplay has no buffer to set, so it stays as it is.
 
@@ -364,7 +380,7 @@ tpiano --player "mpv --no-video --really-quiet {file}"
 
 `{file}` also works inside an argument, as in `--input={file}`. Quote a word that holds spaces, the way you would in a shell: `--player "'/Applications/My Player/play' {file}"`. Backslashes are kept as they are, so Windows paths need no quoting unless they hold spaces.
 
-The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again.
+The 88 notes in `assets/piano-sounds` are synthesized by `scripts/generate-notes.mjs`. Each one is built from slightly sharp harmonics, the way real piano strings are tuned, with a short hammer click at the start. Run `yarn generate-notes` to build them again. The files are kept at 22,050 Hz to keep the package small; tPiano makes the same notes afresh at the rate it plays at (see [Sample rate](#sample-rate)), and plays a file you put in a note's place as it is, converted to that rate.
 
 ### Other sounds
 
