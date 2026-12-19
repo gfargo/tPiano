@@ -21,9 +21,9 @@ test('the help takes more pages as the window gets smaller', (t) => {
   t.is(pages(100, 30), 1)
   t.is(pages(80, 24), 2)
   t.is(pages(60, 20), 3)
-  // The keys' long names are cut short, so the smallest window takes six
+  // The keys' long names are cut short, so the smallest window takes seven
   // pages, not eleven.
-  t.is(pages(MIN_COLUMNS, MIN_ROWS), 6)
+  t.is(pages(MIN_COLUMNS, MIN_ROWS), 7)
 })
 
 test('the help says how the pedal works, and notes --sync', (t) => {
@@ -61,6 +61,6 @@ test('the help notes estimated releases, and problems still standing', (t) => {
 })
 
 test('the footer says how to turn the pages only when there are some', (t) => {
-  t.is(helpFooter(1), '? or Esc closes help')
-  t.is(helpFooter(3), 'PgUp PgDn turn pages  ? or Esc closes help')
+  t.is(helpFooter(1, 80), '? or Esc closes help')
+  t.is(helpFooter(3, 80), '↑↓ PgUp PgDn turn pages  ? or Esc closes help')
 })
