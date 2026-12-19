@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/gfargo/tPiano/compare/v0.25.0...v0.25.1) (2026-12-19)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.23.1 ([#143](https://github.com/gfargo/tPiano/issues/143)) ([5b49bd6](https://github.com/gfargo/tPiano/commit/5b49bd6791a519b66fe39c698fe5ae280f67db3d))
+
 ## [0.25.0](https://github.com/gfargo/tPiano/compare/v0.24.0...v0.25.0) (2026-12-18)
 
 
