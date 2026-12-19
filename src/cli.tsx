@@ -10,7 +10,11 @@ import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
-import { keyReleaseHelpText, soundHelpText } from '@gfargo/tsoundkit/help-text'
+import {
+  keyReleaseHelpText,
+  soundHelpText,
+  syncPartnersText,
+} from '@gfargo/tsoundkit/help-text'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { startApp } from '@gfargo/tsoundkit/start'
 import App, { type StartProblem } from './app.js'
@@ -76,9 +80,9 @@ const cli = readFlags(
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
-    --sync         Play in time with tPiano, tDrums, tBand or tBass running
-                   with --sync in another terminal: the loop starts on their
-                   bar and the tempo is shared
+    --sync         Play in time with ${syncPartnersText('tPiano')}
+                   running with --sync in another terminal: the
+                   loop starts on their bar and the tempo is shared
     --no-fx        Don't send to tFx (sends only while tFx is running;
                    --output none still sends, but --calibrate clicks never do)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,

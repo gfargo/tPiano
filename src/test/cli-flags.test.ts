@@ -91,10 +91,10 @@ const bin = fileURLToPath(new URL('../bin.js', import.meta.url))
 
 const helpText = () => runCli(bin, ['--help']).stdout
 
-test('--help names every app --sync plays with, tBass too', (t) => {
+test('--help names the other apps --sync plays with, tSynth too', (t) => {
   const help = helpText()
   const sync = help.slice(help.indexOf('--sync'), help.indexOf('--output'))
-  for (const app of ['tPiano', 'tDrums', 'tBand', 'tBass']) {
+  for (const app of ['tDrums', 'tBand', 'tBass', 'tSynth']) {
     t.true(sync.includes(app), `${app} is named`)
   }
 })
