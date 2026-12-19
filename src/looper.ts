@@ -2,6 +2,7 @@ import { beatsBetween } from '@gfargo/tsoundkit/click'
 import {
   gridTicks,
   nextQuantize,
+  placeInLoop,
   snapLoopNotes,
   snapTick,
   type Quantize,
@@ -836,8 +837,9 @@ export class Looper {
     let tick = this.snap(raw)
     let cycle = 0
     if (this.hasLoop) {
-      cycle = Math.floor(tick / this.loopTicks)
-      tick -= cycle * this.loopTicks
+      const placed = placeInLoop(tick, this.loopTicks)
+      cycle = placed.pass
+      tick = placed.position
     }
 
     // A note snapped back onto a tick this pass has already played would
@@ -1186,7 +1188,9 @@ export class Looper {
   }
 
   private cycleAt(frame: number): number {
-    return this.hasLoop ? Math.floor(this.tickAt(frame) / this.loopTicks) : 0
+    return this.hasLoop
+      ? placeInLoop(this.tickAt(frame), this.loopTicks).pass
+      : 0
   }
 
   private closeFirstLoop(heard: number): void {
@@ -1196,8 +1200,9 @@ export class Looper {
     this.loopTicks = loop
     for (const note of this.recording?.notes ?? []) {
       // Fold notes played before the start or past the end into the loop.
-      note.cycle = Math.floor(note.tick / loop)
-      note.tick = wrap(note.tick, loop)
+      const placed = placeInLoop(note.tick, loop)
+      note.cycle = placed.pass
+      note.tick = placed.position
       note.length = Math.min(note.length, loop)
     }
 
@@ -1323,8 +1328,9 @@ export class Looper {
       return
     }
 
-    note.cycle = Math.floor(note.tick / loop)
-    note.tick = wrap(note.tick, loop)
+    const placed = placeInLoop(note.tick, loop)
+    note.cycle = placed.pass
+    note.tick = placed.position
     note.length = Math.min(note.length, loop)
   }
 
@@ -1365,8 +1371,9 @@ export class Looper {
     const playing =
       loop > 0 && (this.state === 'playing' || this.state === 'overdub')
     const now = this.tickAt(this.engine.frame)
-    const pass = playing ? Math.floor(now / loop) : 0
-    const playhead = now - pass * loop
+    const { position: playhead, pass } = playing
+      ? placeInLoop(now, loop)
+      : { position: now, pass: 0 }
     let moved = 0
     for (const move of moves) {
       const { note } = move

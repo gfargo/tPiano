@@ -932,6 +932,10 @@ export type OpenOutputOptions = {
   */
   latency?: number
   /**
+  How many times longer the stream player's buffer is made, 1 to 4.
+  */
+  playerBuffer?: number
+  /**
   How long notes take to die away after their key comes up, in seconds, in
   place of each sound's own.
   */
@@ -1091,7 +1095,12 @@ export const openOutput = async (
   if (prefer !== undefined && opened.failures.length === 0) {
     const unavailable = unavailablePlayer(prefer, {
       appName: 'tPiano',
-      players: [...streamPlayers(platform, 'tPiano'), ...filePlayers(platform)],
+      players: [
+        ...streamPlayers(platform, 'tPiano', {
+          bufferScale: options.playerBuffer,
+        }),
+        ...filePlayers(platform),
+      ],
       available: isAvailable,
       platform,
     })
@@ -1116,6 +1125,7 @@ const streamChoices = ({
   fileCommand,
   prefer,
   platform,
+  playerBuffer,
 }: OpenOutputOptions): {
   custom: StreamPlayer | undefined
   candidates: StreamPlayer[]
@@ -1130,9 +1140,9 @@ const streamChoices = ({
     custom,
     candidates:
       fileCommand === undefined
-        ? streamPlayers(platform, 'tPiano').filter(
-            (player) => prefer === undefined || player.name === prefer
-          )
+        ? streamPlayers(platform, 'tPiano', {
+            bufferScale: playerBuffer,
+          }).filter((player) => prefer === undefined || player.name === prefer)
         : [],
   }
 }

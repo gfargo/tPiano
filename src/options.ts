@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { parseQuantize, quantizeReason } from '@gfargo/tsoundkit/quantize'
 import {
+  ALL_SHARED_SETTINGS,
   latencyProblem,
   loadSettings,
   mergeOptions,
@@ -59,6 +60,8 @@ shares, and the options that start the piano and the loop.
 */
 export const SETTINGS = {
   ...SHARED_SETTINGS,
+  playerBuffer: ALL_SHARED_SETTINGS.playerBuffer,
+  keys: ALL_SHARED_SETTINGS.keys,
   octave: 'number',
   octaves: 'number',
   tempo: 'number',
@@ -144,6 +147,15 @@ export type Options = {
   The sound player's delay in seconds, in place of tPiano's guess for it.
   */
   latency?: number
+  /**
+  How many times the sound player's buffer is made longer, 1 to 4, for a
+  player that stutters.
+  */
+  playerBuffer?: number
+  /**
+  The keys the user moved shared actions to, by action name.
+  */
+  keys?: Readonly<Record<string, unknown>>
 }
 
 export const DEFAULT_OPTIONS: Options = {
@@ -287,6 +299,7 @@ export const resolveOptions = ({
 }: OptionSources): ResolvedOptions => {
   const { values: fromFile, problems } = loadSettings(file, SETTINGS, {
     checks: FILE_CHECKS,
+    app: 'tPiano',
   })
   const fileProblems = [...problems]
 

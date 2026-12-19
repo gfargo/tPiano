@@ -480,3 +480,19 @@ test('a choice that cannot be saved says why', (t) => {
   t.true(text?.startsWith(`Couldn't save it to ${blocked}: `))
   remove()
 })
+
+test('the settings file takes playerBuffer and keys, and refuses bad ones', (t) => {
+  const good = withFile('{"playerBuffer": 3, "keys": {"record": "Ctrl+R"}}')
+  const resolved = resolveOptions({ flags: {}, file: good.file })
+  t.is(resolved.options.playerBuffer, 3)
+  t.deepEqual(resolved.options.keys, { record: 'Ctrl+R' })
+  t.deepEqual(resolved.fileProblems, [])
+  good.remove()
+
+  const bad = withFile('{"playerBuffer": 9, "keys": "r"}')
+  const refused = resolveOptions({ flags: {}, file: bad.file })
+  t.is(refused.options.playerBuffer, undefined)
+  t.is(refused.options.keys, undefined)
+  t.is(refused.fileProblems.length, 2)
+  bad.remove()
+})

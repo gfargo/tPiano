@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
@@ -102,6 +102,8 @@ test('--help names every setting the settings file takes', (t) => {
     'stream',
     'player',
     'latency',
+    'playerBuffer',
+    'keys',
     'octave',
     'octaves',
     'tempo',
@@ -123,4 +125,24 @@ test('--help names every setting the settings file takes', (t) => {
 
 test('--fx is on unless --no-fx turns it off', (t) => {
   t.true(FLAGS.fx.default)
+})
+
+const run = (...arguments_: string[]) =>
+  spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('../bin.js', import.meta.url)), ...arguments_],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  )
+
+test('a flag typed twice exits 2 with one line', (t) => {
+  const { status, stderr } = run('-t', '100', '-t', '120')
+  t.is(status, 2)
+  t.is(stderr.trim(), '--tempo can be given only once')
+})
+
+test('a flag tPiano does not have exits 2 with one line', (t) => {
+  const { status, stderr } = run('--tmepo', '100')
+  t.is(status, 2)
+  t.is(stderr.trim().split('\n').length, 1)
+  t.regex(stderr, /--tmepo/v)
 })

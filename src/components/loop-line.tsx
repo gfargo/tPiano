@@ -1,7 +1,9 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
+import { actionKeyLabel } from '@gfargo/tsoundkit/keymap'
 import { barWait, barWaitChoices, type BarWait } from '@gfargo/tsoundkit/sync'
 import { firstFitting, textWidth } from '../fit.js'
+import { KEYS } from '../keys.js'
 import type { Looper, LooperState, Quantize } from '../looper.js'
 import { ink } from '../theme.js'
 
@@ -98,7 +100,16 @@ type Shown = {
   wait?: BarWait
 }
 
+/**
+The first key of a shared action as the loop line words it, so a key the
+user moved is the one it names.
+*/
+const keyOf = (action: 'record' | 'playStop'): string =>
+  actionKeyLabel(KEYS, action, { first: true })
+
 const stateShown = (view: LoopView): Shown => {
+  const record = keyOf('record')
+  const playStop = keyOf('playStop')
   const where = `${progress(view.position)} ${view.bar}.${view.beat}`
   switch (view.state) {
     case 'stopped': {
@@ -107,9 +118,9 @@ const stateShown = (view: LoopView): Shown => {
             mark: '■',
             text: `loop stopped  ${plural(view.bars, 'bar')}`,
             size: plural(view.layers, 'layer'),
-            hint: 'Space plays',
+            hint: `${playStop} plays`,
           }
-        : { mark: '○', text: 'loop', hint: 'Enter records' }
+        : { mark: '○', text: 'loop', hint: `${record} records` }
     }
 
     case 'armed': {
@@ -127,8 +138,8 @@ const stateShown = (view: LoopView): Shown => {
         mark: '●',
         color: 'red',
         text: `recording bar ${view.recordedBars}`,
-        hint: `Enter closes at ${plural(view.closingBars, 'bar')}`,
-        shortHint: 'Enter closes',
+        hint: `${record} closes at ${plural(view.closingBars, 'bar')}`,
+        shortHint: `${record} closes`,
       }
     }
 
@@ -138,7 +149,7 @@ const stateShown = (view: LoopView): Shown => {
         color: 'green',
         text: `${where}  ${plural(view.bars, 'bar')}`,
         size: plural(view.layers, 'layer'),
-        hint: 'Enter overdubs',
+        hint: `${record} overdubs`,
       }
     }
 
@@ -148,8 +159,8 @@ const stateShown = (view: LoopView): Shown => {
         color: 'red',
         text: `${where}  ${plural(view.bars, 'bar')}`,
         size: plural(view.layers, 'layer'),
-        hint: 'Enter stops recording',
-        shortHint: 'Enter stops',
+        hint: `${record} stops recording`,
+        shortHint: `${record} stops`,
       }
     }
   }
