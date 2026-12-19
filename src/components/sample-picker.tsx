@@ -7,10 +7,12 @@ import { SetPicker as SetPickerView } from '@gfargo/tsoundkit/set-picker'
 import { firstFitting } from '../fit.js'
 import {
   loadSampleSource,
+  loadSampleSourceAsync,
   SAMPLE_MODES,
   SET_LEVEL,
   type SampleMode,
   type SampleSource,
+  type SetWorker,
 } from '../audio/sample-sets.js'
 import { ink } from '../theme.js'
 
@@ -115,6 +117,11 @@ export type SamplePickerOptions = {
   Without it, moving plays nothing.
   */
   readonly preview?: (sound: Float32Array | undefined) => void
+  /**
+  Reads a chosen set off the main thread, so a loop playing meanwhile never
+  drops out. Without it the set is read as Enter is pressed.
+  */
+  readonly worker?: SetWorker | undefined
 }
 
 /**
@@ -170,6 +177,45 @@ export const chooseSet = (
 }
 
 /**
+`chooseSet` with the set read on `worker`. The picker stays open while it
+reads, says so on the status line, and the keys and sound go on meanwhile.
+Resolves undefined when it can't be played (its row says why) or when
+`signal` cancelled it, as choosing another set does.
+*/
+export const chooseSetAsync = async (
+  picker: SetPicker<SampleMode>,
+  name: string,
+  mode: SampleMode,
+  sampleRate: number,
+  worker: SetWorker,
+  signal?: AbortSignal
+): Promise<SampleSource | undefined> => {
+  const directory = picker.state?.directory
+  const loaded = await loadSampleSourceAsync(
+    worker,
+    name,
+    mode,
+    { sampleRate, ...(directory !== undefined && { directory }) },
+    signal
+  )
+  if (!loaded.ok) {
+    if (loaded.reason !== 'cancelled' && picker.isOpen) {
+      picker.failed(name, loaded.error)
+    }
+
+    return undefined
+  }
+
+  // Closed while it was read: nothing was asked for any more.
+  if (!picker.isOpen || signal?.aborted) {
+    return undefined
+  }
+
+  picker.close()
+  return loaded.value
+}
+
+/**
 The picker's state and keys. While it's open it takes the keys given to
 `input`; Enter loads the marked set and closes it, or marks why the set
 can't play and stays open for another. Moving to a set plays its preview
@@ -183,6 +229,7 @@ export const useSamplePicker = ({
   onChosen,
   say,
   preview,
+  worker,
 }: SamplePickerOptions) => {
   const [state, setState] = useState<PickerState | undefined>()
   // The picker is made once; it plays previews through the newest
@@ -191,6 +238,8 @@ export const useSamplePicker = ({
   useEffect(() => {
     previewRef.current = preview
   })
+  // The set being read on the worker, cancelled by the next pick or Esc.
+  const readingRef = useRef<AbortController | undefined>(undefined)
   // Made at the first key, as nothing drawn needs it before then.
   const pickerRef = useRef<SetPicker<SampleMode> | undefined>(undefined)
   const picker = (): SetPicker<SampleMode> => {
@@ -230,7 +279,38 @@ export const useSamplePicker = ({
     },
     input(input: string, key: Key) {
       const step = picker().key(normalizeKey(input, key))
+      if (step.kind === 'close') {
+        readingRef.current?.abort()
+      }
+
       if (step.kind !== 'choose') {
+        return
+      }
+
+      if (worker !== undefined) {
+        // Enter again, on this set or another, takes the place of this one.
+        readingRef.current?.abort()
+        const controller = new AbortController()
+        readingRef.current = controller
+        say(`Loading ${step.set.name}…`)
+        void chooseSetAsync(
+          picker(),
+          step.set.name,
+          step.mode ?? SAMPLE_MODES[0],
+          sampleRate,
+          worker,
+          controller.signal
+        ).then((source) => {
+          if (readingRef.current === controller) {
+            readingRef.current = undefined
+          }
+
+          if (source !== undefined) {
+            onChosen(source)
+          } else if (!controller.signal.aborted) {
+            say(undefined)
+          }
+        })
         return
       }
 

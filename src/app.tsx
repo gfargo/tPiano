@@ -62,6 +62,7 @@ import {
   playedText,
   type SampleMode,
   type SampleSource,
+  type SetWorker,
 } from './audio/sample-sets.js'
 import {
   RINGS_OUT,
@@ -226,6 +227,11 @@ export type AppProps = {
   shares.
   */
   readonly sampleDirectory?: string
+  /**
+  Reads a sample set picked with ` off the main thread. Without it the set
+  is read as Enter is pressed.
+  */
+  readonly audioWorker?: SetWorker
   /**
   Keeps a sample set picked with `, and how it plays. Returns why it
   couldn't, if it couldn't.
@@ -399,6 +405,7 @@ export default function App({
   onSoundChange,
   sampled: initialSampled,
   sampleDirectory,
+  audioWorker,
   onSampledChange,
   onClosed,
 }: AppProps) {
@@ -1039,6 +1046,7 @@ export default function App({
     preview(heard) {
       output.preview?.(heard)
     },
+    worker: audioWorker,
   })
 
   // ` opens the sample sets, on the one playing now.

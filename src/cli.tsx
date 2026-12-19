@@ -17,6 +17,7 @@ import {
 } from '@gfargo/tsoundkit/help-text'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { startApp } from '@gfargo/tsoundkit/start'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
@@ -80,7 +81,7 @@ const cli = readFlags(
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
-    --sync         Play in time with ${syncPartnersText('tPiano')}
+    --sync         Play in time with ${syncPartnersText('tPiano', { self: true })}
                    running with --sync in another terminal: the
                    loop starts on their bar and the tempo is shared
     --no-fx        Don't send to tFx (sends only while tFx is running;
@@ -395,6 +396,11 @@ if (sound === 'sampled') {
   synthNote(sound, 60, SAMPLE_RATE)
 }
 
+// Sets picked with ` are read on a thread of their own, started now so the
+// first pick doesn't wait for it. startApp stops it on the way out.
+const audioWorker = createAudioWorker()
+audioWorker.warm()
+
 const prefer = options.output
 const openSound = async (latency: number | undefined) =>
   openOutput(samples, {
@@ -564,6 +570,7 @@ await startApp(
     sound={sound}
     sampled={sampled}
     sampleDirectory={slicesFolder}
+    audioWorker={audioWorker}
     lastLoop={lastLoop}
     openLastLoop={openLastLoop}
     loopSets={lastLoopSets.sets}
