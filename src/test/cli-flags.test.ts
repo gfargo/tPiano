@@ -127,10 +127,10 @@ test('--fx is on unless --no-fx turns it off', (t) => {
   t.true(FLAGS.fx.default)
 })
 
-const run = (...args: string[]) =>
+const run = (...arguments_: string[]) =>
   spawnSync(
     process.execPath,
-    [fileURLToPath(new URL('../bin.js', import.meta.url)), ...args],
+    [fileURLToPath(new URL('../bin.js', import.meta.url)), ...arguments_],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
   )
 
