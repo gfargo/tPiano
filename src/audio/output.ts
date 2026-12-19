@@ -1,21 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { clearImmediate, setImmediate } from 'node:timers'
 import { clickSounds } from '@gfargo/tsoundkit/click'
-import { FxSend, type FxSendOptions } from '@gfargo/tsoundkit/fx-link'
+import type { FxSend, FxSendOptions } from '@gfargo/tsoundkit/fx-link'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import type { SoundState } from '@gfargo/tsoundkit/header'
 import {
-  filePlayers,
-  isOnPath,
-  parseFilePlayer,
-  parseStreamPlayer,
-  streamPlayers,
-  unavailablePlayer,
-  type FilePlayer,
-  type StreamPlayer,
-} from '@gfargo/tsoundkit/players'
+  openOutput as openAppOutput,
+  type AppOutput,
+} from '@gfargo/tsoundkit/output'
+import type { FilePlayer } from '@gfargo/tsoundkit/players'
 import {
-  AudioStream,
-  openStream,
+  type AudioStream,
   realClock,
   type Clock,
   type LaunchPlayer,
@@ -202,6 +197,10 @@ export type NoteOutput = {
   readonly kind: 'stream' | 'file' | 'silent'
   readonly name: string
   /**
+  How the sound stands, for the header's sound part.
+  */
+  readonly soundState?: SoundState
+  /**
   Whether `noteOff` can stop a note. A file player can only let it ring out.
   */
   readonly canDamp: boolean
@@ -377,6 +376,10 @@ export type StreamOutputOptions = {
   none` is, yet notes are still mixed so they can go to tFx.
   */
   silent?: boolean
+  /**
+  The output tSoundKit opened, which says how the sound stands.
+  */
+  opened?: AppOutput
 }
 
 /**
@@ -406,6 +409,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   private readonly clock: Clock
   private readonly release: number | undefined
   private readonly fx: FxGate | undefined
+  private readonly opened: AppOutput | undefined
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -433,6 +437,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.release = options.release
     this.kind = options.silent ? 'silent' : 'stream'
     this.fx = options.fx
+    this.opened = options.opened
     if (this.fx) {
       this.fx.heardFrame = () => this.stream.heardFrame()
     }
@@ -451,6 +456,16 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   */
   get name(): string {
     return this.soundStopped ? 'stopped' : this.stream.name
+  }
+
+  /**
+  How the sound stands, for the header: `failed` once every player stopped.
+  */
+  get soundState(): SoundState {
+    return (
+      this.opened?.sound ??
+      (this.kind === 'silent' ? { off: true } : { player: this.name })
+    )
   }
 
   get sampleRate(): number {
@@ -783,6 +798,13 @@ export class FileOutput implements NoteOutput {
   readonly kind = 'file'
   readonly canDamp = false
   readonly name: string
+  /**
+  A player that plays a file for each note starts them late.
+  */
+  get soundState(): SoundState {
+    return { player: this.name, looseTiming: true }
+  }
+
   private readonly listener = new Listener()
   private readonly running = new Set<{ midi: number; child: ChildProcess }>()
   private readonly maxProcesses: number
@@ -883,14 +905,25 @@ export class SilentOutput implements NoteOutput {
   Why no player plays, when one was asked for or tried and failed.
   */
   readonly reason: string | undefined
+  /**
+  How the sound stands: off on purpose, no player found, or players tried
+  that didn't start.
+  */
+  readonly soundState: SoundState
 
   constructor({
     off = false,
     reason,
-  }: { off?: boolean; reason?: string } = {}) {
+    failed = false,
+  }: { off?: boolean; reason?: string; failed?: boolean } = {}) {
     this.name = off ? 'off' : 'none'
     // No problems is no reason.
     this.reason = reason === '' ? undefined : reason
+    this.soundState = off
+      ? { off: true }
+      : failed
+        ? { failed: true }
+        : { noPlayer: true }
   }
 
   listen(_events: OutputEvents): () => void {
@@ -965,54 +998,6 @@ export type OpenedOutput = {
   problems: string[]
 }
 
-const fxSendFor = (
-  mixer: Mixer,
-  options: OpenOutputOptions
-): FxGate | undefined =>
-  options.fx
-    ? new FxGate(
-        mixer,
-        new FxSend(mixer, {
-          app: 'tpiano',
-          sampleRate: SAMPLE_RATE,
-          channels: CHANNELS,
-          sink: options.fxSink,
-        })
-      )
-    : undefined
-
-/**
-The output for `--output none` while sending to tFx: the mixer runs on the
-clock with no player, and goes out through the send. Nothing is heard.
-*/
-const silentFxOutput = (
-  samples: NoteSamples,
-  options: OpenOutputOptions
-): StreamOutput => {
-  const mixer = new Mixer(SAMPLE_RATE)
-  const fx = fxSendFor(mixer, options)!
-  const stream = new AudioStream({
-    renderer: fx,
-    sampleRate: SAMPLE_RATE,
-    channels: CHANNELS,
-    name: 'off',
-    sink: undefined,
-    sinkLatency: 0,
-    lead: LEAD,
-    clock: options.clock,
-    timers: options.timers,
-  })
-  return new StreamOutput({
-    samples,
-    mixer,
-    stream,
-    clock: options.clock,
-    release: options.release,
-    fx,
-    silent: true,
-  })
-}
-
 /**
 Find the best way to make sound on this machine: a stream player if one is
 installed and starts, then a file player, then silence.
@@ -1021,156 +1006,73 @@ export const openOutput = async (
   samples: NoteSamples,
   options: OpenOutputOptions = {}
 ): Promise<OpenedOutput> => {
-  const problems: string[] = []
-  const { prefer, platform } = options
-  if (prefer === 'none' || prefer === 'off') {
-    // Sound is off, but tFx can still hear the keys.
-    return {
-      output: options.fx
-        ? silentFxOutput(samples, options)
-        : new SilentOutput({ off: true }),
-      problems,
-    }
-  }
-
-  const { custom, candidates: streamCandidates } = streamChoices(options)
-  const isAvailable =
-    options.available ??
-    ((player: { command: string }) => isOnPath(player.command))
   // One output for the whole session: if its player quits later, the sound
   // moves to another without the notes or the loop losing time.
   const mixer = new Mixer(SAMPLE_RATE)
   // The live stream is the only place the sound goes to tFx: the mixer is
   // rendered through the send, which returns its audio untouched. Export, the
   // file player and silence never send.
-  const fx = fxSendFor(mixer, options)
-  let output: StreamOutput | undefined
-  const opened = await openStream({
+  let gate: FxGate | undefined
+  const opened = await openAppOutput<FileOutput>(mixer, {
     appName: 'tPiano',
-    renderer: fx ?? mixer,
     sampleRate: SAMPLE_RATE,
     channels: CHANNELS,
     lead: LEAD,
-    playerLatency: options.latency,
-    players: streamCandidates,
-    available: isAvailable,
+    prefer: options.prefer,
+    stream: options.streamCommand,
+    latency: options.latency,
+    playerBuffer: options.playerBuffer,
+    platform: options.platform,
+    available: options.available,
     launch: options.launch,
     clock: options.clock,
     timers: options.timers,
-    onChange(name, message) {
-      output?.playerChanged(name, message)
+    fx: options.fx === true && {
+      app: 'tpiano',
+      sink: options.fxSink,
+      wrap(send) {
+        gate = new FxGate(mixer, send)
+        return gate
+      },
+    },
+    files: {
+      command: options.fileCommand,
+      open: (player) => new FileOutput(player, samples),
     },
   })
-  if (custom && opened.unavailable.includes(custom.name)) {
-    problems.push(`Couldn't find ${custom.command}`)
+  const { problems } = opened
+  if (opened.kind === 'file') {
+    return { output: opened.output, problems }
   }
 
-  problems.push(
-    ...opened.failures.map(
-      ({ player, reason }) => `${player} didn't start: ${reason}`
-    )
-  )
-  if (opened.stream) {
-    output = new StreamOutput({
-      samples,
-      mixer,
-      stream: opened.stream,
-      clock: options.clock,
-      release: options.release,
-      fx,
-    })
-    return { output, problems }
-  }
-
-  // No stream opened, so there's nothing to send.
-  fx?.close()
-
-  const filePlayer = findFilePlayer(options, isAvailable, problems)
-  if (filePlayer) {
-    return { output: new FileOutput(filePlayer, samples), problems }
-  }
-
-  // A player asked for by name that was never tried: say whether it is
-  // missing or not one tPiano knows.
-  if (prefer !== undefined && opened.failures.length === 0) {
-    const unavailable = unavailablePlayer(prefer, {
-      appName: 'tPiano',
-      players: [
-        ...streamPlayers(platform, 'tPiano', {
-          bufferScale: options.playerBuffer,
-        }),
-        ...filePlayers(platform),
-      ],
-      available: isAvailable,
-      platform,
-    })
-    if (unavailable !== undefined) {
-      problems.push(unavailable)
+  const app = opened.output
+  // Sound is off, but tFx can still hear the keys. Without tFx, or with no
+  // player found, there is nothing to mix.
+  if (app.kind === 'silent' && (gate === undefined || !app.off)) {
+    app.close()
+    return {
+      output: new SilentOutput(
+        app.off
+          ? { off: true }
+          : { reason: problems.join('; '), failed: app.sound.failed }
+      ),
+      problems,
     }
   }
 
-  return {
-    output: new SilentOutput({ reason: problems.join('; ') }),
-    problems,
-  }
-}
-
-/**
-The stream players to try, best first: the --stream command alone, or,
-without a --player command, those on this platform, only the one --output
-names if it names one.
-*/
-const streamChoices = ({
-  streamCommand,
-  fileCommand,
-  prefer,
-  platform,
-  playerBuffer,
-}: OpenOutputOptions): {
-  custom: StreamPlayer | undefined
-  candidates: StreamPlayer[]
-} => {
-  const custom =
-    streamCommand === undefined ? undefined : parseStreamPlayer(streamCommand)
-  if (custom) {
-    return { custom, candidates: [custom] }
+  const output = new StreamOutput({
+    samples,
+    mixer,
+    stream: app.stream,
+    clock: options.clock,
+    release: options.release,
+    fx: gate,
+    silent: app.kind === 'silent',
+    opened: app,
+  })
+  app.onChange = (name, message) => {
+    output.playerChanged(name, message)
   }
 
-  return {
-    custom,
-    candidates:
-      fileCommand === undefined
-        ? streamPlayers(platform, 'tPiano', {
-            bufferScale: playerBuffer,
-          }).filter((player) => prefer === undefined || player.name === prefer)
-        : [],
-  }
-}
-
-/**
-The first file player that's installed: the --player command alone, or,
-without a --stream command, those on this platform, only the one --output
-names if it names one. A --player command that can't be found is added to
-`problems`.
-*/
-const findFilePlayer = (
-  { fileCommand, streamCommand, prefer, platform }: OpenOutputOptions,
-  isAvailable: (player: { name: string; command: string }) => boolean,
-  problems: string[]
-): FilePlayer | undefined => {
-  const custom =
-    fileCommand === undefined ? undefined : parseFilePlayer(fileCommand)
-  const candidates = custom
-    ? [custom]
-    : streamCommand === undefined
-      ? filePlayers(platform).filter(
-          (player) => prefer === undefined || player.name === prefer
-        )
-      : []
-  const found = candidates.find((player) => isAvailable(player))
-  if (custom && !found) {
-    problems.push(`Couldn't find ${custom.command}`)
-  }
-
-  return found
+  return { output, problems }
 }

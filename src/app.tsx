@@ -1876,7 +1876,7 @@ type HeaderOptions = {
   /**
   The player, which the header names only when something is wrong with it.
   */
-  readonly output: Pick<NoteOutput, 'kind' | 'name'>
+  readonly output: Pick<NoteOutput, 'kind' | 'name' | 'soundState'>
   /**
   What tFx says of tPiano's strip while it is linked.
   */
@@ -1926,14 +1926,10 @@ export const pianoHeader = ({
             shorten: 4,
           }),
     soundPart({
-      player: output.name,
+      ...output.soundState,
       // Without sound tPiano is muted from the start, which is no news,
       // unless it still sends to tFx.
       muted: muted && (output.kind !== 'silent' || sends),
-      off: output.kind === 'silent' && output.name === 'off',
-      noPlayer: output.kind === 'silent' && output.name !== 'off',
-      // A player that plays a file for each note starts them late.
-      looseTiming: output.kind === 'file',
     }),
     // The sound part shows off before muted, but with sound off a mute still
     // stops what goes to tFx, so say both.

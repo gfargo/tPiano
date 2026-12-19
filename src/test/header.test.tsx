@@ -80,12 +80,29 @@ test('the header shows only what is unusual', (t) => {
 })
 
 test('the header never leaves out a sound problem', (t) => {
-  const none = { kind: 'silent', name: 'none' } as const
-  const off = { kind: 'silent', name: 'off' } as const
+  const none = {
+    kind: 'silent',
+    name: 'none',
+    soundState: { noPlayer: true },
+  } as const
+  const off = {
+    kind: 'silent',
+    name: 'off',
+    soundState: { off: true },
+  } as const
   t.is(line({ output: none }, 80), 'tPiano  octave 4  sound: no player')
   t.is(line({ output: off }, 80), 'tPiano  octave 4  sound: off')
   t.is(
-    line({ output: { kind: 'file', name: 'afplay' } }, 80),
+    line(
+      {
+        output: {
+          kind: 'file',
+          name: 'afplay',
+          soundState: { player: 'afplay', looseTiming: true },
+        },
+      },
+      80
+    ),
     'tPiano  octave 4  sound: afplay (loose timing)'
   )
   // The title goes, and then the problem takes its short form, before it
@@ -101,6 +118,15 @@ test('the header never leaves out a sound problem', (t) => {
     'tPiano  octave 4  sound: off  muted'
   )
   t.is(line({ output: off, muted: true }, 80), 'tPiano  octave 4  sound: off')
+})
+
+test('the header says sound failed when every player tried did not start', (t) => {
+  const failed = {
+    kind: 'silent',
+    name: 'none',
+    soundState: { failed: true },
+  } as const
+  t.is(line({ output: failed }, 80), 'tPiano  octave 4  sound: failed')
 })
 
 test('a narrow header shortens the sound, then drops the title', (t) => {

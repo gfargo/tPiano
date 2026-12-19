@@ -411,11 +411,26 @@ test('finding no player is told apart from turning sound off', (t) => {
   t.is(new SilentOutput({ off: true }).name, 'off')
 })
 
-test('a stream player that quits at once is reported', async (t) => {
+test('the output says how the sound stands for the header', async (t) => {
+  t.deepEqual(new SilentOutput({ off: true }).soundState, { off: true })
+  t.deepEqual(new SilentOutput().soundState, { noPlayer: true })
+  t.deepEqual(new SilentOutput({ failed: true }).soundState, { failed: true })
+  const off = await openOutput(fakeSamples(), { prefer: 'none' })
+  t.deepEqual(off.output.soundState, { off: true })
+  const none = await openOutput(fakeSamples(), {
+    prefer: 'afplay',
+    platform: 'darwin',
+    available: () => false,
+  })
+  t.deepEqual(none.output.soundState, { noPlayer: true })
+})
+
+test('a stream player that quits at once is reported, and the sound has failed', async (t) => {
   const { output, problems } = await openOutput(fakeSamples(), {
     streamCommand: 'false',
   })
   t.is(output.kind, 'silent')
+  t.deepEqual(output.soundState, { failed: true })
   t.is(problems.length, 1)
   t.regex(problems[0]!, /^false didn't start: /v)
 })
