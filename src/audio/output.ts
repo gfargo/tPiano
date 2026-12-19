@@ -18,6 +18,7 @@ import {
   type Timers,
 } from '@gfargo/tsoundkit/stream'
 import { resample } from '@gfargo/tsoundkit/wav'
+import type { ScheduledNote } from '@gfargo/tsoundkit/looper'
 import type { LoopEngine } from '../looper.js'
 import { PLAIN_VELOCITY } from '../notes.js'
 import { CHANNELS, Mixer } from './mixer.js'
@@ -627,15 +628,14 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.preparing = setImmediate(next)
   }
 
-  // As tSoundKit's loop engine has it.
-  // eslint-disable-next-line max-params
-  scheduleNote(
-    midi: number,
-    on: number,
-    off: number,
-    velocity: number,
-    sound?: NoteSound
-  ): void {
+  // As tSoundKit's loop engine has it, in its object form.
+  scheduleNote({
+    midi,
+    on,
+    off,
+    velocity,
+    sound,
+  }: ScheduledNote<NoteSound>): void {
     const played = this.playedFor(sound)
     const note = this.soundOf(played, midi)
     if (!note) {

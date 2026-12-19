@@ -9,7 +9,7 @@ import {
 import type { FrameClock } from '../audio/output.js'
 import { BAR_TICKS, Looper, MAX_TEMPO, MIN_TEMPO, PPQ } from '../looper.js'
 import { LoopSync, SYNC_APP } from '../sync.js'
-import { FakeEngine, FakeLink, LINK_START } from './helpers.js'
+import { FakeEngine, fakeLink, LINK_START } from './helpers.js'
 
 /**
 The fake engine runs at 9600 frames a second: at 60 bpm a beat is 9600
@@ -36,7 +36,7 @@ const setup = (
 ) => {
   const engine = new FakeEngine()
   const looper = new Looper(engine, { tempo })
-  const link = new FakeLink(role, grid)
+  const link = fakeLink(role, grid)
   const clock = fakeClock()
   const remote: string[] = []
   const follower = new SyncFollower(link, {
@@ -171,7 +171,7 @@ test('playing a loop again starts on the next grid bar', (t) => {
 
 test("another app's tempo is taken without being passed back", (t) => {
   const { looper, link, remote } = setup('follower')
-  link.change(72, 'tdrums')
+  link.changeTempo(72, 'tdrums')
   t.is(looper.tempo, 72)
   t.deepEqual(link.tempos, [])
   t.deepEqual(remote, ['tdrums set the tempo to 72 BPM'])
@@ -196,7 +196,7 @@ test('after a tempo change the bars come back onto the grid', (t) => {
   const loopStart = recordOnGrid(engine, looper)
   engine.advanceTo(loopStart + 2 * BAR + BEAT)
   // The leader changed it a little before tPiano heard about it.
-  link.change(90, 'tdrums', clock.heardAt(engine.frame) - 0.2)
+  link.changeTempo(90, 'tdrums', clock.heardAt(engine.frame) - 0.2)
   engine.clicks = []
   engine.notes = []
   const from = clock.heardAt(engine.frame)
@@ -343,7 +343,7 @@ test('without a grid, play starts at once and never counts down', (t) => {
 
 test('a tempo tPiano cannot play is said, and tPiano stays out of time', (t) => {
   const { looper, link, remote } = setup('follower')
-  link.change(300, 'tdrums')
+  link.changeTempo(300, 'tdrums')
   t.is(looper.tempo, 240)
   t.deepEqual(remote, [
     "The others play at 300 BPM; tPiano goes from 40 to 240, so it can't keep in time",

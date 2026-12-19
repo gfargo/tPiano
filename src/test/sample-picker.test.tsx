@@ -1,11 +1,18 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import type { Key } from 'ink'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { listSampleSets } from '@gfargo/tsoundkit/sample-sets'
 import { readSliceManifest } from '@gfargo/tsoundkit/slices'
+import {
+  delay,
+  eventually,
+  inkKey,
+  kittyKey,
+  peakOf,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import {
   loadSampleSource,
   SET_LEVEL,
@@ -18,8 +25,6 @@ import {
   type PickerState,
 } from '../components/sample-picker.js'
 import {
-  delay,
-  eventually,
   reading,
   recordingOutput,
   renderApp,
@@ -27,52 +32,17 @@ import {
 } from './app-helpers.js'
 import { saveTestSet } from './helpers.js'
 
-const noKey: Key = {
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-}
-
-const ENTER = '\u{1B}[13u'
-const TAB = '\u{1B}[9u'
-const ESCAPE = '\u{1B}[27u'
+const ENTER = kittyKey('Enter')
+const TAB = kittyKey('Tab')
+const ESCAPE = kittyKey('Escape')
 const DOWN = '\u{1B}[B'
 const UP = '\u{1B}[A'
 const BACKTICK = '`'
-const BACKTICK_DOWN = '\u{1B}[96u'
-const BACKTICK_UP = '\u{1B}[96;1:3u'
-
-const peak = (sound: Float32Array | undefined): number => {
-  let loudest = 0
-  for (const value of sound ?? []) {
-    loudest = Math.max(loudest, Math.abs(value))
-  }
-
-  return loudest
-}
+const BACKTICK_DOWN = kittyKey('`')
+const BACKTICK_UP = kittyKey('`', 'release')
 
 const setsFolder = (t: { teardown: (function_: () => void) => void }) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-picker-'))
-  t.teardown(() => {
-    fs.rmSync(directory, { recursive: true, force: true })
-  })
+  const directory = temporaryFolder('tpiano-picker-', t)
   return directory
 }
 
@@ -212,7 +182,7 @@ test('the picker opens on the set playing, and Esc or ` closes it', async (t) =>
   t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
   // Held, ` opens it once; pressed again, it closes it.
   stdin.write(BACKTICK_DOWN)
-  stdin.write('\u{1B}[96;1:2u')
+  stdin.write(kittyKey('`', 'repeat'))
   stdin.write(BACKTICK_UP)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
   await delay(50)
@@ -343,13 +313,13 @@ test('the picker takes the note keys, but a note held when it opened still lets 
     sampleDirectory: withSets(t),
   })
   t.true(await reportReleases(stdin))
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   t.true(await eventually(() => events.includes('on 60')))
   stdin.write(BACKTICK_DOWN)
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   t.true(await eventually(() => events.includes('off 60')))
-  stdin.write('\u{1B}[100u') // D down, in the picker
+  stdin.write(kittyKey('d')) // D down, in the picker
   await delay(50)
   t.false(events.includes('on 64'))
   unmount()
@@ -466,7 +436,7 @@ const pianoPicker = (directory: string) => {
     },
   })
   const press = (input: string, key: Partial<Key> = {}) =>
-    picker.key(normalizeKey(input, { ...noKey, ...key }))
+    picker.key(normalizeKey(input, inkKey(key)))
   return { picker, previews, states, press }
 }
 
@@ -516,17 +486,17 @@ test('a set moved to previews as loud as it plays once loaded (#114)', async (t)
     sampleRate: SAMPLE_RATE,
     directory,
   })
-  const played = peak(loaded.instrument.soundFor(60))
-  t.true(Math.abs(peak(preview) - played) < 0.005, `${peak(preview)}`)
+  const played = peakOf(loaded.instrument.soundFor(60))
+  t.true(Math.abs(peakOf(preview) - played) < 0.005, `${peakOf(preview)}`)
   // Levelled from the loud second slice. Levelled from the quiet first one
   // alone, as before, it previewed at the set's level, 16 times as loud.
   t.true(Math.abs(played - (0.05 * SET_LEVEL.level) / 0.8) < 0.003)
-  t.true(peak(preview) < SET_LEVEL.level / 4)
+  t.true(peakOf(preview) < SET_LEVEL.level / 4)
   // A set of one level, the one before it, previews at the set's level.
   press('', { upArrow: true })
   const heard = () => previews.filter((each) => each !== undefined).length
   t.true(await eventually(() => heard() === 2))
-  const level = peak(previews.at(-1))
+  const level = peakOf(previews.at(-1))
   t.true(Math.abs(level - SET_LEVEL.level) < 0.02)
 })
 
@@ -582,7 +552,7 @@ test('in the piano, a set moved to is heard at the loaded level', async (t) => {
     sampleRate: SAMPLE_RATE,
     directory,
   })
-  const played = peak(loaded.instrument.soundFor(60))
+  const played = peakOf(loaded.instrument.soundFor(60))
   t.true(Math.abs(previewPeaks.at(-1)! - played) < 0.005)
   unmount()
 })

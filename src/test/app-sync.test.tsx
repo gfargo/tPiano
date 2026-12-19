@@ -1,42 +1,21 @@
 import test from 'ava'
+import { delay, eventually, kittyKey, shows } from '@gfargo/tsoundkit/testing'
 import { offerText, type AppProps } from '../app.js'
 import { type KeptLoop } from '../loop-file.js'
 import { BAR_TICKS, type Looper } from '../looper.js'
 import {
   LAST_LOOP,
-  delay,
-  eventually,
   fakeLoopEngine,
   reading,
   recordingOutput,
   renderApp,
 } from './app-helpers.js'
-import { FakeLink, LINK_START } from './helpers.js'
-
-/**
-Waits up to a second for the screen to show `text`: a busy test run can
-take longer than a fixed delay to redraw.
-*/
-const shows = async (
-  lastFrame: () => string | undefined,
-  text: string
-): Promise<boolean> => {
-  for (let tries = 0; tries < 50; tries++) {
-    if (lastFrame()?.includes(text)) {
-      return true
-    }
-
-    // eslint-disable-next-line no-await-in-loop
-    await delay(20)
-  }
-
-  return false
-}
+import { fakeLink, LINK_START } from './helpers.js'
 
 test.serial(
   'with --sync, the status line says who leads and who plays',
   async (t) => {
-    const link = new FakeLink('follower', {}, ['tdrums', 'tpiano'])
+    const link = fakeLink('follower', {}, ['tdrums', 'tpiano'])
     const { lastFrame, unmount } = renderApp({ sync: link })
     t.true(await shows(lastFrame, 'sync: following tdrums'))
     // The leader quit and tPiano took over.
@@ -53,7 +32,7 @@ test.serial(
   async (t) => {
     const engine = fakeLoopEngine()
     const { output } = recordingOutput('stream', engine)
-    const link = new FakeLink('follower', { tempo: 110 }, ['tdrums', 'tpiano'])
+    const link = fakeLink('follower', { tempo: 110 }, ['tdrums', 'tpiano'])
     const { lastFrame, stdin, unmount } = renderApp({
       output: {
         ...output,
@@ -67,7 +46,7 @@ test.serial(
     })
     // Following, tPiano starts at the leader's tempo.
     t.true(await shows(lastFrame, '110 bpm'))
-    link.change(125, 'tdrums')
+    link.changeTempo(125, 'tdrums')
     t.true(await shows(lastFrame, '125 bpm'))
     t.true(lastFrame()?.includes('tdrums set the tempo to 125 BPM'))
     t.deepEqual(link.tempos, [])
@@ -120,7 +99,7 @@ test('offers the last loop, and Space opens and plays it', async (t) => {
   )
   t.true(lastFrame()?.includes('Enter records'))
   await reading(stdin)
-  stdin.write('\u{1B}[32u') // Space
+  stdin.write(kittyKey('Space')) // Space
   t.true(
     await shows(lastFrame, 'Opened your last loop: 2 bars, 3 notes at 110 bpm')
   )
@@ -147,12 +126,12 @@ test('any other key starts fresh, and still plays', async (t) => {
   stdin.write('?')
   t.true(await shows(lastFrame, "A–' play"))
   t.true(lastFrame()?.includes('any other key starts fresh'))
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   t.true(await shows(lastFrame, 'Starting fresh'))
   t.true(events.includes('on 60'))
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   // Space is the loop's play key again: with no loop, it counts in.
-  stdin.write('\u{1B}[32u')
+  stdin.write(kittyKey('Space'))
   t.true(await shows(lastFrame, 'counting in'))
   unmount()
 })
@@ -184,7 +163,7 @@ test('the notice from the start shows once the offer is answered', async (t) => 
   })
   t.true(await shows(lastFrame, 'Space plays it'))
   await reading(stdin)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   // What just happened shows over the problem; Esc puts the problem away.
   t.true(await shows(lastFrame, 'Starting fresh'))
   t.false(lastFrame()?.includes(notice))
@@ -216,7 +195,7 @@ test.serial(
   async (t) => {
     const engine = fakeLoopEngine()
     const { output } = recordingOutput('stream', engine)
-    const link = new FakeLink('follower', { tempo: 124 }, ['tdrums', 'tpiano'])
+    const link = fakeLink('follower', { tempo: 124 }, ['tdrums', 'tpiano'])
     const { lastFrame, stdin, unmount } = renderApp({
       output: {
         ...output,
@@ -231,7 +210,7 @@ test.serial(
     })
     t.true(await shows(lastFrame, 'Space plays it'))
     await reading(stdin)
-    stdin.write('\u{1B}[32u') // Space
+    stdin.write(kittyKey('Space')) // Space
     t.true(
       await shows(
         lastFrame,
@@ -250,7 +229,7 @@ test.serial(
   async (t) => {
     const engine = fakeLoopEngine()
     const { output } = recordingOutput('stream', engine)
-    const link = new FakeLink('leader', { tempo: 96 }, ['tpiano', 'tdrums'])
+    const link = fakeLink('leader', { tempo: 96 }, ['tpiano', 'tdrums'])
     const { lastFrame, stdin, unmount } = renderApp({
       output: {
         ...output,
@@ -266,7 +245,7 @@ test.serial(
     })
     t.true(await shows(lastFrame, 'Space plays it'))
     await reading(stdin)
-    stdin.write('\u{1B}[32u') // Space
+    stdin.write(kittyKey('Space')) // Space
     t.true(
       await shows(
         lastFrame,
@@ -297,11 +276,10 @@ test.serial(
     const { output } = recordingOutput('stream', engine)
     // Frame 0 is heard at 1000 s, and the next shared bar is at 1003.5 s,
     // heard from frame 33 600: three and a half beats away at 60 bpm.
-    const link = new FakeLink(
-      'leader',
-      { tempo: 60, anchor: LINK_START + 3.5 },
-      ['tpiano', 'tdrums']
-    )
+    const link = fakeLink('leader', { tempo: 60, anchor: LINK_START + 3.5 }, [
+      'tpiano',
+      'tdrums',
+    ])
     const { lastFrame, stdin, unmount } = renderApp({
       output: {
         ...output,
@@ -318,7 +296,7 @@ test.serial(
     })
     t.true(await shows(lastFrame, 'Space plays'))
     await reading(stdin)
-    stdin.write('\u{1B}[32u') // Space
+    stdin.write(kittyKey('Space')) // Space
     t.true(await shows(lastFrame, 'starts on the next bar, in 4 beats'))
     // The screen redraws as the beats go by.
     engine.advance(engine.sampleRate)
@@ -344,7 +322,7 @@ test('without --sync, Space plays at once with no countdown', async (t) => {
   })
   t.true(await shows(lastFrame, 'Space plays'))
   await reading(stdin)
-  stdin.write('\u{1B}[32u') // Space
+  stdin.write(kittyKey('Space')) // Space
   t.true(await shows(lastFrame, 'Enter overdubs'))
   // The engine's clock stands still, 10 ms before the loop starts, over
   // more than one redraw: still no countdown.

@@ -1,13 +1,8 @@
 import test from 'ava'
+import { delay, eventually } from '@gfargo/tsoundkit/testing'
 import { setLayout } from '../layout.js'
 import { midiFor } from '../notes.js'
-import {
-  delay,
-  eventually,
-  reading,
-  recordingOutput,
-  renderApp,
-} from './app-helpers.js'
+import { reading, recordingOutput, renderApp } from './app-helpers.js'
 
 test.afterEach.always(() => {
   setLayout('qwerty')

@@ -1,5 +1,5 @@
 import test from 'ava'
-import type { Key } from 'ink'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import { keyClashes } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { appKeys, footerText, helpSections, KEYS } from '../keys.js'
@@ -13,29 +13,6 @@ import {
   setLayout,
 } from '../layout.js'
 import { keyForMidi, midiFor, midiForKey } from '../notes.js'
-
-const noKey: Key = {
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-}
 
 test.afterEach.always(() => {
   setLayout('qwerty')
@@ -60,7 +37,7 @@ test.serial(
         keys.flatMap(({ char }) => char ?? [])
       )
       for (const char of chars) {
-        t.is(normalizeKey(char, noKey).char, char, `${layout} ${char}`)
+        t.is(normalizeKey(char, inkKey()).char, char, `${layout} ${char}`)
       }
     }
   }

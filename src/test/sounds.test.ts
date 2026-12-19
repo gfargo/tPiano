@@ -1,4 +1,5 @@
 import test from 'ava'
+import { peakOf } from '@gfargo/tsoundkit/testing'
 import {
   isSound,
   RINGS_OUT,
@@ -30,18 +31,6 @@ const strength = (samples: Float32Array, frequency: number): number => {
   )
 }
 
-/**
-The loudest sample in `samples`.
-*/
-const peak = (samples: Float32Array): number => {
-  let loudest = 0
-  for (const value of samples) {
-    loudest = Math.max(loudest, Math.abs(value))
-  }
-
-  return loudest
-}
-
 const frequencyOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
 test('the piano comes first, then the other sounds', (t) => {
@@ -57,7 +46,7 @@ for (const sound of SYNTHS) {
       const note = synthNote(sound, midi, RATE)
       t.truthy(note, `${midi}`)
       t.true(note!.samples.every((value) => Number.isFinite(value)))
-      t.true(peak(note!.samples) <= 0.5)
+      t.true(peakOf(note!.samples) <= 0.5)
     }
 
     t.is(synthNote(sound, 20, RATE), undefined)
@@ -85,7 +74,7 @@ test('the electric piano dies away on its own, without a click', (t) => {
   t.is(loopFrom, undefined)
   t.is(Math.abs(samples.at(-1)!), 0)
   const tail = samples.subarray(-RATE / 2)
-  t.true(peak(tail) < 0.005)
+  t.true(peakOf(tail) < 0.005)
 })
 
 for (const sound of ['organ', 'pad'] as const) {
@@ -100,14 +89,14 @@ for (const sound of ['organ', 'pad'] as const) {
       const seam = Math.abs(repeat[0]! - repeat.at(-1)!)
       t.true(seam <= biggestJump(repeat) * 1.01, `${midi}: ${seam}`)
       // And it is still sounding there, not faded out.
-      t.true(peak(repeat) > 0.1, `${midi}`)
+      t.true(peakOf(repeat) > 0.1, `${midi}`)
     }
   })
 }
 
 test('the pad swells in and the organ starts at once', (t) => {
   const level = (samples: Float32Array, from: number, to: number) =>
-    peak(samples.subarray(from, to))
+    peakOf(samples.subarray(from, to))
   const pad = synthNote('pad', 60, RATE)!.samples
   t.true(level(pad, 0, RATE / 20) < level(pad, RATE / 2, RATE) / 4)
   const organ = synthNote('organ', 60, RATE)!.samples

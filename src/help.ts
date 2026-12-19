@@ -1,6 +1,7 @@
 import type { AppHelpOptions } from '@gfargo/tsoundkit/app-help'
 import { KEY_RELEASE_TEXT } from '@gfargo/tsoundkit/ink'
 import type { InputMode } from '@gfargo/tsoundkit/key-tracker'
+import { ROLL_LEGEND } from '@gfargo/tsoundkit/piano-roll'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { helpSections } from './keys.js'
 import { ROOMY_ROWS } from './roll-layout.js'
@@ -21,10 +22,10 @@ const SYNC_NOTE =
   'In time with other apps (--sync): the loop starts on their next bar, counting down the beats, and a tempo change goes to all of them.'
 
 /**
-What the piano roll's marks mean, under the help's keys.
+What the piano roll's marks mean, under the help's keys: tSoundKit's, so it
+names the marks the roll draws.
 */
-export const ROLL_LEGEND =
-  'Piano roll: ● a note of the newest layer, • an older one, ◆ a louder note.'
+export { ROLL_LEGEND } from '@gfargo/tsoundkit/piano-roll'
 
 type HelpOptions = {
   readonly quantize: Quantize | undefined

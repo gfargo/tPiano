@@ -1,6 +1,7 @@
 import test from 'ava'
+import { sine } from '@gfargo/tsoundkit/testing'
 import { Mixer } from '../audio/mixer.js'
-import { biggestJump, sine } from './helpers.js'
+import { biggestJump } from './helpers.js'
 
 const RATE = 22_050
 
@@ -9,7 +10,7 @@ const leftChannel = (stereo: Float32Array): number[] =>
 
 test('a released sound fades out over the given time instead of stopping dead', (t) => {
   const mixer = new Mixer(RATE)
-  const sound = sine(440, 1, RATE)
+  const sound = sine(440, 1, RATE, 0.8)
   mixer.play(sound, 0, { group: 'a' })
   const before = leftChannel(mixer.render(1015))
   // Release at a peak of the wave, where a hard cut would click loudest.
@@ -24,15 +25,17 @@ test('a released sound fades out over the given time instead of stopping dead', 
 
 test('a quick tap still fades out smoothly', (t) => {
   const mixer = new Mixer(RATE)
-  mixer.play(sine(1000, 1, RATE), 0, { group: 'tap' })
+  mixer.play(sine(1000, 1, RATE, 0.8), 0, { group: 'tap' })
   mixer.release('tap', 30, 0.15)
   const audio = leftChannel(mixer.render(5000))
-  t.true(biggestJump(audio) <= biggestJump(sine(1000, 0.01, RATE)) * 0.9 + 1e-6)
+  t.true(
+    biggestJump(audio) <= biggestJump(sine(1000, 0.01, RATE, 0.8)) * 0.9 + 1e-6
+  )
 })
 
 test('striking a ringing key again fades the old note under the new one', (t) => {
   const mixer = new Mixer(RATE)
-  const sound = sine(440, 1, RATE)
+  const sound = sine(440, 1, RATE, 0.8)
   mixer.play(sound, 0, { group: 'a' })
   mixer.render(777)
   mixer.play(sound, 777, { group: 'a', replaceFade: 0.03 })
@@ -43,7 +46,7 @@ test('striking a ringing key again fades the old note under the new one', (t) =>
 
 test('a shorter fade cutting in on a longer one starts from where it is', (t) => {
   const mixer = new Mixer(RATE)
-  mixer.play(sine(440, 2, RATE), 0, { group: 'a' })
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'a' })
   const start = leftChannel(mixer.render(500))
   mixer.release('a', 500, 0.2)
   const first = [...start, ...leftChannel(mixer.render(Math.round(RATE * 0.1)))]
@@ -55,7 +58,7 @@ test('a shorter fade cutting in on a longer one starts from where it is', (t) =>
 
 test('a longer fade never stretches one that is already ending', (t) => {
   const mixer = new Mixer(RATE)
-  mixer.play(sine(440, 2, RATE), 0, { group: 'a' })
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'a' })
   mixer.render(10)
   mixer.release('a', 10, 0.01)
   mixer.release('a', 10, 0.5)
@@ -89,7 +92,7 @@ test('a sound scheduled in the past starts at once', (t) => {
 
 test('a key let go in the same moment it went down still fades out', (t) => {
   const mixer = new Mixer(RATE)
-  mixer.play(sine(440, 2, RATE), 0, { group: 'a' })
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'a' })
   mixer.release('a', 0, 0.05)
   mixer.render(Math.round(RATE * 0.05) + 1)
   t.is(mixer.activeVoices, 0)
@@ -97,7 +100,7 @@ test('a key let go in the same moment it went down still fades out', (t) => {
 
 test('one sound can be released ahead of time, apart from its group', (t) => {
   const mixer = new Mixer(RATE)
-  const first = mixer.play(sine(440, 2, RATE), 100, { group: 'a' })!
+  const first = mixer.play(sine(440, 2, RATE, 0.8), 100, { group: 'a' })!
   mixer.releaseVoice(first, 1000, 0.01)
   const audio = leftChannel(mixer.render(4000))
   t.true(audio.slice(900, 1000).some((value) => value !== 0))
@@ -113,11 +116,11 @@ test('stopping groups drops sounds that have not started yet', (t) => {
     ended.push(group)
   }
 
-  mixer.play(sine(440, 2, RATE), 0, { group: 'loop 60' })
-  mixer.play(sine(440, 2, RATE), 0, { group: '60' })
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'loop 60' })
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: '60' })
   mixer.render(500)
   // Scheduled for later: it must never start, not even half-faded.
-  mixer.play(sine(440, 2, RATE), 510, { group: 'loop 62' })
+  mixer.play(sine(440, 2, RATE, 0.8), 510, { group: 'loop 62' })
   mixer.stopGroups((group) => group.startsWith('loop'), 0.01)
   t.is(mixer.activeVoices, 2)
   mixer.render(Math.round(RATE * 0.01) + 1)
@@ -129,7 +132,7 @@ test('stopping groups drops sounds that have not started yet', (t) => {
 test('stopping everything drops sounds that have not started yet', (t) => {
   const mixer = new Mixer(RATE)
   mixer.render(100)
-  mixer.play(sine(440, 2, RATE), 102)
+  mixer.play(sine(440, 2, RATE, 0.8), 102)
   mixer.stopAll()
   t.is(mixer.activeVoices, 0)
   t.true(leftChannel(mixer.render(100)).every((value) => value === 0))
@@ -172,7 +175,7 @@ test('a repeat that starts outside the sound is ignored', (t) => {
 
 test('a new note is never the one dropped to make room', (t) => {
   const mixer = new Mixer(RATE, 3)
-  const tone = sine(440, 2, RATE)
+  const tone = sine(440, 2, RATE, 0.8)
   // Loop notes are let go ahead of time, at the end of their length.
   const looped = [RATE, RATE / 2, RATE * 1.5].map((end, index) => {
     const voice = mixer.play(tone, 0, { group: `loop${index}` })!
@@ -190,7 +193,7 @@ test('a new note is never the one dropped to make room', (t) => {
 
 test('a sound already fading makes room before a held one', (t) => {
   const mixer = new Mixer(RATE, 3)
-  const tone = sine(440, 2, RATE)
+  const tone = sine(440, 2, RATE, 0.8)
   const held = mixer.play(tone, 0, { group: '60' })!
   const later = mixer.play(tone, 0, { group: '62' })!
   const sooner = mixer.play(tone, 0, { group: '64' })!
@@ -207,7 +210,7 @@ test('a sound already fading makes room before a held one', (t) => {
 
 test('with nothing fading, the oldest note makes room, one for each new note', (t) => {
   const mixer = new Mixer(RATE, 3)
-  const tone = sine(440, 2, RATE)
+  const tone = sine(440, 2, RATE, 0.8)
   const first = mixer.play(tone, 0, { group: '60' })!
   const second = mixer.play(tone, 10, { group: '62' })!
   const third = mixer.play(tone, 20, { group: '64' })!

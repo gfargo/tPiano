@@ -1,89 +1,10 @@
 import { Buffer } from 'node:buffer'
+import type { ScheduledNote } from '@gfargo/tsoundkit/looper'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
-import type { Clock, Sink, Timers } from '@gfargo/tsoundkit/stream'
-import {
-  retempo,
-  type SyncChange,
-  type SyncGrid,
-  type SyncRole,
-} from '@gfargo/tsoundkit/sync'
+import type { SyncGrid, SyncRole } from '@gfargo/tsoundkit/sync'
+import { FakeSyncLink, sine } from '@gfargo/tsoundkit/testing'
 import type { NoteSound } from '../audio/note-sound.js'
 import type { LoopEngine } from '../looper.js'
-import type { BeatLink } from '../sync.js'
-
-/**
-A clock that only moves when a test says so, and timers that never fire on
-their own: tests call `pump()` themselves.
-*/
-export class FakeTime {
-  time = 0
-  readonly clock: Clock = () => this.time
-  readonly timers: Timers = {
-    set: () => 0,
-    clear() {
-      // Nothing to clear.
-    },
-    repeat: () => 0,
-    clearRepeat() {
-      // Nothing to clear.
-    },
-  }
-}
-
-/**
-A sink that keeps everything written to it, as stereo float frames.
-*/
-export class RecordingSink implements Sink {
-  readonly left: number[] = []
-  readonly right: number[] = []
-  closed = false
-  finished = false
-
-  write(chunk: Uint8Array): boolean {
-    const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-    for (let offset = 0; offset + 3 < chunk.byteLength; offset += 4) {
-      this.left.push(view.getInt16(offset, true) / 32_767)
-      this.right.push(view.getInt16(offset + 2, true) / 32_767)
-    }
-
-    return true
-  }
-
-  onDrain(): void {
-    // Never blocks.
-  }
-
-  close(): void {
-    this.closed = true
-  }
-
-  finish(): void {
-    this.finished = true
-  }
-
-  /**
-  Left plus right: one level per frame, whatever the pan.
-  */
-  get mono(): number[] {
-    return this.left.map((value, index) => value + this.right[index]!)
-  }
-}
-
-/**
-A loud sine wave: the worst case for clicks, since cutting it off anywhere
-but a zero crossing jumps.
-*/
-export const sine = (
-  frequency: number,
-  seconds: number,
-  sampleRate: number,
-  level = 0.8
-): Float32Array =>
-  Float32Array.from(
-    { length: Math.round(seconds * sampleRate) },
-    (_, index) =>
-      level * Math.sin((2 * Math.PI * frequency * index) / sampleRate)
-  )
 
 /**
 The biggest jump between neighbouring samples: a click shows up as a jump
@@ -129,15 +50,14 @@ export class FakeEngine implements LoopEngine {
   */
   silencedSounds: Array<NoteSound | undefined> = []
 
-  // As tSoundKit's loop engine has it.
-  // eslint-disable-next-line max-params
-  scheduleNote(
-    midi: number,
-    on: number,
-    off: number,
-    velocity: number,
-    sound?: NoteSound
-  ): void {
+  // As tSoundKit's loop engine has it, in its object form.
+  scheduleNote({
+    midi,
+    on,
+    off,
+    velocity,
+    sound,
+  }: ScheduledNote<NoteSound>): void {
     this.notes.push({ midi, on, off })
     this.velocities.push(velocity)
     this.sounds.push(sound)
@@ -186,73 +106,22 @@ Where a fake link's clock is at frame 0, in seconds.
 export const LINK_START = 1000
 
 /**
-A link that keeps what it's told. As the leader, a tempo set here comes back
-as a change from this app, as tSoundKit's does.
+A fake link as tPiano's tests have it: this app is `tpiano`, the clock stands
+at `LINK_START` and the grid is 60 bpm in 4 with a bar a little after it,
+unless `grid` says otherwise.
 */
-export class FakeLink implements BeatLink {
-  grid: SyncGrid
-  now = LINK_START
-  apps: string[]
-  readonly tempos: number[] = []
-  closed = false
-  private readonly listeners = new Set<(change: SyncChange) => void>()
-
-  constructor(
-    public role: SyncRole,
-    grid: Partial<SyncGrid> = {},
-    apps: string[] = []
-  ) {
-    this.grid = {
-      tempo: 60,
-      beatsPerBar: 4,
-      anchor: LINK_START + 0.53,
-      ...grid,
-    }
-    this.apps = apps
-  }
-
-  setTempo(tempo: number): void {
-    this.tempos.push(tempo)
-    if (this.role === 'leader') {
-      this.change(tempo, 'tpiano')
-    }
-  }
-
-  onChange(listener: (change: SyncChange) => void): () => void {
-    this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
-  }
-
-  close(): void {
-    this.closed = true
-  }
-
-  /**
-  Apps joined or left, or this one took over.
-  */
-  announce(apps: string[], role: SyncRole = this.role): void {
-    this.apps = apps
-    this.role = role
-    for (const listener of this.listeners) {
-      listener({
-        grid: this.grid,
-        reason: role === 'leader' ? 'leader' : 'apps',
-      })
-    }
-  }
-
-  /**
-  Another app changes the tempo at `time` on the link's clock.
-  */
-  change(tempo: number, app: string, time = LINK_START): void {
-    this.grid = retempo(this.grid, tempo, time)
-    for (const listener of this.listeners) {
-      listener({ grid: this.grid, reason: 'tempo', app })
-    }
-  }
-}
+export const fakeLink = (
+  role: SyncRole,
+  grid: Partial<SyncGrid> = {},
+  apps: string[] = []
+) =>
+  new FakeSyncLink({
+    role,
+    grid: { tempo: 60, beatsPerBar: 4, anchor: LINK_START + 0.53, ...grid },
+    apps,
+    self: 'tpiano',
+    now: LINK_START,
+  })
 
 /**
 Read back the events of a type-0 MIDI file, as tPiano writes them.

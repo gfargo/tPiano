@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import type { SaveTimers } from '@gfargo/tsoundkit/autosave'
 import { keepLoop, lockLoop } from '../keep-loop.js'
 import { parseLoop, readLoop, serializeLoop } from '../loop-file.js'
@@ -41,10 +41,7 @@ const manualTimers = () => {
 }
 
 const setUp = (t: { teardown: (function_: () => void) => void }) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-keep-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tpiano-keep-', t)
   const engine = new FakeEngine()
   const looper = new Looper(engine, {})
   looper.setTempo(60)

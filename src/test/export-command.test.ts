@@ -3,13 +3,14 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { sine } from '@gfargo/tsoundkit/testing'
 import { decodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { BUILT_IN_PIANO } from '../export.js'
 import { runExport, type ExportRequest } from '../export-command.js'
 import type { KeptLoop } from '../loop-file.js'
 import { BAR_TICKS, PPQ } from '../looper.js'
-import { readMidi, sine } from './helpers.js'
+import { readMidi } from './helpers.js'
 
 const LOOP: KeptLoop = {
   tempo: 120,
@@ -142,7 +143,7 @@ test('writes a WAV played on the sample set, and MIDI with the piano for it', (t
       name: 'hum',
       mode: 'pitched' as const,
       instrument: new SampledInstrument(
-        [{ sound: sine(220, 0.5, SAMPLE_RATE), note: 57 }],
+        [{ sound: sine(220, 0.5, SAMPLE_RATE, 0.8), note: 57 }],
         { sampleRate: SAMPLE_RATE }
       ),
     }

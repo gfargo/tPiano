@@ -1,14 +1,13 @@
 import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { delay, eventually, kittyKey, resize } from '@gfargo/tsoundkit/testing'
 import { MIN_COLUMNS, MIN_ROWS } from '../app.js'
 import { helpSections } from '../keys.js'
 import { SilentOutput } from '../audio/output.js'
 import { type SoundName } from '../audio/sounds.js'
 import {
   LAST_LOOP,
-  delay,
-  eventually,
   fakeLoopEngine,
   pedalDown,
   reading,
@@ -16,26 +15,11 @@ import {
   renderApp,
   reportReleases,
 } from './app-helpers.js'
-import { FakeLink } from './helpers.js'
+import { fakeLink } from './helpers.js'
 
 const PAGE_DOWN = '\u{1B}[6~'
 
 const PAGE_UP = '\u{1B}[5~'
-
-/**
-Make the test terminal `columns` by `rows`, as a resize does.
-*/
-const resizeTo = (
-  stdout: ReturnType<typeof renderApp>['stdout'],
-  columns: number,
-  rows: number
-) => {
-  Object.defineProperties(stdout, {
-    columns: { get: () => columns, configurable: true },
-    rows: { get: () => rows, configurable: true },
-  })
-  stdout.emit('resize')
-}
 
 test('renders the piano and controls', (t) => {
   const { lastFrame, unmount } = renderApp()
@@ -91,10 +75,10 @@ test('/ opens and closes the help as well as ?', async (t) => {
 test('the help says to hold the pedal where releases are reported', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
-  stdin.write('\u{1B}[97u') // A down, with key events
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a')) // A down, with key events
+  stdin.write(kittyKey('a', 'release')) // A up
   await delay(20)
-  stdin.write('\u{1B}[47;2u') // ? (Shift+/) down
+  stdin.write(kittyKey('/', 'press', { shift: true })) // ? (Shift+/) down
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('(hold it')))
   // Releases work as they should, so the help says nothing of them.
@@ -107,11 +91,11 @@ test('the help says to hold the pedal where releases are reported', async (t) =>
 test('holds and releases notes with real key events', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reportReleases(stdin))
-  stdin.write('\u{1B}[97u') // A down
-  stdin.write('\u{1B}[100u') // D down
+  stdin.write(kittyKey('a')) // A down
+  stdin.write(kittyKey('d')) // D down
   t.true(await eventually(() => lastFrame()?.includes('C4 E4')))
   t.false(lastFrame()?.includes('Key releases'))
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   t.true(await eventually(() => !lastFrame()?.includes('C4 E4')))
   t.true(lastFrame()?.includes('E4'))
   unmount()
@@ -120,14 +104,14 @@ test('holds and releases notes with real key events', async (t) => {
 test('a key stays held past the estimate once releases are reported', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reportReleases(stdin))
-  stdin.write('\u{1B}[97u') // A down
-  stdin.write('\u{1B}[100u') // D down
+  stdin.write(kittyKey('a')) // A down
+  stdin.write(kittyKey('d')) // D down
   t.true(await eventually(() => lastFrame()?.includes('C4 E4')))
   // Longer than an estimated key is held for.
   await delay(800)
   t.true(lastFrame()?.includes('C4 E4'))
-  stdin.write('\u{1B}[97;1:3u') // A up
-  stdin.write('\u{1B}[100;1:3u') // D up
+  stdin.write(kittyKey('a', 'release')) // A up
+  stdin.write(kittyKey('d', 'release')) // D up
   t.true(await eventually(() => !lastFrame()?.includes('E4')))
   unmount()
 })
@@ -136,18 +120,18 @@ test('names the chord being held on the header, and nothing for one note', async
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reportReleases(stdin))
   const header = () => (lastFrame() ?? '').split('\n', 2)[1] ?? ''
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   t.true(await eventually(() => lastFrame()?.includes('C4')))
   t.false(header().includes('major'))
-  stdin.write('\u{1B}[100u') // D down
+  stdin.write(kittyKey('d')) // D down
   t.true(await eventually(() => header().includes('major 3rd')))
-  stdin.write('\u{1B}[103u') // G down
+  stdin.write(kittyKey('g')) // G down
   t.true(await eventually(() => header().includes('C major')))
   // The chord sits at the right, after everything else on the line.
   t.regex(header(), /octave 4.+C major\s*$/v)
-  stdin.write('\u{1B}[97;1:3u') // A up
-  stdin.write('\u{1B}[100;1:3u') // D up
-  stdin.write('\u{1B}[103;1:3u') // G up
+  stdin.write(kittyKey('a', 'release')) // A up
+  stdin.write(kittyKey('d', 'release')) // D up
+  stdin.write(kittyKey('g', 'release')) // G up
   t.true(await eventually(() => !header().includes('major')))
   unmount()
 })
@@ -155,14 +139,14 @@ test('names the chord being held on the header, and nothing for one note', async
 test('names the chord the pedal keeps sounding', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
-  stdin.write('\u{1B}[110u') // N down: pedal
-  for (const code of [104, 107, 100, 103]) {
-    stdin.write(`\u{1B}[${code}u`) // H K D G down: A C E G
-    stdin.write(`\u{1B}[${code};1:3u`) // And up, ringing on the pedal
+  stdin.write(kittyKey('n')) // N down: pedal
+  for (const key of ['h', 'k', 'd', 'g']) {
+    stdin.write(kittyKey(key)) // H K D G down: A C E G
+    stdin.write(kittyKey(key, 'release')) // And up, ringing on the pedal
   }
 
   t.true(await eventually(() => lastFrame()?.includes('Am7/E')))
-  stdin.write('\u{1B}[110;1:3u') // Pedal up
+  stdin.write(kittyKey('n', 'release')) // Pedal up
   t.true(await eventually(() => !lastFrame()?.includes('Am7')))
   unmount()
 })
@@ -171,14 +155,14 @@ test('N holds the pedal down while it is held, as Space used to', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
   t.true(await reportReleases(stdin))
-  stdin.write('\u{1B}[110u') // N down: pedal
+  stdin.write(kittyKey('n')) // N down: pedal
   t.true(await eventually(() => pedalDown(lastFrame())))
-  stdin.write('\u{1B}[97u') // A down
-  stdin.write('\u{1B}[97;1:3u') // A up, ringing on the pedal
+  stdin.write(kittyKey('a')) // A down
+  stdin.write(kittyKey('a', 'release')) // A up, ringing on the pedal
   await delay(20)
   t.true(pedalDown(lastFrame()))
   t.false(events.includes('off 60'))
-  stdin.write('\u{1B}[110;1:3u') // N up
+  stdin.write(kittyKey('n', 'release')) // N up
   t.true(await eventually(() => !pedalDown(lastFrame())))
   t.true(await eventually(() => events.includes('off 60')))
   // N plays no note of its own.
@@ -192,13 +176,13 @@ test('N holds the pedal down while it is held, as Space used to', async (t) => {
 test('Shift+N leaves the pedal alone, and N comes up with Shift held', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reportReleases(stdin))
-  stdin.write('\u{1B}[110;2u') // Shift+N down
-  stdin.write('\u{1B}[110;2:3u') // And up
+  stdin.write(kittyKey('n', 'press', { shift: true })) // Shift+N down
+  stdin.write(kittyKey('n', 'release', { shift: true })) // And up
   await delay(40)
   t.false(pedalDown(lastFrame()))
-  stdin.write('\u{1B}[110u') // N down: pedal
+  stdin.write(kittyKey('n')) // N down: pedal
   t.true(await eventually(() => pedalDown(lastFrame())))
-  stdin.write('\u{1B}[110;2:3u') // N up, with Shift pressed since
+  stdin.write(kittyKey('n', 'release', { shift: true })) // N up, with Shift pressed since
   t.true(await eventually(() => !pedalDown(lastFrame())))
   unmount()
 })
@@ -209,10 +193,10 @@ test('Space plays and stops the loop, and leaves the pedal alone', async (t) => 
   const { lastFrame, stdin, unmount } = renderApp({ output })
   t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('Enter records')))
-  stdin.write('\u{1B}[32u') // Space down: with no loop, it counts in
+  stdin.write(kittyKey('Space')) // Space down: with no loop, it counts in
   t.true(await eventually(() => lastFrame()?.includes('counting in')))
   t.false(pedalDown(lastFrame()))
-  stdin.write('\u{1B}[32;1:3u') // Space up does nothing
+  stdin.write(kittyKey('Space', 'release')) // Space up does nothing
   await delay(20)
   t.true(lastFrame()?.includes('counting in'))
   t.false(pedalDown(lastFrame()))
@@ -232,17 +216,17 @@ test('Tab moves the piano roll on, as R does, and Shift+Tab back', async (t) => 
   })
   t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('Enter records')))
-  stdin.write('\u{1B}[9u') // Tab down
-  stdin.write('\u{1B}[9;1:3u') // Tab up
+  stdin.write(kittyKey('Tab')) // Tab down
+  stdin.write(kittyKey('Tab', 'release')) // Tab up
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Piano roll: below the keyboard')
     )
   )
-  stdin.write('\u{1B}[9;2u') // Shift+Tab down
-  stdin.write('\u{1B}[9;2:3u') // Shift+Tab up
+  stdin.write(kittyKey('Tab', 'press', { shift: true })) // Shift+Tab down
+  stdin.write(kittyKey('Tab', 'release', { shift: true })) // Shift+Tab up
   t.true(await eventually(() => kept.length === 2))
-  stdin.write('\u{1B}[9;2u') // Shift+Tab again: back past auto to off
+  stdin.write(kittyKey('Tab', 'press', { shift: true })) // Shift+Tab again: back past auto to off
   t.true(await eventually(() => lastFrame()?.includes('Piano roll: off')))
   t.deepEqual(kept, ['below', 'auto', 'off'])
   unmount()
@@ -252,13 +236,13 @@ test('names a note played past the right edge of one octave', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ initialOctaves: 1 })
   t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('›')))
-  stdin.write('\u{1B}[108u') // L down: D5, past C5 on screen
+  stdin.write(kittyKey('l')) // L down: D5, past C5 on screen
   t.true(await eventually(() => lastFrame()?.includes('D5›')))
   const frame = lastFrame() ?? ''
   t.true(frame.includes('D5›'))
   t.true(frame.includes('off screen to the right'))
   t.true(frame.includes('▸'))
-  stdin.write('\u{1B}[108;1:3u') // L up
+  stdin.write(kittyKey('l', 'release')) // L up
   t.true(await eventually(() => !lastFrame()?.includes('off screen')))
   unmount()
 })
@@ -266,8 +250,8 @@ test('names a note played past the right edge of one octave', async (t) => {
 test('changes octave once per key press', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   await delay(20)
-  stdin.write('\u{1B}[120u') // X down
-  stdin.write('\u{1B}[120;1:3u') // X up
+  stdin.write(kittyKey('x')) // X down
+  stdin.write(kittyKey('x', 'release')) // X up
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('octave 5')))
   unmount()
@@ -276,14 +260,14 @@ test('changes octave once per key press', async (t) => {
 test('[ and ] move the octave as Z and X do, with Shift too', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp()
   t.true(await reading(stdin))
-  stdin.write('\u{1B}[93u') // ] down
-  stdin.write('\u{1B}[93;1:3u') // ] up
+  stdin.write(kittyKey(']')) // ] down
+  stdin.write(kittyKey(']', 'release')) // ] up
   t.true(await eventually(() => lastFrame()?.includes('octave 5')))
-  stdin.write('\u{1B}[91u') // [ down
-  stdin.write('\u{1B}[91;1:3u') // [ up
+  stdin.write(kittyKey('[')) // [ down
+  stdin.write(kittyKey('[', 'release')) // [ up
   t.true(await eventually(() => lastFrame()?.includes('octave 4')))
-  stdin.write('\u{1B}[91;2u') // Shift+[ down
-  stdin.write('\u{1B}[91;2:3u') // Shift+[ up
+  stdin.write(kittyKey('[', 'press', { shift: true })) // Shift+[ down
+  stdin.write(kittyKey('[', 'release', { shift: true })) // Shift+[ up
   t.true(await eventually(() => lastFrame()?.includes('octave 3')))
   stdin.write('}') // Shift+] in a terminal without key events
   t.true(await eventually(() => lastFrame()?.includes('octave 4')))
@@ -301,7 +285,7 @@ test.serial('estimates releases in terminals without them', async (t) => {
   )
   t.true(lastFrame()?.includes('G4'))
   // The estimate lets go about half a second after the last character.
-  t.true(await eventually(() => !lastFrame()?.includes('G4'), 3000))
+  t.true(await eventually(() => !lastFrame()?.includes('G4'), { ms: 3000 }))
   unmount()
 })
 
@@ -341,10 +325,10 @@ test('plays a note on key down and releases it on key up', async (t) => {
   const { lastFrame, stdin, unmount } = renderApp({ output })
   t.true(await reportReleases(stdin))
   t.true(await eventually(() => lastFrame()?.includes('octave 4')))
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   t.true(await eventually(() => events.length > 0))
   t.deepEqual(events, ['on 60'])
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   t.true(await eventually(() => events.length > 1))
   t.deepEqual(events, ['on 60', 'off 60'])
   unmount()
@@ -355,8 +339,8 @@ test('Shift plays a note louder, and a plain key a little softer', async (t) => 
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('octave 4')))
-  stdin.write('\u{1B}[97u') // A down
-  stdin.write('\u{1B}[100;2u') // Shift+D down
+  stdin.write(kittyKey('a')) // A down
+  stdin.write(kittyKey('d', 'press', { shift: true })) // Shift+D down
   stdin.write('\u{1B}[102;65u') // F down with Caps Lock on: no Shift
   t.true(await eventually(() => events.length === 3))
   t.deepEqual(events, ['on 60', 'on 64', 'on 65'])
@@ -382,9 +366,9 @@ test('clears a ringing note from the screen when the output says it ended', asyn
   const { output, end } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[110u') // N down: pedal
-  stdin.write('\u{1B}[97u') // A down
-  stdin.write('\u{1B}[97;1:3u') // A up, still ringing on the pedal
+  stdin.write(kittyKey('n')) // N down: pedal
+  stdin.write(kittyKey('a')) // A down
+  stdin.write(kittyKey('a', 'release')) // A up, still ringing on the pedal
   await delay(20)
   const playingLine = () =>
     (lastFrame() ?? '').split('\n').some((line) => line.trim() === 'C4')
@@ -459,18 +443,18 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   t.true(await eventually(() => sounds.includes('piano')))
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
   t.false(header().includes('organ'))
-  stdin.write('\u{1B}[118u') // V down
+  stdin.write(kittyKey('v')) // V down
   t.true(await eventually(() => header().includes('octave 4  electric piano')))
   t.true(lastFrame()?.includes('Sound: electric piano'))
-  stdin.write('\u{1B}[118;1:3u') // V up
-  stdin.write('\u{1B}[118u') // V down
+  stdin.write(kittyKey('v', 'release')) // V up
+  stdin.write(kittyKey('v')) // V down
   t.true(await eventually(() => header().includes('octave 4  organ')))
-  stdin.write('\u{1B}[118;1:3u') // V up
-  stdin.write('\u{1B}[118u') // V down
+  stdin.write(kittyKey('v', 'release')) // V up
+  stdin.write(kittyKey('v')) // V down
   t.true(await eventually(() => header().includes('octave 4  pad')))
   t.true(lastFrame()?.includes("Sound: pad. Couldn't save it"))
-  stdin.write('\u{1B}[118;1:3u') // V up
-  stdin.write('\u{1B}[118u') // V down: round to the piano
+  stdin.write(kittyKey('v', 'release')) // V up
+  stdin.write(kittyKey('v')) // V down: round to the piano
   t.true(await eventually(() => lastFrame()?.includes('Sound: piano')))
   t.false(header().includes('pad'))
   t.deepEqual(kept, ['electric-piano', 'organ', 'pad', 'piano'])
@@ -491,14 +475,14 @@ test('Shift+V goes back through the sounds the way V goes on', async (t) => {
   t.true(await reading(stdin))
   t.true(await eventually(() => sounds.includes('piano')))
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
-  stdin.write('\u{1B}[118;2u') // Shift+V down: round to the pad
+  stdin.write(kittyKey('v', 'press', { shift: true })) // Shift+V down: round to the pad
   t.true(await eventually(() => header().includes('octave 4  pad')))
   t.true(lastFrame()?.includes('Sound: pad'))
-  stdin.write('\u{1B}[118;2:3u') // Shift+V up
-  stdin.write('\u{1B}[118;2u')
+  stdin.write(kittyKey('v', 'release', { shift: true })) // Shift+V up
+  stdin.write(kittyKey('v', 'press', { shift: true }))
   t.true(await eventually(() => header().includes('octave 4  organ')))
-  stdin.write('\u{1B}[118;2:3u')
-  stdin.write('\u{1B}[118u') // V down: on again
+  stdin.write(kittyKey('v', 'release', { shift: true }))
+  stdin.write(kittyKey('v')) // V down: on again
   t.true(await eventually(() => header().includes('octave 4  pad')))
   t.deepEqual(kept, ['pad', 'organ', 'pad'])
   unmount()
@@ -517,7 +501,7 @@ test('a silent output that feeds tFx still gets the notes', async (t) => {
   const { events, output } = recordingOutput('silent')
   const { stdin, unmount } = renderApp({ output })
   t.true(await reading(stdin))
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   t.true(await eventually(() => events.includes('on 60')))
   unmount()
 })
@@ -548,7 +532,7 @@ test('a file player has only the piano, and says what to install', async (t) => 
   )
   t.false(lastFrame()?.includes('octave 4  pad'))
   t.true(await reading(stdin))
-  stdin.write('\u{1B}[13u') // Enter: a loop key, to clear the message
+  stdin.write(kittyKey('Enter')) // Enter: a loop key, to clear the message
   await delay(20)
   stdin.write('v')
   t.true(
@@ -624,7 +608,7 @@ test('without key releases, an organ note stops when the key is let go', async (
   stdin.write('g')
   t.true(await eventually(() => events.includes('on 67')))
   // The estimate lets go about half a second after the last character.
-  t.true(await eventually(() => events.includes('off 67'), 3000))
+  t.true(await eventually(() => events.includes('off 67'), { ms: 3000 }))
   unmount()
 })
 
@@ -787,7 +771,7 @@ test.serial(
 /**
 Make the test terminal `columns` wide, as a resize does.
 */
-const resize = (
+const widen = (
   stdout: ReturnType<typeof renderApp>['stdout'],
   columns: number
 ) => {
@@ -802,7 +786,7 @@ test('two arrow presses in one read move two octaves', async (t) => {
   const { lastFrame, stdin, stdout, unmount } = renderApp({
     initialOctaves: 4,
   })
-  resize(stdout, 160)
+  widen(stdout, 160)
   t.true(await reading(stdin))
   t.true(await eventually(() => lastFrame()?.includes('C8')))
   stdin.write('\u{1B}[D\u{1B}[D') // ← twice
@@ -817,15 +801,15 @@ test('→ in a narrow window keeps the octaves asked for', async (t) => {
   const { lastFrame, stdin, stdout, unmount } = renderApp({
     initialOctaves: 4,
   })
-  resize(stdout, 160)
+  widen(stdout, 160)
   t.true(await reading(stdin))
   t.true(await eventually(() => lastFrame()?.includes('C8')))
   // Two octaves fit.
-  resize(stdout, 100)
+  widen(stdout, 100)
   t.true(await eventually(() => !lastFrame()?.includes('C7')))
   stdin.write('\u{1B}[C') // →
   await delay(40)
-  resize(stdout, 160)
+  widen(stdout, 160)
   t.true(await eventually(() => lastFrame()?.includes('C8')))
   unmount()
 })
@@ -842,11 +826,14 @@ test('` opens the sample sets and leaves the roll where it is', async (t) => {
     },
   })
   t.true(await reading(stdin))
-  stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` down and up
+  stdin.write(kittyKey('`') + kittyKey('`', 'release')) // ` down and up
   t.true(await eventually(() => lastFrame()?.includes('Play a sample set')))
-  stdin.write('\u{1B}[96u\u{1B}[96;1:3u') // ` again closes it
+  stdin.write(kittyKey('`') + kittyKey('`', 'release')) // ` again closes it
   t.true(await eventually(() => !lastFrame()?.includes('Play a sample set')))
-  stdin.write('\u{1B}[96;2u\u{1B}[96;2:3u') // Shift+` down and up
+  stdin.write(
+    kittyKey('`', 'press', { shift: true }) +
+      kittyKey('`', 'release', { shift: true })
+  ) // Shift+` down and up
   await delay(50)
   t.false(lastFrame()?.includes('Play a sample set'))
   t.false(lastFrame()?.includes('Piano roll:'))
@@ -866,7 +853,12 @@ test('two R presses in one read move the roll on twice', async (t) => {
   })
   t.true(await reading(stdin))
   // R down and up, twice
-  stdin.write('\u{1B}[114u\u{1B}[114;1:3u\u{1B}[114u\u{1B}[114;1:3u')
+  stdin.write(
+    kittyKey('r') +
+      kittyKey('r', 'release') +
+      kittyKey('r') +
+      kittyKey('r', 'release')
+  )
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Piano roll: beside the keyboard')
@@ -878,7 +870,7 @@ test('two R presses in one read move the roll on twice', async (t) => {
 
 test('the help fits on one page in a tall window', async (t) => {
   const { lastFrame, stdin, stdout, unmount } = renderApp()
-  resizeTo(stdout, 100, 30)
+  resize(stdout, 100, 30)
   t.true(await reading(stdin))
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes('Ctrl+C')))
@@ -909,7 +901,7 @@ for (const [columns, rows] of [
 ] as const) {
   test(`every key in the help can be reached at ${columns}×${rows}`, async (t) => {
     const { lastFrame, stdin, stdout, unmount } = renderApp()
-    resizeTo(stdout, columns, rows)
+    resize(stdout, columns, rows)
     t.true(await reading(stdin))
     stdin.write('?')
     t.true(await eventually(() => helpPage(lastFrame())?.page === '1'))
@@ -938,7 +930,7 @@ for (const [columns, rows] of [
 test('↑ ↓ and Page Up and Down turn the help, and other keys wait', async (t) => {
   const { events, output } = recordingOutput()
   const { lastFrame, stdin, stdout, unmount } = renderApp({ output })
-  resizeTo(stdout, 60, 20)
+  resize(stdout, 60, 20)
   t.true(await reading(stdin))
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes('1/3')))
@@ -971,7 +963,7 @@ test('Page Down and Esc in the help leave the last loop offered', async (t) => {
     output,
     lastLoop: LAST_LOOP,
   })
-  resizeTo(stdout, 60, 20)
+  resize(stdout, 60, 20)
   t.true(await reading(stdin))
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes('1/3')))
@@ -985,9 +977,9 @@ test('Page Down and Esc in the help leave the last loop offered', async (t) => {
 })
 
 test('the help says how --sync works under its keys', async (t) => {
-  const link = new FakeLink('follower', {}, ['tdrums', 'tpiano'])
+  const link = fakeLink('follower', {}, ['tdrums', 'tpiano'])
   const { lastFrame, stdin, stdout, unmount } = renderApp({ sync: link })
-  resizeTo(stdout, 100, 30)
+  resize(stdout, 100, 30)
   t.true(await reading(stdin))
   stdin.write('?')
   t.true(

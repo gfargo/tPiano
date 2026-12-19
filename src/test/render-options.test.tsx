@@ -1,61 +1,19 @@
 import { Buffer } from 'node:buffer'
-import { EventEmitter } from 'node:events'
-import { stripVTControlCharacters } from 'node:util'
 import test from 'ava'
 import { render } from 'ink'
 import React from 'react'
 import { APP_RENDER_OPTIONS as RENDER_OPTIONS } from '@gfargo/tsoundkit/start'
+import { delay, FakeKeys, FakeScreen, plain } from '@gfargo/tsoundkit/testing'
 import App from '../app.js'
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 /**
 Bytes written when Z moves the octave down a step after the first frame,
 with or without Ink rewriting only the lines that changed.
 */
 const octaveStep = async (incrementalRendering: boolean) => {
-  const writes: string[] = []
-  const stdout = Object.assign(new EventEmitter(), {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    isTTY: true,
-    columns: 100,
-    rows: 30,
-    write(data: string) {
-      writes.push(data)
-      return true
-    },
-  })
-  const stdin = Object.assign(new EventEmitter(), {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    isTTY: true,
-    // Ink reads until it gets null.
-    // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    data: null as string | null,
-    setEncoding() {
-      // Nothing to set.
-    },
-    setRawMode() {
-      // Nothing to set.
-    },
-    ref() {
-      // Nothing to hold.
-    },
-    unref() {
-      // Nothing to let go.
-    },
-    read() {
-      const { data } = stdin
-      stdin.data = null
-      return data
-    },
-    type(data: string) {
-      stdin.data = data
-      stdin.emit('readable')
-    },
-  })
+  const stdout = new FakeScreen(100, 30)
+  const writes = stdout.frames
+  const stdin = new FakeKeys()
   const bytesFrom = (from: number) =>
     writes
       .slice(from)
@@ -77,7 +35,7 @@ const octaveStep = async (incrementalRendering: boolean) => {
   await delay(100)
   const first = bytesFrom(0)
   const after = writes.length
-  stdin.type('z')
+  stdin.write('z')
   await delay(100)
   const step = bytesFrom(after)
   const text = writes.slice(after).join('')
@@ -96,7 +54,7 @@ test('a small change writes a fraction of the screen', async (t) => {
   // each line only from where it differs: "octave 4" becomes "octave 3".
   t.true(lines.text.includes('\u{1B}[17G\u{1B}[K'))
   t.true(lines.text.includes('\u{1B}[4G\u{1B}[K'))
-  const shown = stripVTControlCharacters(lines.text)
+  const shown = plain(lines.text)
   t.true(shown.startsWith('3'))
   t.false(shown.includes('octave'))
   t.false(shown.includes('│'))

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { peakOf } from '@gfargo/tsoundkit/testing'
 import { decodeWav } from '@gfargo/tsoundkit/wav'
 import {
   HIGHEST_NOTE,
@@ -19,15 +20,6 @@ const assets = path.resolve(
   'assets',
   'piano-sounds'
 )
-
-const peakOf = (samples: Float32Array): number => {
-  let peak = 0
-  for (const value of samples) {
-    peak = Math.max(peak, Math.abs(value))
-  }
-
-  return peak
-}
 
 test('every note matches its WAV file to within one 16-bit step', (t) => {
   for (let midi = LOWEST_NOTE; midi <= HIGHEST_NOTE; midi++) {

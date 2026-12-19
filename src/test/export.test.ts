@@ -1,5 +1,6 @@
 import test from 'ava'
 import { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { sine } from '@gfargo/tsoundkit/testing'
 import { decodeWav, encodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
 import {
   MAX_WAV_SECONDS,
@@ -19,7 +20,7 @@ import {
   type LoopToExport,
 } from '../export.js'
 import { BAR_TICKS, PPQ } from '../looper.js'
-import { pitchOf, sine } from './helpers.js'
+import { pitchOf } from './helpers.js'
 
 const note = (midi: number, tick: number, length: number, velocity = 96) => ({
   midi,
@@ -133,9 +134,12 @@ test('with a release set, the last note dies away over that long', (t) => {
 A sample set of one slice, an A3 hum, pitched across the keys.
 */
 const humSet = (sampleRate: number) =>
-  new SampledInstrument([{ sound: sine(220, 0.5, sampleRate), note: 57 }], {
-    sampleRate,
-  })
+  new SampledInstrument(
+    [{ sound: sine(220, 0.5, sampleRate, 0.8), note: 57 }],
+    {
+      sampleRate,
+    }
+  )
 
 /**
 One channel of interleaved stereo.
@@ -224,7 +228,7 @@ test('a sampled note with a loop rings for as long as it is held', (t) => {
   const looping = new SampledInstrument(
     [
       {
-        sound: sine(220, 0.5, SAMPLE_RATE),
+        sound: sine(220, 0.5, SAMPLE_RATE, 0.8),
         note: 57,
         loop: { start: 2000, end: 10_000 },
       },
