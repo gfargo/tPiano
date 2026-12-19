@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/gfargo/tPiano/compare/v0.29.0...v0.30.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.29 (shared calibration, piano roll, test helpers) ([#154](https://github.com/gfargo/tPiano/issues/154)) ([71b8779](https://github.com/gfargo/tPiano/commit/71b8779ec3354ebd0ab6f59eba8502889c4bccda))
+
 ## [0.29.0](https://github.com/gfargo/tPiano/compare/v0.28.0...v0.29.0) (2026-12-19)
 
 
