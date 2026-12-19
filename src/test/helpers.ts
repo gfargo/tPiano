@@ -8,7 +8,7 @@ import {
   type SyncRole,
 } from '@gfargo/tsoundkit/sync'
 import type { NoteSound } from '../audio/note-sound.js'
-import type { LoopEngine, ScheduledNote } from '../looper.js'
+import type { LoopEngine } from '../looper.js'
 import type { BeatLink } from '../sync.js'
 
 /**
@@ -129,10 +129,14 @@ export class FakeEngine implements LoopEngine {
   */
   silencedSounds: Array<NoteSound | undefined> = []
 
+  // As tSoundKit's loop engine has it.
+  // eslint-disable-next-line max-params
   scheduleNote(
-    { midi, velocity, sound }: ScheduledNote,
+    midi: number,
     on: number,
-    off: number
+    off: number,
+    velocity: number,
+    sound?: NoteSound
   ): void {
     this.notes.push({ midi, on, off })
     this.velocities.push(velocity)

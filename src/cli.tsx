@@ -498,13 +498,19 @@ if (sampleProblem !== undefined) {
   first(sampleProblem)
 }
 
-const loopProblem =
-  kept.problem ??
+// A loop that can't be opened names its file; a narrow window shows the
+// short form, without the path.
+const loopProblem: StartProblem | undefined =
+  kept.problem === undefined
+    ? undefined
+    : { text: kept.problem, short: kept.short }
+const lastLoopProblem: StartProblem | undefined =
+  loopProblem ??
   (lastLoop === undefined && cli.flags.lastLoop
     ? 'No loop kept from last time yet, so tPiano starts fresh'
     : undefined)
-if (loopProblem !== undefined) {
-  first(loopProblem)
+if (lastLoopProblem !== undefined) {
+  first(lastLoopProblem)
 }
 
 // Only one tPiano keeps the loop at a time, so two don't write over each
