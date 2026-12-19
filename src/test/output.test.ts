@@ -473,6 +473,9 @@ test.serial(
       const { output, problems } = await openOutput(fakeSamples(), {
         prefer: 'sox',
         platform: 'linux',
+        // On a busy machine the shell can take longer than the usual settle
+        // time just to start and fail; a player that quits is told at once.
+        settleMs: 5000,
       })
       t.is(output.kind, 'silent')
       t.deepEqual(problems, ["sox didn't start: play FAIL no audio device"])
@@ -870,6 +873,8 @@ test('when no player will play, sound stops with a problem', async (t) => {
     "fake-player stopped (exit code 0) and no other player started, so there's no sound",
   ])
   t.is(output.name, 'stopped')
+  // The header names the player that gave up: "sound: fake-player failed".
+  t.deepEqual(output.soundState, { player: 'fake-player', failed: true })
   output.close()
 })
 

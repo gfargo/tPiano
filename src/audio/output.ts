@@ -980,11 +980,12 @@ export type OpenOutputOptions = {
   fx?: boolean
   platform?: NodeJS.Platform
   /**
-  For tests: how players are found, how stream players are started, and the
-  clock they are timed on.
+  For tests: how players are found, how stream players are started, how
+  long one must run to count as started, and the clock they are timed on.
   */
   available?: (player: { name: string; command: string }) => boolean
   launch?: LaunchPlayer
+  settleMs?: number
   clock?: Clock
   timers?: Timers
   fxSink?: FxSendOptions['sink']
@@ -1025,6 +1026,7 @@ export const openOutput = async (
     platform: options.platform,
     available: options.available,
     launch: options.launch,
+    settleMs: options.settleMs,
     clock: options.clock,
     timers: options.timers,
     fx: options.fx === true && {
