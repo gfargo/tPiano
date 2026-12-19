@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { keepLoop } from '../keep-loop.js'
 import { readLoop, serializeLoop } from '../loop-file.js'
 import { Looper, PPQ } from '../looper.js'
@@ -27,10 +27,7 @@ const SAVED_BY_028 = path.resolve(
 const original = () => fs.readFileSync(SAVED_BY_028, 'utf8')
 
 const copyOf = (t: { teardown: (function_: () => void) => void }) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-028-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tpiano-028-', t)
   const file = path.join(folder, 'loop.json')
   fs.copyFileSync(SAVED_BY_028, file)
   return file

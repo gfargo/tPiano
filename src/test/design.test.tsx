@@ -1,7 +1,5 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import test from 'ava'
+import { eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { cutAtWord, firstFitting, textWidth } from '../fit.js'
 import { loopLineParts, type LoopView } from '../components/loop-line.js'
 import { layoutPianoRoll } from '../components/piano-roll.js'
@@ -12,12 +10,7 @@ import {
 } from '../components/sample-picker.js'
 import type { KeptLoop } from '../loop-file.js'
 import { BAR_TICKS } from '../looper.js'
-import {
-  eventually,
-  reading,
-  recordingOutput,
-  renderSized,
-} from './app-helpers.js'
+import { reading, recordingOutput, renderSized } from './app-helpers.js'
 import { FakeEngine } from './helpers.js'
 
 /*
@@ -283,10 +276,7 @@ test('a narrow window shows the most important start problem, short', async (t) 
 })
 
 test('with no sets saved, the picker offers only Esc', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-design-'))
-  t.teardown(() => {
-    fs.rmSync(directory, { recursive: true, force: true })
-  })
+  const directory = temporaryFolder('tpiano-design-', t)
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderSized(
     { output, sampleDirectory: directory },

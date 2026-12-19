@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { peakOf, sine, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   isSampleMode,
   KEYS_FIRST_NOTE,
@@ -14,23 +14,11 @@ import {
 } from '../audio/sample-sets.js'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { RINGS_OUT, SOUND_PROGRAMS, SOUND_RELEASES } from '../audio/sounds.js'
-import { pitchOf, saveTestSet, sine } from './helpers.js'
+import { pitchOf, saveTestSet } from './helpers.js'
 
 const folder = (t: { teardown: (function_: () => void) => void }) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-sets-'))
-  t.teardown(() => {
-    fs.rmSync(directory, { recursive: true, force: true })
-  })
+  const directory = temporaryFolder('tpiano-sets-', t)
   return directory
-}
-
-const peak = (samples: Float32Array): number => {
-  let loudest = 0
-  for (const value of samples) {
-    loudest = Math.max(loudest, Math.abs(value))
-  }
-
-  return loudest
 }
 
 /**
@@ -149,11 +137,11 @@ test('a set plays about as loud as the piano, however it was recorded', (t) => {
   saveTestSet(directory, 'quiet', { frequencies: [A3], level: 0.05 })
   saveTestSet(directory, 'whisper', { frequencies: [A3], level: 0.001 })
   const level = (name: string) =>
-    peak(
+    peakOf(
       loadSampleSource(name, 'keys', {
         sampleRate: SAMPLE_RATE,
         directory,
-      }).instrument.soundFor(60)!
+      }).instrument.soundFor(60)
     )
   t.is(SET_LEVEL.level, 0.5)
   t.true(Math.abs(level('loud') - 0.5) < 0.02)
@@ -213,7 +201,7 @@ test('a slice with samples that are not numbers still plays', (t) => {
       sound.every((value) => Number.isFinite(value)),
       `${midi}`
     )
-    t.true(Math.abs(peak(sound) - 0.5) < 0.02, `${midi}`)
+    t.true(Math.abs(peakOf(sound) - 0.5) < 0.02, `${midi}`)
   }
 })
 

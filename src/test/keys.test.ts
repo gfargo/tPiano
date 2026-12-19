@@ -1,5 +1,6 @@
 import test from 'ava'
 import type { Key } from 'ink'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import {
   actionFor,
   keyClashes,
@@ -10,31 +11,8 @@ import {
 } from '@gfargo/tsoundkit/keymap'
 import { APP_KEYS, HELP_GROUPS, helpSections, KEYS } from '../keys.js'
 
-const noKey: Key = {
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-}
-
 const press = (input: string, key: Partial<Key> = {}) =>
-  actionFor(KEYS, input, { ...noKey, ...key })
+  actionFor(KEYS, input, inkKey(key))
 
 test('no two keys clash, shared or tPiano’s own', (t) => {
   t.deepEqual(keyClashes({ ...KEYS, ...APP_KEYS }), [])

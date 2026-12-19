@@ -1,8 +1,7 @@
 import test from 'ava'
+import { delay, eventually, kittyKey } from '@gfargo/tsoundkit/testing'
 import {
   LAST_LOOP,
-  delay,
-  eventually,
   fakeLoopEngine,
   reading,
   recordingOutput,
@@ -16,23 +15,23 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('Enter records')))
-  stdin.write('\u{1B}[13u') // Enter down
-  stdin.write('\u{1B}[13;1:3u') // Enter up
+  stdin.write(kittyKey('Enter')) // Enter down
+  stdin.write(kittyKey('Enter', 'release')) // Enter up
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('counting in')))
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('recording bar 1')))
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   await delay(20)
   const frame = lastFrame() ?? ''
   t.true(frame.includes('1 bar  1 layer'))
   t.true(frame.includes('Enter stops recording'))
-  stdin.write('\u{1B}[32u') // Space: stop
+  stdin.write(kittyKey('Space')) // Space: stop
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('loop stopped')))
   unmount()
@@ -43,15 +42,15 @@ test('with the roll off, a loop draws its notes in lanes under the loop line', a
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output, roll: 'off' })
   await delay(20)
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   t.false(lastFrame()?.includes('C4 │'))
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   await delay(20)
   const lane = (lastFrame() ?? '')
     .split('\n')
@@ -73,14 +72,14 @@ test('a loop shows on a piano roll under the keyboard', async (t) => {
   // An empty grid, with no hint: the loop line says what Enter does.
   t.true(await eventually(() => lastFrame()?.includes('┊')))
   t.true(lastFrame()?.includes('Enter records'))
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   const row = () =>
     (lastFrame() ?? '')
       .split('\n')
@@ -105,13 +104,13 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   await delay(20)
   // Two octaves, with the empty roll under them.
   t.true(await eventually(() => lastFrame()?.includes('C6')))
-  stdin.write('\u{1B}[114u') // R
+  stdin.write(kittyKey('r')) // R
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Piano roll: below the keyboard')
     )
   )
-  stdin.write('\u{1B}[114u') // R
+  stdin.write(kittyKey('r')) // R
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Piano roll: beside the keyboard')
@@ -124,7 +123,7 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
       ?.split('\n')
       .some((line) => line.startsWith(' │') && line.includes('┊'))
   )
-  stdin.write('\u{1B}[114u') // R
+  stdin.write(kittyKey('r')) // R
   t.true(
     await eventually(() =>
       lastFrame()?.includes(
@@ -134,7 +133,7 @@ test('R moves the piano roll on, and keeps the choice', async (t) => {
   )
   t.false(lastFrame()?.includes('┊'))
   t.true(lastFrame()?.includes('C6'))
-  stdin.write('\u{1B}[114u') // R
+  stdin.write(kittyKey('r')) // R
   t.true(await eventually(() => lastFrame()?.includes('Piano roll: auto')))
   t.deepEqual(kept, ['below', 'beside', 'off', 'auto'])
   unmount()
@@ -236,18 +235,18 @@ const recordLoop = async (
   stdin: ReturnType<typeof renderApp>['stdin'],
   lastFrame: () => string | undefined
 ) => {
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop, and record on over it
+  stdin.write(kittyKey('Enter')) // Enter: close the loop, and record on over it
   return eventually(() => lastFrame()?.includes('1 bar  1 layer'))
 }
 
-const BACKSLASH = '\u{1B}[92u'
+const BACKSLASH = kittyKey('\\')
 
 test('a clear comes back with Backspace and goes again with Ctrl+Y', async (t) => {
   const engine = fakeLoopEngine()
@@ -264,14 +263,14 @@ test('a clear comes back with Backspace and goes again with Ctrl+Y', async (t) =
     )
   )
   t.true(lastFrame()?.includes('Enter records'))
-  stdin.write('\u{1B}[127u') // Backspace
+  stdin.write(kittyKey('Backspace')) // Backspace
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Brought back the loop · Ctrl+Y clears it again')
     )
   )
   t.true(lastFrame()?.includes('loop stopped  1 bar'))
-  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  stdin.write(kittyKey('y', 'press', { ctrl: true })) // Ctrl+Y
   t.true(
     await eventually(() =>
       lastFrame()?.includes('Cleared the loop · Backspace brings it back')
@@ -288,8 +287,8 @@ test('a \\ question lapses on any other key, even a note', async (t) => {
   t.true(await recordLoop(engine, stdin, lastFrame))
   stdin.write(BACKSLASH)
   t.true(await eventually(() => lastFrame()?.includes('Press \\ again')))
-  stdin.write('\u{1B}[100u') // D down: a note
-  stdin.write('\u{1B}[100;1:3u') // D up
+  stdin.write(kittyKey('d')) // D down: a note
+  stdin.write(kittyKey('d', 'release')) // D up
   t.true(await eventually(() => !lastFrame()?.includes('Press \\ again')))
   // A \\ much later asks again; it doesn't clear.
   stdin.write(BACKSLASH)
@@ -324,7 +323,7 @@ test('a held \\ never clears the loop', async (t) => {
   t.true(await recordLoop(engine, stdin, lastFrame))
   stdin.write(BACKSLASH)
   for (let index = 0; index < 5; index++) {
-    stdin.write('\u{1B}[92;1:2u') // \\ repeating, held down
+    stdin.write(kittyKey('\\', 'repeat')) // \\ repeating, held down
   }
 
   await delay(200)
@@ -337,17 +336,17 @@ test('Backspace takes back the last note and Delete the last layer', async (t) =
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
-  stdin.write('\u{1B}[115u') // S down
+  stdin.write(kittyKey('a', 'release')) // A up
+  stdin.write(kittyKey('s')) // S down
   engine.advance(4800)
-  stdin.write('\u{1B}[115;1:3u') // S up
+  stdin.write(kittyKey('s', 'release')) // S up
   engine.advance(9600 * 2)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('\u{7F}') // Backspace
@@ -368,23 +367,23 @@ test('Ctrl+Y brings back what Backspace and Delete took back', async (t) => {
   const { events, output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
-  stdin.write('\u{1B}[115u') // S down
+  stdin.write(kittyKey('a', 'release')) // A up
+  stdin.write(kittyKey('s')) // S down
   engine.advance(4800)
-  stdin.write('\u{1B}[115;1:3u') // S up
+  stdin.write(kittyKey('s', 'release')) // S up
   engine.advance(9600 * 2)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('\u{7F}') // Backspace
   t.true(await eventually(() => lastFrame()?.includes('Took back D4')))
   const played = events.length
-  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  stdin.write(kittyKey('y', 'press', { ctrl: true })) // Ctrl+Y
   t.true(await eventually(() => lastFrame()?.includes('Brought back D4')))
   // Y plays a note, but not with Ctrl.
   t.is(events.length, played)
@@ -409,17 +408,17 @@ test('* snaps the loop to the grid, and Backspace and Ctrl+Y undo and redo it', 
   await delay(20)
   stdin.write('*')
   t.true(await eventually(() => lastFrame()?.includes('Nothing to snap yet')))
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down, on the beat
+  stdin.write(kittyKey('a')) // A down, on the beat
   engine.advance(2400)
-  stdin.write('\u{1B}[97;1:3u') // A up
-  stdin.write('\u{1B}[115u') // S down, a sixteenth late
+  stdin.write(kittyKey('a', 'release')) // A up
+  stdin.write(kittyKey('s')) // S down, a sixteenth late
   engine.advance(2400)
-  stdin.write('\u{1B}[115;1:3u') // S up
+  stdin.write(kittyKey('s', 'release')) // S up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('*')
   t.true(
@@ -447,7 +446,7 @@ test('* snaps the loop to the grid, and Backspace and Ctrl+Y undo and redo it', 
       lastFrame()?.includes('Put 1 note back where you played them')
     )
   )
-  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  stdin.write(kittyKey('y', 'press', { ctrl: true })) // Ctrl+Y
   t.true(await eventually(() => lastFrame()?.includes('Snapped 1 note again')))
   unmount()
 })
@@ -457,23 +456,23 @@ test('a note recorded after Backspace leaves nothing to bring back', async (t) =
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop, and overdub
+  stdin.write(kittyKey('Enter')) // Enter: close the loop, and overdub
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
   stdin.write('\u{7F}') // Backspace
   t.true(await eventually(() => lastFrame()?.includes('Took back C4')))
   engine.advance(4800)
-  stdin.write('\u{1B}[100u') // D down: recorded on top
+  stdin.write(kittyKey('d')) // D down: recorded on top
   engine.advance(4800)
-  stdin.write('\u{1B}[100;1:3u') // D up
+  stdin.write(kittyKey('d', 'release')) // D up
   await delay(20)
-  stdin.write('\u{1B}[121;5u') // Ctrl+Y
+  stdin.write(kittyKey('y', 'press', { ctrl: true })) // Ctrl+Y
   t.true(await eventually(() => lastFrame()?.includes('Nothing to bring back')))
   unmount()
 })
@@ -483,17 +482,17 @@ test('Shift+Backspace takes back the last layer, as Delete does', async (t) => {
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output })
   await delay(20)
-  stdin.write('\u{1B}[13u') // Enter: count in
+  stdin.write(kittyKey('Enter')) // Enter: count in
   await delay(20)
   engine.advance(9600)
-  stdin.write('\u{1B}[97u') // A down
+  stdin.write(kittyKey('a')) // A down
   engine.advance(4800)
-  stdin.write('\u{1B}[97;1:3u') // A up
+  stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
-  stdin.write('\u{1B}[13u') // Enter: close the loop
+  stdin.write(kittyKey('Enter')) // Enter: close the loop
   await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('1 layer')))
-  stdin.write('\u{1B}[127;2u') // Shift+Backspace
+  stdin.write(kittyKey('Backspace', 'press', { shift: true })) // Shift+Backspace
   t.true(await eventually(() => lastFrame()?.includes('0 layers')))
   unmount()
 })

@@ -1,28 +1,9 @@
 import test from 'ava'
 import { fitHeader } from '@gfargo/tsoundkit/header'
+import { eventually, kittyKey } from '@gfargo/tsoundkit/testing'
 import { pianoHeader } from '../app.js'
 import type { NoteOutput } from '../audio/output.js'
 import { renderSized } from './app-helpers.js'
-
-const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-const POLL_MS = 10
-
-/**
-Whether `check` comes true within `ms` of the test's own timers, as in the
-app's tests.
-*/
-const eventually = async (check: () => boolean | undefined, ms = 2000) => {
-  for (let waited = 0; !check() && waited < ms; waited += POLL_MS) {
-    // eslint-disable-next-line no-await-in-loop
-    await delay(POLL_MS)
-  }
-
-  return check() === true
-}
 
 /**
 A streaming player that plays nothing, with every sound.
@@ -180,7 +161,7 @@ test('at the smallest window the header shows the octave, pedal, take and sound'
     12
   )
   t.true(await eventually(() => stdin.listenerCount('readable') > 0))
-  stdin.write('\u{1B}[99u') // C down: a take
+  stdin.write(kittyKey('c')) // C down: a take
   t.true(
     await eventually(() =>
       lastFrame()

@@ -1,8 +1,8 @@
-import { EventEmitter } from 'node:events'
-import { render as renderInk } from 'ink'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { eventually, kittyKey } from '@gfargo/tsoundkit/testing'
+import { renderSized as renderSizedElement } from '@gfargo/tsoundkit/testing/ink'
 import App, { type AppProps } from '../app.js'
 import {
   SAMPLE_RATE,
@@ -17,32 +17,6 @@ import { pitchOf } from './helpers.js'
 /*
 Rendering the app and the fake output its tests play into.
 */
-
-export const delay = async (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-const POLL_MS = 10
-
-/**
-Whether `check` comes true within `ms`, counted as the time the test's own
-timers asked for rather than by the clock. On a busy machine every timer
-comes late, the app's own timers and renders with them: polls a few hundred
-milliseconds apart can use up seconds of the clock before the app has had
-its turn, so a deadline on the clock runs out first.
-*/
-export const eventually = async (
-  check: () => boolean | undefined,
-  ms = 2000
-) => {
-  for (let waited = 0; !check() && waited < ms; waited += POLL_MS) {
-    // eslint-disable-next-line no-await-in-loop
-    await delay(POLL_MS)
-  }
-
-  return check() === true
-}
 
 /**
 Whether the app is reading its keys yet. Ink listens on stdin once `useInput`
@@ -69,8 +43,8 @@ export const reportReleases = async (stdin: {
     return false
   }
 
-  stdin.write('\u{1B}[110u') // N down: the pedal
-  stdin.write('\u{1B}[110;1:3u') // N up
+  stdin.write(kittyKey('n')) // N down: the pedal
+  stdin.write(kittyKey('n', 'release')) // N up
   return true
 }
 
@@ -183,66 +157,8 @@ export const recordingOutput = (
 /**
 The app drawn in a window of a given size.
 */
-export const renderSized = (props: AppProps, columns: number, rows: number) => {
-  const frames: string[] = []
-  const stdout = Object.assign(new EventEmitter(), {
-    columns,
-    rows,
-    write(frame: string) {
-      frames.push(frame)
-    },
-  })
-  const stdin = Object.assign(new EventEmitter(), {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    isTTY: true,
-    // Ink reads until it gets null.
-    // eslint-disable-next-line @typescript-eslint/no-restricted-types
-    data: null as string | null,
-    setEncoding() {
-      // Nothing to set.
-    },
-    setRawMode() {
-      // Nothing to set.
-    },
-    resume() {
-      // Nothing to resume.
-    },
-    pause() {
-      // Nothing to pause.
-    },
-    ref() {
-      // Nothing to hold.
-    },
-    unref() {
-      // Nothing to let go.
-    },
-    read() {
-      const { data } = stdin
-      stdin.data = null
-      return data
-    },
-    write(data: string) {
-      stdin.data = data
-      stdin.emit('readable')
-      stdin.emit('data', data)
-    },
-  })
-  const instance = renderInk(<App {...props} />, {
-    stdout: stdout as unknown as NodeJS.WriteStream,
-    stderr: stdout as unknown as NodeJS.WriteStream,
-    stdin: stdin as unknown as NodeJS.ReadStream,
-    debug: true,
-    exitOnCtrlC: false,
-    patchConsole: false,
-  })
-  return {
-    lastFrame: () => frames.at(-1),
-    stdin,
-    unmount() {
-      instance.unmount()
-    },
-  }
-}
+export const renderSized = (props: AppProps, columns: number, rows: number) =>
+  renderSizedElement(<App {...props} />, columns, rows)
 
 /**
 Whether the header shows the pedal down: it names the pedal only then.

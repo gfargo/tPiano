@@ -4,12 +4,16 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { decodeWav, readWavInfo } from '@gfargo/tsoundkit/wav'
+import {
+  delay,
+  eventually,
+  kittyKey,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { SAMPLE_RATE } from '../audio/output.js'
 import { loadSampleSource } from '../audio/sample-sets.js'
 import { BAR_TICKS } from '../looper.js'
 import {
-  delay,
-  eventually,
   fakeLoopEngine,
   pedalDown,
   reading,
@@ -20,7 +24,7 @@ import {
 import { pitchOf, readMidi, saveTestSet } from './helpers.js'
 
 test('9 saves the loop as MIDI and WAV files, and asks for a loop first', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({
@@ -38,14 +42,14 @@ test('9 saves the loop as MIDI and WAV files, and asks for a loop first', async 
         )
       )
     )
-    stdin.write('\u{1B}[13u') // Enter: count in
+    stdin.write(kittyKey('Enter')) // Enter: count in
     await delay(20)
     engine.advance(9600)
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('a')) // A down
     engine.advance(4800)
-    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write(kittyKey('a', 'release')) // A up
     engine.advance(9600 * 3)
-    stdin.write('\u{1B}[13u') // Enter: close the loop
+    stdin.write(kittyKey('Enter')) // Enter: close the loop
     await delay(20)
     // Pressed twice: the WAV is still being written the second time.
     stdin.write('9')
@@ -85,12 +89,11 @@ test('9 saves the loop as MIDI and WAV files, and asks for a loop first', async 
     ])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('9 saves a loop played on a sample set as a WAV of the set', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const sets = path.join(directory, 'sets')
   saveTestSet(sets, 'hum', {
     frequencies: [220],
@@ -132,12 +135,11 @@ test('9 saves a loop played on a sample set as a WAV of the set', async (t) => {
     t.true(Math.abs(pitch - 440) < 15)
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('9 says when the loop is too long for a WAV, and still saves the MIDI', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({
@@ -166,12 +168,11 @@ test('9 says when the loop is too long for a WAV, and still saves the MIDI', asy
     t.deepEqual(fs.readdirSync(directory), ['tpiano-loop.mid'])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('9 saves a loop played on the organ with the organ program', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({
@@ -181,14 +182,14 @@ test('9 saves a loop played on the organ with the organ program', async (t) => {
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[13u') // Enter: count in
+    stdin.write(kittyKey('Enter')) // Enter: count in
     await delay(20)
     engine.advance(9600)
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('a')) // A down
     engine.advance(4800)
-    stdin.write('\u{1B}[97;1:3u') // A up
+    stdin.write(kittyKey('a', 'release')) // A up
     engine.advance(9600 * 3)
-    stdin.write('\u{1B}[13u') // Enter: close the loop
+    stdin.write(kittyKey('Enter')) // Enter: close the loop
     await delay(20)
     stdin.write('9')
     t.true(
@@ -201,12 +202,11 @@ test('9 saves a loop played on the organ with the organ program', async (t) => {
     t.true(file.includes(Buffer.from([0xc0, 16])))
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('a loop recorded on two sounds saves each on its own channel', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({
@@ -216,21 +216,21 @@ test('a loop recorded on two sounds saves each on its own channel', async (t) =>
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[13u') // Enter: count in
+    stdin.write(kittyKey('Enter')) // Enter: count in
     await delay(20)
     engine.advance(9600)
-    stdin.write('\u{1B}[97u') // A down, on the organ
+    stdin.write(kittyKey('a')) // A down, on the organ
     engine.advance(4800)
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[118u') // V down: the pad
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('v')) // V down: the pad
     t.true(await eventually(() => lastFrame()?.includes('pad')))
-    stdin.write('\u{1B}[118;1:3u') // V up
-    stdin.write('\u{1B}[100u') // D down, on the pad
+    stdin.write(kittyKey('v', 'release')) // V up
+    stdin.write(kittyKey('d')) // D down, on the pad
     await delay(20)
     engine.advance(4800)
-    stdin.write('\u{1B}[100;1:3u') // D up
+    stdin.write(kittyKey('d', 'release')) // D up
     engine.advance(9600 * 2)
-    stdin.write('\u{1B}[13u') // Enter: close the loop
+    stdin.write(kittyKey('Enter')) // Enter: close the loop
     await delay(20)
     stdin.write('9')
     t.true(
@@ -246,7 +246,6 @@ test('a loop recorded on two sounds saves each on its own channel', async (t) =>
     t.true(file.includes(Buffer.from([0x91, 64])))
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
@@ -259,7 +258,7 @@ const takeNotes = (file: string) =>
     .map(({ tick, bytes }) => [tick, ...bytes])
 
 test('C records a take from the first note and C again saves it as MIDI', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const time = { now: 0 }
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -270,20 +269,20 @@ test('C records a take from the first note and C again saves it as MIDI', async 
   try {
     t.true(await reportReleases(stdin))
     t.false(lastFrame()?.includes('take') ?? true)
-    stdin.write('\u{1B}[99u') // C down
+    stdin.write(kittyKey('c')) // C down
     t.true(await eventually(() => lastFrame()?.includes('○ take')))
     t.true(lastFrame()?.includes('Your next note starts a take. C saves it'))
     time.now = 3000
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('a')) // A down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 3500
-    stdin.write('\u{1B}[100;2u') // Shift+D down
+    stdin.write(kittyKey('d', 'press', { shift: true })) // Shift+D down
     time.now = 4000
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('c', 'release')) // C up
     await delay(20)
     time.now = 4250
-    stdin.write('\u{1B}[99u') // C down: save, with D still held
+    stdin.write(kittyKey('c')) // C down: save, with D still held
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     t.false(lastFrame()?.includes('● take') ?? true)
     t.deepEqual(fs.readdirSync(directory), ['tpiano-take.mid'])
@@ -294,24 +293,27 @@ test('C records a take from the first note and C again saves it as MIDI', async 
       [960, 0x80, 60, 0],
       [1200, 0x80, 64, 0],
     ])
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[99u') // C down: a second take
-    stdin.write('\u{1B}[97u') // A down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[99u') // C down: save it
-    t.true(await eventually(() => fs.readdirSync(directory).length === 2, 2000))
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('c')) // C down: a second take
+    stdin.write(kittyKey('a')) // A down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('c')) // C down: save it
+    t.true(
+      await eventually(() => fs.readdirSync(directory).length === 2, {
+        ms: 2000,
+      })
+    )
     t.deepEqual(fs.readdirSync(directory).toSorted(), [
       'tpiano-take-2.mid',
       'tpiano-take.mid',
     ])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('C saves a take played on the pad with the pad program', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const time = { now: 0 }
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -322,14 +324,14 @@ test('C saves a take played on the pad with the pad program', async (t) => {
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
+    stdin.write(kittyKey('c')) // C down
     t.true(await eventually(() => lastFrame()?.includes('○ take')))
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('a')) // A down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[99u') // C down: save
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('c')) // C down: save
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     const file = fs.readFileSync(path.join(directory, 'tpiano-take.mid'))
     // The program change: Pad 2 (warm), on channel 1.
@@ -339,12 +341,11 @@ test('C saves a take played on the pad with the pad program', async (t) => {
     )
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('a take keeps the sound each note was played on', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const time = { now: 0 }
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -354,20 +355,20 @@ test('a take keeps the sound each note was played on', async (t) => {
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down, on the piano
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('a')) // A down, on the piano
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[118u') // V down: the electric piano
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('v')) // V down: the electric piano
     t.true(await eventually(() => lastFrame()?.includes('electric piano')))
-    stdin.write('\u{1B}[118;1:3u') // V up
-    stdin.write('\u{1B}[100u') // D down
+    stdin.write(kittyKey('v', 'release')) // V up
+    stdin.write(kittyKey('d')) // D down
     await delay(20)
     time.now = 1000
-    stdin.write('\u{1B}[100;1:3u') // D up
-    stdin.write('\u{1B}[99u') // C down: save
+    stdin.write(kittyKey('d', 'release')) // D up
+    stdin.write(kittyKey('c')) // C down: save
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     const { events } = readMidi(
       fs.readFileSync(path.join(directory, 'tpiano-take.mid'))
@@ -394,12 +395,11 @@ test('a take keeps the sound each note was played on', async (t) => {
     )
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('quitting saves a take still being recorded, and says where', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const time = { now: 0 }
   const said: string[] = []
   const { output } = recordingOutput()
@@ -411,28 +411,24 @@ test('quitting saves a take still being recorded, and says where', async (t) => 
       said.push(text)
     },
   })
-  try {
-    t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down
-    t.true(await eventually(() => lastFrame()?.includes('● take')))
-    time.now = 750
-    // Ctrl+C, or a closed terminal, with A still held.
-    unmount()
-    const file = path.join(directory, 'tpiano-take.mid')
-    t.deepEqual(said, [`Saved the take to ${file}`])
-    t.deepEqual(takeNotes(file), [
-      [0, 0x90, 60, 80],
-      [720, 0x80, 60, 0],
-    ])
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-  }
+  t.true(await reading(stdin))
+  stdin.write(kittyKey('c')) // C down
+  stdin.write(kittyKey('c', 'release')) // C up
+  stdin.write(kittyKey('a')) // A down
+  t.true(await eventually(() => lastFrame()?.includes('● take')))
+  time.now = 750
+  // Ctrl+C, or a closed terminal, with A still held.
+  unmount()
+  const file = path.join(directory, 'tpiano-take.mid')
+  t.deepEqual(said, [`Saved the take to ${file}`])
+  t.deepEqual(takeNotes(file), [
+    [0, 0x90, 60, 80],
+    [720, 0x80, 60, 0],
+  ])
 })
 
 test('C saves a take into an export folder that is not there yet', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const folder = path.join(directory, 'takes', 'new')
   const time = { now: 0 }
   const { output } = recordingOutput()
@@ -443,23 +439,22 @@ test('C saves a take into an export folder that is not there yet', async (t) => 
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('a')) // A down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[99u') // C down: save
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('c')) // C down: save
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     t.deepEqual(fs.readdirSync(folder), ['tpiano-take.mid'])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('a take that could not be saved goes on, and C saves it once it can', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   // A file where the export folder's parent should be: no folder can be made.
   const blocker = path.join(directory, 'exports')
   fs.writeFileSync(blocker, '')
@@ -473,13 +468,13 @@ test('a take that could not be saved goes on, and C saves it once it can', async
   })
   try {
     t.true(await reportReleases(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('a')) // A down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
-    stdin.write('\u{1B}[97;1:3u') // A up
-    stdin.write('\u{1B}[99u') // C down: can't save
+    stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('c')) // C down: can't save
     t.true(
       await eventually(() =>
         lastFrame()?.includes(
@@ -488,9 +483,9 @@ test('a take that could not be saved goes on, and C saves it once it can', async
       )
     )
     t.true(lastFrame()?.includes('● take'))
-    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write(kittyKey('c', 'release')) // C up
     fs.rmSync(blocker)
-    stdin.write('\u{1B}[99u') // C down: try again
+    stdin.write(kittyKey('c')) // C down: try again
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     t.false(lastFrame()?.includes('● take') ?? true)
     t.deepEqual(takeNotes(path.join(folder, 'tpiano-take.mid')), [
@@ -499,12 +494,11 @@ test('a take that could not be saved goes on, and C saves it once it can', async
     ])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('quitting with a take that cannot be saved there saves it to the temporary folder', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const blocker = path.join(directory, 'exports')
   fs.writeFileSync(blocker, '')
   const time = { now: 0 }
@@ -521,9 +515,9 @@ test('quitting with a take that cannot be saved there saves it to the temporary 
   let saved: string | undefined
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('a')) // A down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 750
     unmount()
@@ -537,7 +531,6 @@ test('quitting with a take that cannot be saved there saves it to the temporary 
       [720, 0x80, 60, 0],
     ])
   } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
     if (saved !== undefined) {
       fs.rmSync(saved, { force: true })
     }
@@ -545,7 +538,7 @@ test('quitting with a take that cannot be saved there saves it to the temporary 
 })
 
 test('quitting before a take has a note saves nothing and says nothing', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const said: string[] = []
   const { lastFrame, stdin, unmount } = renderApp({
     exportDirectory: directory,
@@ -553,20 +546,16 @@ test('quitting before a take has a note saves nothing and says nothing', async (
       said.push(text)
     },
   })
-  try {
-    t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    t.true(await eventually(() => lastFrame()?.includes('○ take')))
-    unmount()
-    t.deepEqual(said, [])
-    t.deepEqual(fs.readdirSync(directory), [])
-  } finally {
-    fs.rmSync(directory, { recursive: true, force: true })
-  }
+  t.true(await reading(stdin))
+  stdin.write(kittyKey('c')) // C down
+  t.true(await eventually(() => lastFrame()?.includes('○ take')))
+  unmount()
+  t.deepEqual(said, [])
+  t.deepEqual(fs.readdirSync(directory), [])
 })
 
 test('a take keeps a note the pedal holds until the pedal comes up', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const time = { now: 0 }
   const { output } = recordingOutput()
   const { lastFrame, stdin, unmount } = renderApp({
@@ -576,19 +565,19 @@ test('a take keeps a note the pedal holds until the pedal comes up', async (t) =
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[110u') // Pedal down before the first note
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('n')) // Pedal down before the first note
     t.true(await eventually(() => pedalDown(lastFrame())))
-    stdin.write('\u{1B}[97u') // A down
+    stdin.write(kittyKey('a')) // A down
     time.now = 250
-    stdin.write('\u{1B}[97;1:3u') // A up: the pedal keeps it ringing
+    stdin.write(kittyKey('a', 'release')) // A up: the pedal keeps it ringing
     await delay(20)
     time.now = 1000
-    stdin.write('\u{1B}[110;1:3u') // Pedal up
+    stdin.write(kittyKey('n', 'release')) // Pedal up
     t.true(await eventually(() => !pedalDown(lastFrame())))
     time.now = 1500
-    stdin.write('\u{1B}[99u') // C down: save
+    stdin.write(kittyKey('c')) // C down: save
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     t.deepEqual(takeNotes(path.join(directory, 'tpiano-take.mid')), [
       [0, 0x90, 60, 80],
@@ -596,21 +585,20 @@ test('a take keeps a note the pedal holds until the pedal comes up', async (t) =
     ])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('a take with nothing played saves nothing, and needs no player', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const { lastFrame, stdin, unmount } = renderApp({
     exportDirectory: directory,
   })
   try {
     t.true(await reading(stdin))
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[99;1:3u') // C up
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('c', 'release')) // C up
     t.true(await eventually(() => lastFrame()?.includes('○ take')))
-    stdin.write('\u{1B}[99u') // C down
+    stdin.write(kittyKey('c')) // C down
     t.true(
       await eventually(() =>
         lastFrame()?.includes('Nothing was played, so there was no take')
@@ -618,13 +606,13 @@ test('a take with nothing played saves nothing, and needs no player', async (t) 
     )
     t.deepEqual(fs.readdirSync(directory), [])
     // With no player, notes are still taken down.
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[99u') // C down
-    stdin.write('\u{1B}[100u') // D down
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('c')) // C down
+    stdin.write(kittyKey('d')) // D down
     t.true(await eventually(() => lastFrame()?.includes('● take')))
-    stdin.write('\u{1B}[100;1:3u') // D up
-    stdin.write('\u{1B}[99;1:3u') // C up
-    stdin.write('\u{1B}[99u') // C down
+    stdin.write(kittyKey('d', 'release')) // D up
+    stdin.write(kittyKey('c', 'release')) // C up
+    stdin.write(kittyKey('c')) // C down
     t.true(await eventually(() => lastFrame()?.includes('Saved the take')))
     t.deepEqual(
       takeNotes(path.join(directory, 'tpiano-take.mid')).map(
@@ -637,12 +625,11 @@ test('a take with nothing played saves nothing, and needs no player', async (t) 
     )
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })
 
 test('without key releases, holding C starts a take only once', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-app-'))
+  const directory = temporaryFolder('tpiano-app-', t)
   const { lastFrame, stdin, unmount } = renderApp({
     exportDirectory: directory,
   })
@@ -658,6 +645,5 @@ test('without key releases, holding C starts a take only once', async (t) => {
     t.deepEqual(fs.readdirSync(directory), [])
   } finally {
     unmount()
-    fs.rmSync(directory, { recursive: true, force: true })
   }
 })

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   describeLoop,
   loopPath,
@@ -29,10 +29,7 @@ const LOOP: KeptLoop = {
 }
 
 const temporaryFile = (t: { teardown: (function_: () => void) => void }) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-loop-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tpiano-loop-', t)
   return path.join(folder, 'loop.json')
 }
 

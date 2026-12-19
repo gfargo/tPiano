@@ -14,6 +14,14 @@ import {
 } from '@gfargo/tsoundkit/players'
 import { clickSound } from '@gfargo/tsoundkit/click'
 import { AudioStream, type LaunchPlayer } from '@gfargo/tsoundkit/stream'
+import {
+  eventually,
+  FakeTime,
+  nextTurn,
+  RecordingSink,
+  sine,
+  temporaryFolder,
+} from '@gfargo/tsoundkit/testing'
 import { Mixer } from '../audio/mixer.js'
 import {
   FileOutput,
@@ -29,16 +37,9 @@ import {
 import { loadSampleSource, type SampleMode } from '../audio/sample-sets.js'
 import { SampleLibrary } from '../audio/samples.js'
 import { ACCENT_VELOCITY, PLAIN_VELOCITY } from '../notes.js'
-import {
-  biggestJump,
-  FakeTime,
-  pitchOf,
-  RecordingSink,
-  saveTestSet,
-  sine,
-} from './helpers.js'
+import { biggestJump, pitchOf, saveTestSet } from './helpers.js'
 
-const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE)): NoteSamples => ({
+const fakeSamples = (sound = sine(440, 2, SAMPLE_RATE, 0.8)): NoteSamples => ({
   file: (midi) => `/samples/${midi}.wav`,
   sound: (midi) => (midi === 99 ? undefined : sound),
 })
@@ -221,7 +222,9 @@ test('tapping a key and letting go at once leaves no blip', (t) => {
 })
 
 test('says when a note has died away', (t) => {
-  const { output, run } = streamOutput(fakeSamples(sine(440, 0.1, SAMPLE_RATE)))
+  const { output, run } = streamOutput(
+    fakeSamples(sine(440, 0.1, SAMPLE_RATE, 0.8))
+  )
   const ended: number[] = []
   output.listen({
     noteEnd(midi) {
@@ -247,21 +250,17 @@ test('notes are got ready one at a time, and a new set replaces the rest', async
     file: (midi) => `/samples/${midi}.wav`,
     sound(midi) {
       asked.push(midi)
-      return sine(440, 0.1, SAMPLE_RATE)
+      return sine(440, 0.1, SAMPLE_RATE, 0.8)
     },
   })
-  const turn = async () =>
-    new Promise((resolve) => {
-      setImmediate(resolve)
-    })
   output.prepare([60, 62, 64])
   t.deepEqual(asked, [])
-  await turn()
+  await nextTurn()
   t.deepEqual(asked, [60])
   output.prepare([72, 74])
   for (let index = 0; index < 4; index++) {
     // eslint-disable-next-line no-await-in-loop
-    await turn()
+    await nextTurn()
   }
 
   t.deepEqual(asked, [60, 72, 74])
@@ -375,13 +374,7 @@ test('a file player that cannot start ends its note', async (t) => {
     },
   })
   output.noteOn(60)
-  const end = Date.now() + 2000
-  while (ended.length === 0 && Date.now() < end) {
-    // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10)
-    })
-  }
+  await eventually(() => ended.length > 0)
 
   t.deepEqual(ended, [60])
   t.is(problems.length, 1)
@@ -646,7 +639,7 @@ test('with a release set, a loop note dies away over that long', (t) => {
 
 test('loop notes never count as the keys being played', (t) => {
   const { output, run } = streamOutput(
-    fakeSamples(sine(440, 0.05, SAMPLE_RATE))
+    fakeSamples(sine(440, 0.05, SAMPLE_RATE, 0.8))
   )
   const ended: number[] = []
   output.listen({
@@ -821,11 +814,6 @@ const openFake = async (outcomes: Array<true | string>) => {
   return { ...opened, ...fake, notices, later }
 }
 
-const settle = async () =>
-  new Promise((resolve) => {
-    setImmediate(resolve)
-  })
-
 test('a stream player that does not start says so the way tPiano does', async (t) => {
   const { output, problems } = await openFake(['no audio device'])
   t.is(output.kind, 'silent')
@@ -841,7 +829,7 @@ test('a player that starts again after stopping is a notice', async (t) => {
   t.is(output.name, 'fake-player')
   t.deepEqual(problems, [])
   running[0]!.exit()
-  await settle()
+  await nextTurn()
   t.deepEqual(notices, ['fake-player stopped (exit code 0) and started again'])
   t.deepEqual(later, [])
   t.is(output.name, 'fake-player')
@@ -851,7 +839,7 @@ test('a player that starts again after stopping is a notice', async (t) => {
 test('when no player will play, sound stops with a problem', async (t) => {
   const { output, running, notices, later } = await openFake([true, 'gone'])
   running[0]!.exit()
-  await settle()
+  await nextTurn()
   t.deepEqual(notices, [])
   t.deepEqual(later, [
     "fake-player stopped (exit code 0) and no other player started, so there's no sound",
@@ -965,10 +953,7 @@ const sampleSet = (
   t: { teardown: (function_: () => void) => void },
   mode: SampleMode
 ) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tpiano-output-'))
-  t.teardown(() => {
-    fs.rmSync(directory, { recursive: true, force: true })
-  })
+  const directory = temporaryFolder('tpiano-output-', t)
   saveTestSet(directory, 'hum', {
     frequencies: [220],
     kind: 'instrument',
@@ -1043,9 +1028,7 @@ test('a sample set’s notes are got ready ahead too', async (t) => {
   output.prepare([62, 64])
   for (let index = 0; index < 3; index++) {
     // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => {
-      setImmediate(resolve)
-    })
+    await nextTurn()
   }
 
   t.deepEqual(made, [62, 64])
@@ -1121,7 +1104,7 @@ test('a loop note plays on its own sound, not the keys’', (t) => {
 
 test('a loop note on a set that is not kept plays on the piano', (t) => {
   const { sink, output, run } = streamOutput(
-    fakeSamples(sine(330, 0.5, SAMPLE_RATE))
+    fakeSamples(sine(330, 0.5, SAMPLE_RATE, 0.8))
   )
   output.setSound('organ')
   output.onBlock = (from) => {
@@ -1157,9 +1140,7 @@ test('loop notes are got ready on their own sounds', async (t) => {
   ])
   for (let index = 0; index < 3; index++) {
     // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => {
-      setImmediate(resolve)
-    })
+    await nextTurn()
   }
 
   t.deepEqual(made, [62])

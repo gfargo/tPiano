@@ -1,5 +1,5 @@
 import test from 'ava'
-import type { Key } from 'ink'
+import { inkKey } from '@gfargo/tsoundkit/testing'
 import {
   actionFor,
   actionKeyLabel,
@@ -11,29 +11,6 @@ import { offerText } from '../app.js'
 
 // `applyKeysSetting` changes KEYS in place, so this file keeps all its checks
 // in one test (each test file runs in its own process).
-const noKey: Key = {
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-}
-
 test.serial(
   'on a non-default layout, a bound key shows in the footer and help and works, and a clash is refused',
   (t) => {
@@ -62,16 +39,16 @@ test.serial(
       problems.some((problem) => problem.includes("silence can't be on H"))
     )
     t.is(actionKeyLabel(KEYS, 'help', { first: true }), 'Ctrl+G')
-    t.is(actionFor(KEYS, 'g', { ...noKey, ctrl: true }), 'help')
+    t.is(actionFor(KEYS, 'g', inkKey({ ctrl: true })), 'help')
     t.regex(footerText().full, /Ctrl\+G help/v)
     t.regex(footerText().narrow, /Ctrl\+G help/v)
     t.false(footerText().full.includes('? help'))
 
     // The bound keys match, and the old ones no longer do.
-    t.is(actionFor(KEYS, 'r', { ...noKey, ctrl: true }), 'record')
-    t.is(actionFor(KEYS, 'p', { ...noKey, ctrl: true }), 'playStop')
-    t.is(actionFor(KEYS, '', { ...noKey, return: true }), undefined)
-    t.is(actionFor(KEYS, ' ', noKey), undefined)
+    t.is(actionFor(KEYS, 'r', inkKey({ ctrl: true })), 'record')
+    t.is(actionFor(KEYS, 'p', inkKey({ ctrl: true })), 'playStop')
+    t.is(actionFor(KEYS, '', inkKey({ return: true })), undefined)
+    t.is(actionFor(KEYS, ' ', inkKey()), undefined)
 
     const rows = helpSections().flatMap(([, keys]) => keys)
     t.is(
