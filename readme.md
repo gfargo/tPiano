@@ -422,7 +422,6 @@ src/
 ├── components/loop-lanes.tsx  Draws the loop's notes under the loop line
 ├── components/piano-roll.tsx  Draws the loop on a piano roll
 ├── roll-layout.ts             Puts the roll beside or below the keyboard
-├── components/calibrate.tsx   The latency check (--calibrate)
 ├── components/sample-picker.tsx  Picks a sample set to play (`)
 ├── looper.ts                  Records and plays back the loop
 ├── loop-file.ts               Reads and writes the loop kept between sessions

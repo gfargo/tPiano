@@ -11,7 +11,8 @@ import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { keyReleaseHelpText, soundHelpText } from '@gfargo/tsoundkit/help-text'
-import { renderApp, startApp } from '@gfargo/tsoundkit/start'
+import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
+import { startApp } from '@gfargo/tsoundkit/start'
 import App, { type StartProblem } from './app.js'
 import { openOutput, SAMPLE_RATE } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
@@ -25,7 +26,6 @@ import {
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
 import { runExport } from './export-command.js'
-import Calibrate, { type CalibrationResult } from './components/calibrate.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS, LAUNCH } from './cli-flags.js'
@@ -405,46 +405,40 @@ const openSound = async (latency: number | undefined) =>
 
 let { output, problems } = await openSound(options.latency)
 
-/**
-The latency check from --calibrate, before the piano starts. A measured
-latency is saved in the settings file and used from now on.
-*/
-const calibrate = async (): Promise<CalibrationResult> => {
-  let result: CalibrationResult = { result: 'skipped' }
-  // The clicks aren't music: they stay out of tFx.
-  output.holdFx?.(true)
-  const screen = renderApp(
-    <Calibrate
-      // Silent has nothing to hear the clicks with, even when it feeds tFx.
-      engine={output.kind === 'silent' ? undefined : output.calibrationEngine}
-      file={settingsFile}
-      save={(latency) => {
-        const { saved, text } = keepSettings(settingsFile, { latency })
-        // A file with a mistake was kept aside: the latency was still saved.
-        return saved && text !== undefined
-          ? `Saved to ${settingsFile}. ${text}`
-          : text
-      }}
-      onDone={(done) => {
-        result = done
-      }}
-    />
-    // Ctrl+C quits from the check's own keys (exitOnCtrlC is false), so
-    // tPiano doesn't start.
-  )
-  await screen.waitUntilExit()
-  output.holdFx?.(false)
-  return result
-}
-
-let calibrationProblem: string | undefined
+let calibrationProblems: string[] = []
 if (cli.flags.calibrate) {
-  const calibration = await calibrate()
-  if (calibration.result === 'quit') {
+  const calibration = await calibrateLatency({
+    app: 'tPiano',
+    unavailable:
+      "The check needs a player that streams audio, and sound isn't going to one. See tpiano --help under Sound.",
+    savedMeans:
+      'Loop notes are then recorded where you heard them, allowing for it.',
+    file: settingsFile,
+    open() {
+      // The clicks aren't music: they stay out of tFx.
+      output.holdFx?.(true)
+      // Silent has nothing to hear the clicks with, even when it feeds tFx.
+      const engine =
+        output.kind === 'silent' ? undefined : output.calibrationEngine
+      return {
+        clock: engine && {
+          // The time the sound spends inside tPiano is left out: the
+          // stream adds it again on top of the saved latency.
+          now: () => engine.now() - engine.delay,
+          click: engine.clickAt,
+          cancel: engine.cancel,
+        },
+        close() {
+          output.holdFx?.(false)
+        },
+      }
+    },
+  })
+  if (calibration.quit) {
     output.close()
     process.exit(0)
-  } else if (calibration.result === 'saved') {
-    calibrationProblem = calibration.problem
+  } else if (calibration.latency !== undefined) {
+    calibrationProblems = calibrationNotes(calibration, 'tPiano')
     // The player's delay is set when it starts, so start it again.
     output.close()
     ;({ output, problems } = await openSound(calibration.latency))
@@ -472,7 +466,7 @@ if (problems.length > 0) {
 const settingsProblems = [
   ...fileProblems,
   ...keyProblems,
-  ...(calibrationProblem === undefined ? [] : [calibrationProblem]),
+  ...calibrationProblems,
 ]
 if (settingsProblems.length > 0) {
   const problem = settingsProblems.join('; ')
