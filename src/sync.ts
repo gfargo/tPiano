@@ -1,9 +1,8 @@
 import {
   barSeconds,
   nextBarAt,
-  type SyncChange,
-  type SyncGrid,
-  type SyncRole,
+  type SyncFollower,
+  type SyncPort,
 } from '@gfargo/tsoundkit/sync'
 import type { FrameClock } from './audio/output.js'
 import type { Looper, LoopGrid } from './looper.js'
@@ -17,17 +16,7 @@ export const SYNC_APP = 'tpiano'
 What tPiano needs from tSoundKit's link to the other apps, so tests can pass
 a fake one.
 */
-export type BeatLink = {
-  readonly grid: SyncGrid
-  readonly role: SyncRole
-  /**
-  Every app linked, this one included. To a follower the leader comes first.
-  */
-  readonly apps: string[]
-  setTempo(tempo: number): void
-  onChange(listener: (change: SyncChange) => void): () => void
-  close(): void
-}
+export type BeatLink = SyncPort
 
 export type LoopSyncOptions = {
   link: BeatLink
@@ -37,9 +26,11 @@ export type LoopSyncOptions = {
   clock: FrameClock
   looper: Looper
   /**
-  Another app changed the tempo.
+  Takes the grid's tempo for the looper, passes the looper's own tempo on to
+  the other apps, and says who changed what. Made on the same link and looper
+  first.
   */
-  onTempo?: (tempo: number, app: string | undefined) => void
+  follower: SyncFollower
 }
 
 /**
@@ -50,29 +41,15 @@ export class LoopSync implements LoopGrid {
   private readonly link: BeatLink
   private readonly clock: FrameClock
   private readonly looper: Looper
-  private readonly stopListening: () => void
 
-  constructor({ link, clock, looper, onTempo }: LoopSyncOptions) {
+  constructor({ link, clock, looper, follower }: LoopSyncOptions) {
     this.link = link
     this.clock = clock
     this.looper = looper
-    // Leading, the grid has tPiano's own tempo; following, it has the
-    // leader's, which tPiano takes.
-    looper.followTempo(link.grid.tempo)
     looper.grid = this
     looper.onTempo = (tempo) => {
-      link.setTempo(tempo)
+      follower.tempoChanged(tempo)
     }
-
-    this.stopListening = link.onChange(({ grid, reason, app }) => {
-      // A change already made here comes back from the leader: leave it.
-      if (reason !== 'tempo' || grid.tempo === looper.tempo) {
-        return
-      }
-
-      looper.followTempo(grid.tempo)
-      onTempo?.(grid.tempo, app)
-    })
   }
 
   get beatsPerBar(): number {
@@ -96,10 +73,9 @@ export class LoopSync implements LoopGrid {
   }
 
   /**
-  Stop following the grid. The link stays open for whoever owns it.
+  Stop keeping the looper on the grid. The link stays open for whoever owns it.
   */
   dispose(): void {
-    this.stopListening()
     if (this.looper.grid !== this) {
       return
     }

@@ -287,21 +287,16 @@ export type ReadLoop = {
   problem?: string
   /**
   The file is there but isn't a loop tPiano can open: copy it to
-  `backupPath(file)` before writing over it.
+  a `loop.broken-…` copy before writing over it.
   */
   broken?: boolean
 }
 
 /**
-Where a file that isn't a loop is copied before a new loop replaces it.
-*/
-export const backupPath = (file: string): string => `${file}.bak`
-
-/**
 What happens to a file that isn't a loop.
 */
-const keptAside = (file: string): string =>
-  `. It's copied to ${path.basename(backupPath(file))} before a new loop is kept`
+const KEPT_ASIDE =
+  ". It's kept aside as a loop.broken-… copy before a new loop is kept"
 
 /**
 Read the kept loop. A missing file, or one without notes, is no loop and no
@@ -327,7 +322,7 @@ export const readLoop = (file: string): ReadLoop => {
     return noteCount(loop) === 0 ? { text } : { loop, text }
   } catch (error) {
     return {
-      problem: `Couldn't open the last loop (${file}): ${(error as Error).message}${keptAside(file)}`,
+      problem: `Couldn't open the last loop (${file}): ${(error as Error).message}${KEPT_ASIDE}`,
       broken: true,
     }
   }

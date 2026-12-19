@@ -2,6 +2,7 @@
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { saveProblems } from '@gfargo/tsoundkit/autosave'
 import { render } from 'ink'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -9,7 +10,7 @@ import React from 'react'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
-import { joinSync } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import App, { type StartProblem } from './app.js'
@@ -536,8 +537,7 @@ if (cli.flags.sync) {
       beatsPerBar: openLastLoop ? lastLoop.beatsPerBar : options.beatsPerBar,
     })
   } catch {
-    const problem = "Couldn't join the other apps, so tPiano plays on its own"
-    first(problem)
+    first(syncMessages.unreachable('tPiano'))
   }
 }
 
@@ -597,17 +597,27 @@ const app = render(
               file: loopFile,
               saved: kept.text,
               broken: kept.broken,
-              onSave(_file, saves) {
-                report.saved?.()
-                if (saves === 1) {
-                  report.note(
-                    'Your loop is kept for next time (it saves as you go)'
-                  )
+              ...saveProblems(
+                {
+                  problem(text) {
+                    report.problem(text)
+                  },
+                  resolve() {
+                    report.saved?.()
+                  },
+                },
+                {
+                  id: 'keep',
+                  text: (error) => `Couldn't keep the loop: ${error.message}`,
+                  onSave(_file, saves) {
+                    if (saves === 1) {
+                      report.note(
+                        'Your loop is kept for next time (it saves as you go)'
+                      )
+                    }
+                  },
                 }
-              },
-              onError(error) {
-                report.problem(`Couldn't keep the loop: ${error.message}`)
-              },
+              ),
             })
             closeKeeper = () => {
               keeper.close()

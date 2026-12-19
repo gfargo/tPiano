@@ -122,7 +122,7 @@ Record a short part, then play over it while it repeats. The looper works like [
 
 `9` writes `tpiano-loop.mid` and `tpiano-loop.wav` in the folder you started tPiano from (or the `exportFolder` [setting](#settings)), or `tpiano-loop-2.mid` and `.wav` and so on if either name is taken, so it never replaces a file. The MIDI file is one pass long, so a DAW can loop it as it is, and in the loop's time (4/4, or 3/4 and so on, see below). Each note keeps how hard you played it: velocity 120 with `Shift`, 80 without.
 
-The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later while you keep playing; the message line then names both and where they went. A loop over 20 minutes long gets the MIDI file only.
+The WAV file is the loop as you hear it: one pass with each note on the sound you played it with, its level, place left to right and release, plus the ring of the last notes, as 16-bit stereo at 22,050 Hz. The MIDI file is written at once and the WAV a moment later in slices while you keep playing; the message line shows `Writing tpiano-loop.wav… 40%` as it goes, then names both files and where they went. The WAV is written in one step, so a crash never leaves half a file. A loop over 20 minutes long gets the MIDI file only, and `tpiano export` of one says "Too long for a WAV file: 25 minutes, and the most is 20".
 
 #### Exporting from the command line
 
@@ -149,19 +149,19 @@ At the next start the status line offers it, for example `Your last loop is kept
 
 Start with `--last-loop` to open it straight away (stopped: `Space` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. A loop keeps its own beats to a bar, so a 3/4 loop opens in 3/4 whatever `--beats-per-bar` says; clearing it with `\` goes back to the setting. Following another app with `--sync`, the loop opens at the leader's tempo, with `Space` as with `--last-loop`.
 
-Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Until you record something new, `Backspace` (or `Delete`) brings a cleared loop back and `Ctrl+Y` clears it again, so the kept one stays as it was until then, or until you quit. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and copied to `loop.json.bak` before a new loop replaces it.
+Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Until you record something new, `Backspace` (or `Delete`) brings a cleared loop back and `Ctrl+Y` clears it again, so the kept one stays as it was until then, or until you quit. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and kept aside as `loop.broken-` and the date (such as `loop.broken-20261218-093005.json`, with `-2` and so on rather than replacing an earlier copy) before a new loop replaces it. A `loop.json` that can't be read at all, such as for lack of permission, is left alone and no new loop is kept over it.
 
 #### Playing with tDrums, tBand and tBass
 
-Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`.
+Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`, and `sync: leading, no other apps yet` while tPiano is alone. In a narrow window it shortens to `sync: leading (2 apps)`, `sync: leading`, `sync: lead`, `sync: following`, `sync: follow`, and so on, rather than being cut.
 
 - The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
 - `Space` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close. Until it starts, the line under the keyboard counts down the beats, for example `starts on the next bar, in 3 beats`.
-- Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it. tPiano plays at any tempo the others use; its own keys still go from 40 to 240 bpm.
+- Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it, for example `tdrums set the tempo to 120 BPM`. tPiano plays from 40 to 240 BPM. If the others play outside that, it says `The others play at 300 BPM; tPiano goes from 40 to 240, so it can't keep in time`, the header shows `sync: out of time` (`sync: drift` where it's narrow) until they come back, and the loop's bars aren't lined up meanwhile.
 - At every bar tPiano checks its bars against the others' and moves the next bar's start onto theirs, so small clock differences never add up. A bar line can move by up to a tenth of a second at a time; no note is played twice or left out.
-- When the leading app quits, another takes over at the same tempo, and the music carries on.
+- When the leading app quits, another takes over at the same tempo, and the music carries on; if that is tPiano, it says `The leader quit, so tPiano leads now`. It also says when another app joins in time or leaves, such as `tdrums joined in time` or `tdrums left`.
 
-If tPiano can't link up, it says so and plays on its own. Without `--sync` nothing changes.
+If tPiano can't link up, it says `Couldn't reach the other apps to sync, so tPiano plays on its own`. Without `--sync` nothing changes.
 
 Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` (and `--no-fx`) it says that sound is off.
 
@@ -259,32 +259,32 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 }
 ```
 
-| Setting          | What it holds                                                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `output`         | The sound output, as for `--output`                                                                                                               |
-| `stream`         | A command that plays raw audio, as for `--stream`                                                                                                 |
-| `player`         | A command that plays a .wav file, as for `--player`                                                                                               |
-| `latency`        | How late the sound player plays, in seconds, as for `--latency`                                                                                   |
-| `playerBuffer`   | Makes the sound player's buffer 1 to 4 times longer (default 1), for fewer dropouts on a slow or busy machine, at the cost of a little more delay |
-| `keys`           | Moves the loop, tempo and help keys to other keys (see [Moving the shared keys](#moving-the-shared-keys))                                         |
-| `octave`         | The octave the A key starts on, 0 to 7                                                                                                            |
-| `octaves`        | Octaves to show, 1 to 4                                                                                                                           |
-| `tempo`          | The loop tempo, 40 to 240 bpm                                                                                                                     |
-| `quantize`       | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`                                                                                    |
-| `beatsPerBar`    | Beats to a bar in the loop, 2 to 7 (default 4), as for `--beats-per-bar`                                                                          |
-| `click`          | `false` for no click while the loop plays, as `--no-click`                                                                                        |
-| `undo`           | How many recorded notes `Backspace` can take back, 0 to 1000                                                                                      |
-| `roll`           | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`                                                                             |
-| `sound`          | What the keys play: `"piano"`, `"electric-piano"`, `"organ"`, `"pad"` or `"sampled"`                                                              |
-| `slices`         | The sample set `"sampled"` plays, by its name, as for `--slices`                                                                                  |
-| `sliceMode`      | How the keys play the set: `"pitched"` or `"keys"`                                                                                                |
-| `mute`           | `true` to start with sound off every time, as `--mute`                                                                                            |
-| `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                                                                             |
-| `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)                                                             |
-| `exportFolder`   | Where takes and loop exports are saved, as a full path (default: the folder you started tPiano in)                                                |
-| `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)                                                     |
-| `layout`         | Your keyboard's layout: `"qwerty"` (default), `"qwertz"`, `"azerty"` or `"dvorak"` (see [Keyboard layouts](#keyboard-layouts))                    |
-| `theme`          | `"auto"` (default) asks the terminal for its background; `"light"` for a white or pale one, `"dark"` for tPiano's usual colors                    |
+| Setting          | What it holds                                                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`         | The sound output, as for `--output`                                                                                                                                  |
+| `stream`         | A command that plays raw audio, as for `--stream`                                                                                                                    |
+| `player`         | A command that plays a .wav file, as for `--player`                                                                                                                  |
+| `latency`        | How late the sound player plays, in seconds, as for `--latency`                                                                                                      |
+| `playerBuffer`   | Makes the sound player's buffer 1 to 4 times longer (default 1), for fewer dropouts on a slow or busy machine, at the cost of a little more delay                    |
+| `keys`           | Moves the loop, tempo and help keys to other keys (see [Moving the shared keys](#moving-the-shared-keys))                                                            |
+| `octave`         | The octave the A key starts on, 0 to 7                                                                                                                               |
+| `octaves`        | Octaves to show, 1 to 4                                                                                                                                              |
+| `tempo`          | The loop tempo, 40 to 240 bpm                                                                                                                                        |
+| `quantize`       | The loop grid: `"off"`, `"1/4"`, `"1/8"`, `"1/16"` or `"1/32"`                                                                                                       |
+| `beatsPerBar`    | Beats to a bar in the loop, 2 to 7 (default 4), as for `--beats-per-bar`                                                                                             |
+| `click`          | `false` for no click while the loop plays, as `--no-click`                                                                                                           |
+| `undo`           | How many recorded notes `Backspace` can take back, 0 to 1000                                                                                                         |
+| `roll`           | Where the piano roll goes: `"auto"`, `"below"`, `"beside"` or `"off"`                                                                                                |
+| `sound`          | What the keys play: `"piano"`, `"electric-piano"`, `"organ"`, `"pad"` or `"sampled"`                                                                                 |
+| `slices`         | The sample set `"sampled"` plays, by its name, as for `--slices`                                                                                                     |
+| `sliceMode`      | How the keys play the set: `"pitched"` or `"keys"`                                                                                                                   |
+| `mute`           | `true` to start with sound off every time, as `--mute`                                                                                                               |
+| `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                                                                                                |
+| `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)                                                                                |
+| `exportFolder`   | Where takes and loop exports are saved: a full path, `~` for your home folder, or a path from the settings file's folder (default: the folder you started tPiano in) |
+| `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)                                                                        |
+| `layout`         | Your keyboard's layout: `"qwerty"` (default), `"qwertz"`, `"azerty"` or `"dvorak"` (see [Keyboard layouts](#keyboard-layouts))                                       |
+| `theme`          | `"auto"` (default) asks the terminal for its background; `"light"` for a white or pale one, `"dark"` for tPiano's usual colors                                       |
 
 Options you type win over the file, and `TPIANO_STREAM` and `TPIANO_PLAYER` win over its `stream` and `player`. A setting the file gets wrong, or leaves blank, is skipped and named on the status line, and the rest of the file still counts. tPiano reads only the settings above and leaves anything else in the file alone; it writes only `latency`, from `--calibrate`, `roll`, when you press `R`, `quantize`, when you press `8`, `sound`, when you press `V`, and `sound`, `slices` and `sliceMode`, when you pick a sample set with `` ` ``. If the file has a mistake in its JSON when tPiano writes to it, the file is first copied to `settings.json.bak`, and the status line says so. The loop is kept in its own file, `loop.json`, in the same folder. tPiano didn't keep settings anywhere before, so there's nothing to move.
 
@@ -309,6 +309,7 @@ What can't be bound:
 - `quit` and `suspend` stay on `Ctrl+C` and `Ctrl+Z`, and no other action can take them.
 - Function keys, `Home`, `End` and `Insert` can't be told apart by the terminal library tPiano reads keys through, and `PgUp` and `PgDn` turn the help pages.
 - A key another action already has, shared or tPiano's own (the notes, sharps, pedal, octave, mute, take, sound and roll keys, as your `layout` types them). The binding is skipped, named on the status line, and the action keeps its key. Where a key is a note on one layout and free on another (`Q` on AZERTY), it's refused only on the layout where it is a note.
+- `tempoDown` and `tempoUp` can't go on a key that needs `Shift`, since `Shift` makes those keys step by 5. The binding is skipped, and the action keeps its key.
 
 The footer, the help screen and the loop line name the keys you chose. `tpiano --help` lists the default keys.
 

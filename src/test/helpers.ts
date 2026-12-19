@@ -187,6 +187,7 @@ as a change from this app, as tSoundKit's does.
 */
 export class FakeLink implements BeatLink {
   grid: SyncGrid
+  now = LINK_START
   apps: string[]
   readonly tempos: number[] = []
   closed = false

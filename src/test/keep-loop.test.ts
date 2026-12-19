@@ -309,29 +309,40 @@ test('a file that is not a loop is copied aside before the first save', async (t
     broken: true,
     timers: time.timers,
   })
-  t.false(fs.existsSync(`${file}.bak`))
+  const folder = path.dirname(file)
+  const read = (name: string) =>
+    fs.readFileSync(path.join(folder, name), 'utf8')
+  const copies = () =>
+    fs
+      .readdirSync(path.dirname(file))
+      .filter((name) => name.includes('.broken-'))
+  t.deepEqual(copies(), [])
   recordOneBar(engine, looper)
   time.fire()
   await keeper.saver.settled()
-  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), '{"tempo": 60}')
+  t.is(copies().length, 1)
+  const [copy] = copies()
+  t.is(read(copy!), '{"tempo": 60}')
   t.truthy(readLoop(file).loop)
   // Only once: the second save leaves the copy as it was.
-  fs.writeFileSync(`${file}.bak`, 'kept')
+  fs.writeFileSync(path.join(path.dirname(file), copy!), 'kept')
   looper.setTempo(70)
   keeper.close()
-  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), 'kept')
+  t.is(copies().length, 1)
+  t.is(read(copy!), 'kept')
 })
 
 test('a file that is not a loop is not written over if it cannot be copied', (t) => {
   const { file, engine, looper } = setUp(t)
   writeKept(file, 'not a loop')
-  // A folder where the copy should go.
-  fs.mkdirSync(`${file}.bak`)
   const errors: string[] = []
   const keeper = keepLoop({
     looper,
     file,
     broken: true,
+    keepAside() {
+      throw new Error('disk full')
+    },
     timers: manualTimers().timers,
     onError(error) {
       errors.push(error.message)

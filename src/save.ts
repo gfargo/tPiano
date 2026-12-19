@@ -1,16 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { freeBase, savedText } from '@gfargo/tsoundkit/export-file'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
-import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
-import type { SampleMode } from './audio/sample-sets.js'
-import type { SoundName } from './audio/sounds.js'
 import {
-  freeBase,
-  loopToWavInSlices,
+  exportProgressText,
+  exportWav,
   MAX_WAV_SECONDS,
   wavLengthProblem,
-  type PianoSamples,
-} from './export.js'
+} from '@gfargo/tsoundkit/wav-export'
+import { CHANNELS } from './audio/mixer.js'
+import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
+import { SAMPLE_RATE } from './audio/output.js'
+import type { SampleMode } from './audio/sample-sets.js'
+import type { SoundName } from './audio/sounds.js'
+import { loopSeconds, renderSlices, type PianoSamples } from './export.js'
 import type { Looper } from './looper.js'
 import { loopToMidi, writeNewFile } from './midi.js'
 import { takeToMidi, type Take } from './take.js'
@@ -76,7 +79,7 @@ export const saveLoop = (
     return undefined
   }
 
-  if (wavLengthProblem(loop) !== undefined) {
+  if (wavLengthProblem(loopSeconds(loop)) !== undefined) {
     say(
       `Saved ${base}.mid but no WAV (the loop is over ${MAX_WAV_SECONDS / 60} minutes) in ${directory}`
     )
@@ -86,15 +89,30 @@ export const saveLoop = (
   say(`Saved ${base}.mid, writing ${base}.wav`)
   return (async () => {
     try {
-      const wav = await loopToWavInSlices(loop, sound, samples, {
-        sampled: sampled?.instrument,
-        sets,
-        release,
-      })
-      await fs.promises.writeFile(path.join(directory, `${base}.wav`), wav, {
-        flag: 'wx',
-      })
-      say(`Saved ${base}.mid and .wav in ${directory}`)
+      let shown = ''
+      await exportWav(
+        path.join(directory, `${base}.wav`),
+        renderSlices(loop, sound, samples, {
+          sampled: sampled?.instrument,
+          sets,
+          release,
+        }),
+        {
+          sampleRate: SAMPLE_RATE,
+          channels: CHANNELS,
+          seconds: loopSeconds(loop),
+          onProgress(fraction) {
+            const text = exportProgressText(`${base}.wav`, fraction)
+            if (text === shown) {
+              return
+            }
+
+            shown = text
+            say(text)
+          },
+        }
+      )
+      say(savedText({ base, extensions: ['.mid', '.wav'], folder: directory }))
     } catch (error) {
       say(
         `Saved ${base}.mid but couldn't write ${base}.wav: ${(error as Error).message}`

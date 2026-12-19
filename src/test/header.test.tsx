@@ -115,15 +115,26 @@ test('a narrow header shortens the sound, then drops the title', (t) => {
   t.is(line(sampled, 30), 'tPiano  octave 4  hum')
 })
 
+test('a tempo tPiano cannot play shows as out of time, and stays', (t) => {
+  const drifting = {
+    sync: {
+      link: { role: 'follower', apps: ['tband', 'tpiano'] },
+      inTime: false,
+    },
+  } as unknown as Partial<Parameters<typeof pianoHeader>[0]>
+  t.is(line(drifting, 80), 'tPiano  octave 4  sync: out of time')
+  t.is(line(drifting, 30), 'tPiano  octave 4  sync: drift')
+})
+
 test('the tFx link goes first, then the sync status', (t) => {
   const linked = {
     fx: { look: 'Dub', linked: true },
-    sync: 'Sync: following tBand',
+    sync: { link: { role: 'follower', apps: ['tband', 'tpiano'] } },
   } as unknown as Partial<Parameters<typeof pianoHeader>[0]>
-  t.is(line(linked, 80), 'tPiano  octave 4  sync: following tBand  → tFx Dub')
-  t.is(line(linked, 46), 'tPiano  octave 4  sync: following tBand  → tFx')
-  t.is(line(linked, 44), 'tPiano  octave 4  sync: following tBand')
-  t.is(line(linked, 30), 'tPiano  octave 4  sync')
+  t.is(line(linked, 80), 'tPiano  octave 4  sync: following tband  → tFx Dub')
+  t.is(line(linked, 46), 'tPiano  octave 4  sync: following tband  → tFx')
+  t.is(line(linked, 44), 'tPiano  octave 4  sync: following tband')
+  t.is(line(linked, 30), 'tPiano  octave 4  sync: follow')
   t.is(line(linked, 20), 'tPiano  octave 4')
 })
 

@@ -173,19 +173,26 @@ test('a Shift strike no harder than a plain one is skipped with it', (t) => {
   plain.remove()
 })
 
-test('the export folder comes from the file, and must be a full path', (t) => {
+test('the export folder comes from the file, as a full path', (t) => {
   const folder = path.join(os.tmpdir(), 'tpiano-exports')
   const { file, remove } = withFile(JSON.stringify({ exportFolder: folder }))
   t.is(resolveOptions({ flags: {}, file }).options.exportFolder, folder)
   remove()
+  // A relative folder starts from the settings file's folder, and ~ is home.
   const relative = withFile(JSON.stringify({ exportFolder: 'exports' }))
   const resolved = resolveOptions({ flags: {}, file: relative.file })
-  t.is(resolved.options.exportFolder, undefined)
-  t.regex(
-    resolved.fileProblems[0]!,
-    /"exportFolder" in .* must be a full path/v
+  t.is(
+    resolved.options.exportFolder,
+    path.join(path.dirname(relative.file), 'exports')
   )
+  t.deepEqual(resolved.fileProblems, [])
   relative.remove()
+  const home = withFile(JSON.stringify({ exportFolder: '~/Music' }))
+  t.is(
+    resolveOptions({ flags: {}, file: home.file }).options.exportFolder,
+    path.join(os.homedir(), 'Music')
+  )
+  home.remove()
 })
 
 test('the release comes from the file, as seconds from 0 to 10', (t) => {
