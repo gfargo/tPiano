@@ -402,6 +402,7 @@ Timing, the player and moving to another player are the stream's.
 export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   readonly kind: 'stream' | 'silent'
   readonly canDamp = true
+  readonly scheduleNoteForm = 'object'
   readonly mixer: Mixer
   readonly stream: AudioStream
   private readonly listener = new Listener()

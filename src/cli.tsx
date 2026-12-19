@@ -81,7 +81,7 @@ const cli = readFlags(
     --undo         How many recorded notes Backspace can take back, one at a
                    time, 0-1000 (default 50). 0 makes Backspace take back
                    whole layers instead.
-    --sync         Play in time with ${syncPartnersText('tPiano')}
+    --sync         Play in time with ${syncPartnersText('tPiano', { self: true })}
                    running with --sync in another terminal: the
                    loop starts on their bar and the tempo is shared
     --no-fx        Don't send to tFx (sends only while tFx is running;
