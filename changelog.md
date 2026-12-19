@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/gfargo/tPiano/compare/v0.31.1...v0.32.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* play at 44.1 kHz by default, with a sampleRate setting ([#160](https://github.com/gfargo/tPiano/issues/160)) ([6169f61](https://github.com/gfargo/tPiano/commit/6169f614d66eb4bfc86a28edd30647ec4f673406))
+
 ## [0.31.1](https://github.com/gfargo/tPiano/compare/v0.31.0...v0.31.1) (2026-12-19)
 
 
