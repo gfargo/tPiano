@@ -10,7 +10,8 @@ import {
   type OutputEvents,
 } from '../audio/output.js'
 import type { SoundName } from '../audio/sounds.js'
-import type { LoopEngine } from '../looper.js'
+import type { KeptLoop } from '../loop-file.js'
+import { BAR_TICKS, type LoopEngine } from '../looper.js'
 import { pitchOf } from './helpers.js'
 
 /*
@@ -241,4 +242,59 @@ export const renderSized = (props: AppProps, columns: number, rows: number) => {
       instance.unmount()
     },
   }
+}
+
+/**
+Whether the header shows the pedal down: it names the pedal only then.
+*/
+export const pedalDown = (frame = ''): boolean =>
+  frame
+    .split('\n')
+    .some((line) => line.includes('octave') && line.includes('sustain'))
+
+/**
+A loop engine whose clock moves only when a test says so.
+*/
+export const fakeLoopEngine = (): LoopEngine & {
+  advance(frames: number): void
+  clicks: number
+} => {
+  const engine = {
+    sampleRate: 9600,
+    frame: 0,
+    clicks: 0,
+    onBlock: undefined as LoopEngine['onBlock'],
+    scheduleNote() {
+      // Not heard in these tests.
+    },
+    scheduleClick() {
+      engine.clicks++
+    },
+    silenceLoop() {
+      // Nothing to silence.
+    },
+    silenceLoopNote() {
+      // Nothing to silence.
+    },
+    advance(frames: number) {
+      engine.onBlock?.(engine.frame, engine.frame + frames)
+      engine.frame += frames
+    },
+  }
+  return engine
+}
+
+export const LAST_LOOP: KeptLoop = {
+  tempo: 110,
+  quantize: 'off',
+  click: false,
+  beatsPerBar: 4,
+  loopTicks: BAR_TICKS * 2,
+  layers: [
+    [
+      { midi: 60, tick: 0, length: 96, velocity: 80 },
+      { midi: 64, tick: 192, length: 96, velocity: 80 },
+    ],
+    [{ midi: 67, tick: 384, length: 96, velocity: 80 }],
+  ],
 }
