@@ -56,6 +56,46 @@ test('a shorter fade cutting in on a longer one starts from where it is', (t) =>
   t.is(mixer.activeVoices, 0)
 })
 
+test('striking a key again while its note dies away never jumps back up', (t) => {
+  // As played: let go, then struck again within the release, the restrike
+  // landing a lead after the render already under way.
+  const mixer = new Mixer(RATE)
+  const sound = sine(440, 2, RATE, 0.8)
+  mixer.play(sound, 0, { group: 'a' })
+  const audio = leftChannel(mixer.render(2000))
+  mixer.release('a', 2100, 0.15)
+  audio.push(...leftChannel(mixer.render(1000)))
+  mixer.play(sound, 3700, { group: 'a', replaceFade: 0.03 })
+  audio.push(...leftChannel(mixer.render(5000)))
+  // Never a bigger step than the tone's own, where the restrike cut in
+  // (frame 3000) or where it starts (3700).
+  t.true(
+    biggestJump(audio.slice(0, 3690)) <=
+      biggestJump(sine(440, 0.1, RATE, 0.8)) + 1e-6,
+    `${biggestJump(audio.slice(0, 3690))}`
+  )
+  // The old note keeps falling from where it was until the new one starts.
+  const level = (from: number) =>
+    Math.max(...audio.slice(from, from + 60).map((value) => Math.abs(value)))
+  t.true(level(3000) <= level(2900) + 1e-6)
+  t.true(level(3600) <= level(3000))
+})
+
+test('a sound dropped for a new one while it fades never jumps back up', (t) => {
+  const mixer = new Mixer(RATE, 1)
+  mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'a' })
+  const audio = leftChannel(mixer.render(2000))
+  mixer.release('a', 2000, 0.3)
+  audio.push(...leftChannel(mixer.render(1000)))
+  // One voice at most: the fading one makes room, a little after now.
+  mixer.play(sine(440, 2, RATE, 0), 3500, { group: 'b' })
+  audio.push(...leftChannel(mixer.render(3000)))
+  t.true(
+    biggestJump(audio) <= biggestJump(sine(440, 0.1, RATE, 0.8)) + 1e-6,
+    `${biggestJump(audio)}`
+  )
+})
+
 test('a longer fade never stretches one that is already ending', (t) => {
   const mixer = new Mixer(RATE)
   mixer.play(sine(440, 2, RATE, 0.8), 0, { group: 'a' })
