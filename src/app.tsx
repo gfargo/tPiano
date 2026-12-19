@@ -9,7 +9,9 @@ import React, {
   useRef,
   useState,
 } from 'react'
+import { chordName } from '@gfargo/tsoundkit/chords'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
+import { syncStatus } from '@gfargo/tsoundkit/sync'
 import {
   fxPart,
   headerParts,
@@ -99,14 +101,13 @@ import {
   velocityFor,
   type Velocities,
 } from './notes.js'
-import { chordName } from './chords.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFooter, helpFor } from './help.js'
 import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
 import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
-import { LoopSync, syncStatus, type BeatLink } from './sync.js'
+import { LoopSync, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 import {
   KEYBOARD_ROWS,

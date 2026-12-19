@@ -23,25 +23,10 @@ export type BeatLink = {
   /**
   Every app linked, this one included. To a follower the leader comes first.
   */
-  readonly apps: readonly string[]
+  readonly apps: string[]
   setTempo(tempo: number): void
   onChange(listener: (change: SyncChange) => void): () => void
   close(): void
-}
-
-/**
-One line on how tPiano is linked: who leads, and who else is playing.
-*/
-export const syncStatus = (link: BeatLink): string => {
-  if (link.role === 'leader') {
-    const others = link.apps.slice(1)
-    return others.length > 0
-      ? `Sync: leading (${others.join(', ')})`
-      : 'Sync: leading, no other apps yet'
-  }
-
-  const leader = link.apps[0]
-  return leader === undefined ? 'Sync: following' : `Sync: following ${leader}`
 }
 
 export type LoopSyncOptions = {

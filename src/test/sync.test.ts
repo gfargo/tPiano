@@ -7,7 +7,7 @@ import {
 } from '@gfargo/tsoundkit/sync'
 import type { FrameClock } from '../audio/output.js'
 import { BAR_TICKS, Looper, PPQ } from '../looper.js'
-import { LoopSync, syncStatus } from '../sync.js'
+import { LoopSync } from '../sync.js'
 import { FakeEngine, FakeLink, LINK_START } from './helpers.js'
 
 /**
@@ -251,21 +251,6 @@ test('on a grid of three beats, beats line up instead of bars', (t) => {
     // On a grid beat, to the frame.
     t.true(Math.abs(beats - Math.round(beats)) <= 1 / RATE)
   }
-})
-
-test('the status says who leads and who else is playing', (t) => {
-  t.is(
-    syncStatus(new FakeLink('leader', {}, ['tpiano'])),
-    'Sync: leading, no other apps yet'
-  )
-  t.is(
-    syncStatus(new FakeLink('leader', {}, ['tpiano', 'tdrums', 'tband'])),
-    'Sync: leading (tdrums, tband)'
-  )
-  t.is(
-    syncStatus(new FakeLink('follower', {}, ['tdrums', 'tpiano'])),
-    'Sync: following tdrums'
-  )
 })
 
 test('let go of, the looper keeps its own time again', (t) => {
