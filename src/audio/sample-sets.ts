@@ -4,8 +4,10 @@ import { isSetName, peakOf, setGain } from '@gfargo/tsoundkit/sample-sets'
 import {
   loadSliceSet,
   slicesDirectory,
+  type LoadedSliceSet,
   type SliceKind,
 } from '@gfargo/tsoundkit/slices'
+import type { AudioWorker, JobResult } from '@gfargo/tsoundkit/worker'
 import { HIGHEST_MIDI, LOWEST_MIDI, noteLabel } from '../notes.js'
 import { setsOf, type NoteSound } from './note-sound.js'
 
@@ -105,7 +107,20 @@ export const loadSampleSource = (
       Number.isFinite(value) ? value * gain : 0
     ),
   }))
-  const instrument = new SampledInstrument(slices, {
+  return sourceOf(name, mode, { ...set, slices }, sampleRate)
+}
+
+/**
+A set already read and levelled, made playable: only the instrument is made
+here, which takes no time.
+*/
+const sourceOf = (
+  name: string,
+  mode: SampleMode,
+  set: LoadedSliceSet,
+  sampleRate: number
+): SampleSource => {
+  const instrument = new SampledInstrument(set.slices, {
     sampleRate,
     mode,
     firstNote: KEYS_FIRST_NOTE,
@@ -120,6 +135,48 @@ export const loadSampleSource = (
     highest: Math.min(HIGHEST_MIDI, instrument.highest),
     problems: set.problems,
   }
+}
+
+/**
+What reads sets off the main thread: tSoundKit's audio worker.
+*/
+export type SetWorker = Pick<AudioWorker, 'run'>
+
+/**
+`loadSampleSource` with the reading and levelling done on `worker`, so the
+keys and a loop that is playing never wait for it. Ends as a value: the
+source, or why it can't be played, the same reasons `loadSampleSource`
+throws with, or `cancelled` when `signal` aborts first.
+*/
+export const loadSampleSourceAsync = async (
+  worker: SetWorker,
+  name: string,
+  mode: SampleMode,
+  { sampleRate, directory = slicesDirectory() }: LoadSampleOptions,
+  signal?: AbortSignal
+): Promise<JobResult<SampleSource>> => {
+  if (!isSetName(name)) {
+    return { ok: false, reason: 'failed', error: 'not a slice set' }
+  }
+
+  const read = await worker.run(
+    'loadSliceSet',
+    { folder: path.join(directory, name), sampleRate, level: SET_LEVEL },
+    signal === undefined ? {} : { signal }
+  )
+  if (!read.ok) {
+    return read
+  }
+
+  if (read.value.slices.length === 0) {
+    return {
+      ok: false,
+      reason: 'failed',
+      error: read.value.problems[0] ?? 'it has no slices',
+    }
+  }
+
+  return { ok: true, value: sourceOf(name, mode, read.value, sampleRate) }
 }
 
 /**

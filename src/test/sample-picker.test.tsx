@@ -5,6 +5,7 @@ import type { Key } from 'ink'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import { listSampleSets } from '@gfargo/tsoundkit/sample-sets'
 import { readSliceManifest } from '@gfargo/tsoundkit/slices'
+import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import {
   delay,
   eventually,
@@ -21,6 +22,7 @@ import {
 import { SAMPLE_RATE } from '../audio/output.js'
 import {
   chooseSet,
+  chooseSetAsync,
   makeSamplePicker,
   type PickerState,
 } from '../components/sample-picker.js'
@@ -532,6 +534,65 @@ test('a set that fails to load is marked with why, and the picker stays open', (
   saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
   t.is(chooseSet(picker, 'hush', 'keys', SAMPLE_RATE), undefined)
   t.is(picker.state?.problems['hush'], 'it is silent')
+})
+
+test('on the worker, a set loads as it does on the key press, and fails the same way', async (t) => {
+  const directory = withSets(t)
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const { picker } = pianoPicker(directory)
+  picker.open()
+  const source = await chooseSetAsync(
+    picker,
+    'kit',
+    'keys',
+    SAMPLE_RATE,
+    worker
+  )
+  t.like(source, { name: 'kit', mode: 'keys', lowest: 60, highest: 62 })
+  t.false(picker.isOpen)
+  const there = loadSampleSource('kit', 'keys', {
+    sampleRate: SAMPLE_RATE,
+    directory,
+  })
+  t.deepEqual(source?.instrument.soundFor(61), there?.instrument.soundFor(61))
+
+  picker.open()
+  fs.rmSync(path.join(directory, 'hum'), { recursive: true })
+  t.is(
+    await chooseSetAsync(picker, 'hum', 'pitched', SAMPLE_RATE, worker),
+    undefined
+  )
+  t.true(picker.isOpen)
+  t.deepEqual(picker.state?.problems, { hum: 'not a slice set' })
+  saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
+  t.is(
+    await chooseSetAsync(picker, 'hush', 'keys', SAMPLE_RATE, worker),
+    undefined
+  )
+  t.is(picker.state?.problems['hush'], 'it is silent')
+})
+
+test('on the worker, picking another set cancels the one still loading', async (t) => {
+  const directory = withSets(t)
+  const worker = createAudioWorker()
+  t.teardown(async () => worker.close())
+  const { picker } = pianoPicker(directory)
+  picker.open()
+  const controller = new AbortController()
+  const first = chooseSetAsync(
+    picker,
+    'kit',
+    'keys',
+    SAMPLE_RATE,
+    worker,
+    controller.signal
+  )
+  controller.abort()
+  t.is(await first, undefined)
+  // Not marked as a set that can't play, and the picker is still open.
+  t.true(picker.isOpen)
+  t.deepEqual(picker.state?.problems, {})
 })
 
 test('in the piano, a set moved to is heard at the loaded level', async (t) => {
