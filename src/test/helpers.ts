@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import type { ScheduledNote } from '@gfargo/tsoundkit/looper'
 import { saveSliceSet, type SliceKind } from '@gfargo/tsoundkit/slices'
 import type { SyncGrid, SyncRole } from '@gfargo/tsoundkit/sync'
 import { FakeSyncLink, sine } from '@gfargo/tsoundkit/testing'
@@ -49,15 +50,14 @@ export class FakeEngine implements LoopEngine {
   */
   silencedSounds: Array<NoteSound | undefined> = []
 
-  // As tSoundKit's loop engine has it.
-  // eslint-disable-next-line max-params
-  scheduleNote(
-    midi: number,
-    on: number,
-    off: number,
-    velocity: number,
-    sound?: NoteSound
-  ): void {
+  // As tSoundKit's loop engine has it, in its object form.
+  scheduleNote({
+    midi,
+    on,
+    off,
+    velocity,
+    sound,
+  }: ScheduledNote<NoteSound>): void {
     this.notes.push({ midi, on, off })
     this.velocities.push(velocity)
     this.sounds.push(sound)

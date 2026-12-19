@@ -579,7 +579,12 @@ test('a loop note is mixed at its frame and fades out from its release', (t) => 
   const off = 6000
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({
+        midi: 60,
+        on,
+        off,
+        velocity: PLAIN_VELOCITY,
+      })
     }
   }
 
@@ -622,7 +627,12 @@ test('with a release set, a loop note dies away over that long', (t) => {
   const off = 6000
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({
+        midi: 60,
+        on,
+        off,
+        velocity: PLAIN_VELOCITY,
+      })
     }
   }
 
@@ -649,7 +659,12 @@ test('loop notes never count as the keys being played', (t) => {
   })
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(60, from, from + 400, PLAIN_VELOCITY)
+    output.scheduleNote({
+      midi: 60,
+      on: from,
+      off: from + 400,
+      velocity: PLAIN_VELOCITY,
+    })
     output.scheduleClick(from + 100, true)
   }
 
@@ -662,7 +677,12 @@ test('silencing the loop leaves the keys being played alone', (t) => {
   const { sink, output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
+    output.scheduleNote({
+      midi: 48,
+      on: from,
+      off: from + 100_000,
+      velocity: PLAIN_VELOCITY,
+    })
   }
 
   run(0.1)
@@ -682,8 +702,18 @@ test('silencing one loop note leaves the rest of the loop playing', (t) => {
   const { output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(48, from, from + 100_000, PLAIN_VELOCITY)
-    output.scheduleNote(55, from, from + 100_000, PLAIN_VELOCITY)
+    output.scheduleNote({
+      midi: 48,
+      on: from,
+      off: from + 100_000,
+      velocity: PLAIN_VELOCITY,
+    })
+    output.scheduleNote({
+      midi: 55,
+      on: from,
+      off: from + 100_000,
+      velocity: PLAIN_VELOCITY,
+    })
   }
 
   run(0.1)
@@ -857,7 +887,12 @@ test('a key struck with Shift sounds louder, at the level it was struck', (t) =>
     if (loop) {
       output.onBlock = (from) => {
         output.onBlock = undefined
-        output.scheduleNote(60, from, from + 4000, velocity ?? PLAIN_VELOCITY)
+        output.scheduleNote({
+          midi: 60,
+          on: from,
+          off: from + 4000,
+          velocity: velocity ?? PLAIN_VELOCITY,
+        })
       }
     } else {
       output.noteOn(60, velocity)
@@ -934,7 +969,12 @@ test('the loop plays its notes with the sound being played', (t) => {
   const off = 2000 + SAMPLE_RATE
   output.onBlock = (from, to) => {
     if (from <= on && on < to) {
-      output.scheduleNote(60, on, off, PLAIN_VELOCITY)
+      output.scheduleNote({
+        midi: 60,
+        on,
+        off,
+        velocity: PLAIN_VELOCITY,
+      })
     }
   }
 
@@ -1064,11 +1104,23 @@ test('the same pitch on two sounds in the loop plays both', (t) => {
   const { output, run } = streamOutput()
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(60, from, from + 100_000, PLAIN_VELOCITY, {
-      name: 'piano',
+    output.scheduleNote({
+      midi: 60,
+      on: from,
+      off: from + 100_000,
+      velocity: PLAIN_VELOCITY,
+      sound: {
+        name: 'piano',
+      },
     })
-    output.scheduleNote(60, from, from + 100_000, PLAIN_VELOCITY, {
-      name: 'organ',
+    output.scheduleNote({
+      midi: 60,
+      on: from,
+      off: from + 100_000,
+      velocity: PLAIN_VELOCITY,
+      sound: {
+        name: 'organ',
+      },
     })
   }
 
@@ -1088,10 +1140,16 @@ test('a loop note plays on its own sound, not the keys’', (t) => {
   output.addSampleSet('hum', 'pitched', instrument)
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(69, from, from + 4000, PLAIN_VELOCITY, {
-      name: 'sampled',
-      set: 'hum',
-      mode: 'pitched',
+    output.scheduleNote({
+      midi: 69,
+      on: from,
+      off: from + 4000,
+      velocity: PLAIN_VELOCITY,
+      sound: {
+        name: 'sampled',
+        set: 'hum',
+        mode: 'pitched',
+      },
     })
   }
 
@@ -1109,10 +1167,16 @@ test('a loop note on a set that is not kept plays on the piano', (t) => {
   output.setSound('organ')
   output.onBlock = (from) => {
     output.onBlock = undefined
-    output.scheduleNote(60, from, from + 4000, PLAIN_VELOCITY, {
-      name: 'sampled',
-      set: 'gone',
-      mode: 'pitched',
+    output.scheduleNote({
+      midi: 60,
+      on: from,
+      off: from + 4000,
+      velocity: PLAIN_VELOCITY,
+      sound: {
+        name: 'sampled',
+        set: 'gone',
+        mode: 'pitched',
+      },
     })
   }
 
