@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/gfargo/tPiano/compare/v0.30.0...v0.31.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* load and analyse audio off the main thread (tSoundKit 0.30) ([#156](https://github.com/gfargo/tPiano/issues/156)) ([5a4bf12](https://github.com/gfargo/tPiano/commit/5a4bf124a53c806b498025797caaec03048ee4b1))
+
 ## [0.30.0](https://github.com/gfargo/tPiano/compare/v0.29.0...v0.30.0) (2026-12-19)
 
 
