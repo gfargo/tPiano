@@ -395,7 +395,7 @@ yarn dev             # rebuild on change
 yarn test            # build, then run the tests
 yarn lint            # Prettier and XO
 yarn generate-notes  # rebuild the note samples
-yarn screenshots     # retake the readme's screenshots (needs tmux; ffmpeg for the GIFs)
+yarn screenshots     # retake the readme's screenshots with tSoundKit's tsoundkit-shots, from scripts/scenes.mjs (needs tmux; ffmpeg for the GIFs)
 ```
 
 Project layout:
@@ -438,7 +438,7 @@ src/
 ├── chords.ts                  Names the chord the held notes make
 └── test/                      Tests (AVA and ink-testing-library)
 scripts/generate-notes.mjs     Note sample generator
-scripts/screenshots.mjs        Retakes the readme's screenshots
+scripts/scenes.mjs             The readme's screenshots, for tsoundkit-shots
 assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
