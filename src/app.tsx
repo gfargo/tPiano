@@ -11,7 +11,7 @@ import React, {
 } from 'react'
 import { chordName } from '@gfargo/tsoundkit/chords'
 import { ConfirmTwice } from '@gfargo/tsoundkit/confirm'
-import { syncStatus } from '@gfargo/tsoundkit/sync'
+import { SyncFollower, syncPart, type SyncShown } from '@gfargo/tsoundkit/sync'
 import {
   fxPart,
   headerParts,
@@ -89,6 +89,8 @@ import SamplePicker, {
 } from './components/sample-picker.js'
 import {
   Looper,
+  MAX_TEMPO,
+  MIN_TEMPO,
   type HeldNote,
   type LoopSettings,
   type Quantize,
@@ -111,7 +113,7 @@ import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
 import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
-import { LoopSync, type BeatLink } from './sync.js'
+import { LoopSync, SYNC_APP, type BeatLink } from './sync.js'
 import { TapFilter } from './tap-filter.js'
 import {
   KEYBOARD_ROWS,
@@ -457,6 +459,8 @@ export default function App({
     [output]
   )
   const looperRunning = looper?.running === true
+  // False while the others play at a tempo tPiano can't.
+  const [inTime, setInTime] = useState(true)
   const { offered, offerKey } = useLoopOffer({
     looper,
     loop: offer,
@@ -675,27 +679,47 @@ export default function App({
       return undefined
     }
 
-    const stopListening = sync.onChange(({ reason }) => {
-      // Who leads and who's playing show on the status line.
-      if (reason !== 'tempo') {
+    // Without a loop to play, only the header follows the link.
+    if (!looper) {
+      return sync.onChange(() => {
         redraw()
-      }
+      })
+    }
+
+    // Who leads and who's playing show on the header, and the tempo goes
+    // both ways: the follower takes the grid's and passes tPiano's on.
+    const following = new SyncFollower(sync, {
+      self: SYNC_APP,
+      name: 'tPiano',
+      appTempo: () => looper.tempo,
+      setTempo(tempo) {
+        looper.followTempo(tempo)
+      },
+      range: { min: MIN_TEMPO, max: MAX_TEMPO },
+      say,
+      problem(text) {
+        setInTime(false)
+        board.problem(text, { id: 'sync' })
+      },
+      resolve() {
+        setInTime(true)
+        board.resolve('sync')
+      },
+      changed: redraw,
     })
-    const loopSync =
-      looper && output.frameClock
-        ? new LoopSync({
-            link: sync,
-            clock: output.frameClock,
-            looper,
-            onTempo(tempo, app = 'Another app') {
-              say(`${app} set the tempo to ${Math.round(tempo)} bpm`)
-            },
-          })
-        : undefined
+    const loopSync = output.frameClock
+      ? new LoopSync({
+          link: sync,
+          clock: output.frameClock,
+          looper,
+          follower: following,
+        })
+      : undefined
     return () => {
-      stopListening()
+      following.dispose()
       loopSync?.dispose()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sync, looper, output, say])
 
   // Redraw while the loop runs, so its position moves.
@@ -1450,7 +1474,7 @@ export default function App({
             sends: output.fxSend !== undefined,
             output,
             fx: fxState,
-            sync: sync && syncStatus(sync),
+            sync: sync && { link: sync, inTime },
           })}
           // The chord at the right takes its room first, so nothing on
           // the left is cut under it.
@@ -1858,9 +1882,10 @@ type HeaderOptions = {
   */
   readonly fx?: Parameters<typeof fxPart>[0]
   /**
-  How tPiano is linked with --sync, if it is.
+  How tPiano is linked with --sync, if it is, and whether it can play at the
+  grid's tempo.
   */
-  readonly sync?: string
+  readonly sync?: { link: SyncShown; inTime?: boolean }
 }
 
 /**
@@ -1916,12 +1941,13 @@ export const pianoHeader = ({
       output.name === 'off' &&
       muted &&
       sends && { text: 'muted', color: 'muted' },
-    sync !== undefined && {
-      text: sync.replace(/^Sync/v, 'sync'),
-      short: 'sync',
-      shorten: 6,
-      drop: 5,
-    },
+    sync !== undefined &&
+      syncPart(sync.link, {
+        self: SYNC_APP,
+        inTime: sync.inTime,
+        shorten: 6,
+        drop: 5,
+      }),
     fxPart(fx),
   ])
 }

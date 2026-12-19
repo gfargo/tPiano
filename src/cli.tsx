@@ -10,7 +10,7 @@ import React from 'react'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
-import { joinSync } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import App, { type StartProblem } from './app.js'
@@ -537,8 +537,7 @@ if (cli.flags.sync) {
       beatsPerBar: openLastLoop ? lastLoop.beatsPerBar : options.beatsPerBar,
     })
   } catch {
-    const problem = "Couldn't join the other apps, so tPiano plays on its own"
-    first(problem)
+    first(syncMessages.unreachable('tPiano'))
   }
 }
 

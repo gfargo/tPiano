@@ -153,15 +153,15 @@ Clearing the loop with `\` (or taking it all back) clears the kept one too, so i
 
 #### Playing with tDrums, tBand and tBass
 
-Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`.
+Start tPiano with `--sync`, and tDrums, tBand or tBass with `--sync` in another terminal, or a second tPiano. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`, and `sync: leading, no other apps yet` while tPiano is alone. In a narrow window it shortens to `sync: leading (2 apps)`, `sync: leading`, `sync: lead`, `sync: following`, `sync: follow`, and so on, rather than being cut.
 
 - The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
 - `Space` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close. Until it starts, the line under the keyboard counts down the beats, for example `starts on the next bar, in 3 beats`.
-- Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it. tPiano plays at any tempo the others use; its own keys still go from 40 to 240 bpm.
+- Following, tPiano takes the leader's tempo, whatever `--tempo` says. A tempo change in any app (`-`, `=`, tapping `0`) goes to all of them, and tPiano says which app changed it, for example `tdrums set the tempo to 120 BPM`. tPiano plays from 40 to 240 BPM. If the others play outside that, it says `The others play at 300 BPM; tPiano goes from 40 to 240, so it can't keep in time`, the header shows `sync: out of time` (`sync: drift` where it's narrow) until they come back, and the loop's bars aren't lined up meanwhile.
 - At every bar tPiano checks its bars against the others' and moves the next bar's start onto theirs, so small clock differences never add up. A bar line can move by up to a tenth of a second at a time; no note is played twice or left out.
-- When the leading app quits, another takes over at the same tempo, and the music carries on.
+- When the leading app quits, another takes over at the same tempo, and the music carries on; if that is tPiano, it says `The leader quit, so tPiano leads now`. It also says when another app joins in time or leaves, such as `tdrums joined in time` or `tdrums left`.
 
-If tPiano can't link up, it says so and plays on its own. Without `--sync` nothing changes.
+If tPiano can't link up, it says `Couldn't reach the other apps to sync, so tPiano plays on its own`. Without `--sync` nothing changes.
 
 Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` (and `--no-fx`) it says that sound is off.
 

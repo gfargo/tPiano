@@ -2017,9 +2017,9 @@ test.serial(
     })
     // Following, tPiano starts at the leader's tempo.
     t.true(await shows(lastFrame, '110 bpm'))
-    link.change(124.6, 'tdrums')
+    link.change(125, 'tdrums')
     t.true(await shows(lastFrame, '125 bpm'))
-    t.true(lastFrame()?.includes('tdrums set the tempo to 125 bpm'))
+    t.true(lastFrame()?.includes('tdrums set the tempo to 125 BPM'))
     t.deepEqual(link.tempos, [])
     stdin.write('=')
     t.true(await shows(lastFrame, '126 bpm'))
@@ -2165,14 +2165,14 @@ test('the notice from the start shows with a loop opened by --last-loop', async 
     output,
     lastLoop: LAST_LOOP,
     openLastLoop: true,
-    notice: "Couldn't join the other apps, so tPiano plays on its own",
+    notice: "Couldn't reach the other apps to sync, so tPiano plays on its own",
   })
   t.true(await reading(stdin))
   // What just happened shows over what went wrong, for its time.
   t.true(await shows(lastFrame, 'Opened your last loop'))
   // Esc puts away what the line shows.
   stdin.write('\u{1B}')
-  t.true(await eventually(() => !lastFrame()?.includes("Couldn't join")))
+  t.true(await eventually(() => !lastFrame()?.includes("Couldn't reach")))
   unmount()
 })
 

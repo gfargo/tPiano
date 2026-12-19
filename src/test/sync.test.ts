@@ -2,12 +2,13 @@ import test from 'ava'
 import {
   barWait,
   beatsUntil,
+  SyncFollower,
   type SyncGrid,
   type SyncRole,
 } from '@gfargo/tsoundkit/sync'
 import type { FrameClock } from '../audio/output.js'
-import { BAR_TICKS, Looper, PPQ } from '../looper.js'
-import { LoopSync } from '../sync.js'
+import { BAR_TICKS, Looper, MAX_TEMPO, MIN_TEMPO, PPQ } from '../looper.js'
+import { LoopSync, SYNC_APP } from '../sync.js'
 import { FakeEngine, FakeLink, LINK_START } from './helpers.js'
 
 /**
@@ -37,15 +38,20 @@ const setup = (
   const looper = new Looper(engine, { tempo })
   const link = new FakeLink(role, grid)
   const clock = fakeClock()
-  const remote: Array<[number, string | undefined]> = []
-  const sync = new LoopSync({
-    link,
-    clock,
-    looper,
-    onTempo(next, app) {
-      remote.push([next, app])
+  const remote: string[] = []
+  const follower = new SyncFollower(link, {
+    self: SYNC_APP,
+    name: 'tPiano',
+    appTempo: () => looper.tempo,
+    setTempo(next) {
+      looper.followTempo(next)
+    },
+    range: { min: MIN_TEMPO, max: MAX_TEMPO },
+    say(message) {
+      remote.push(message)
     },
   })
+  const sync = new LoopSync({ link, clock, looper, follower })
   return { engine, looper, link, clock, sync, remote }
 }
 
@@ -168,7 +174,7 @@ test("another app's tempo is taken without being passed back", (t) => {
   link.change(72, 'tdrums')
   t.is(looper.tempo, 72)
   t.deepEqual(link.tempos, [])
-  t.deepEqual(remote, [[72, 'tdrums']])
+  t.deepEqual(remote, ['tdrums set the tempo to 72 BPM'])
 })
 
 test('a tempo set here goes to the other apps once', (t) => {
@@ -333,4 +339,13 @@ test('without a grid, play starts at once and never counts down', (t) => {
   t.is(looper.barWait(), undefined)
   engine.advance(BEAT / 4)
   t.is(looper.barWait(), undefined)
+})
+
+test('a tempo tPiano cannot play is said, and tPiano stays out of time', (t) => {
+  const { looper, link, remote } = setup('follower')
+  link.change(300, 'tdrums')
+  t.is(looper.tempo, 240)
+  t.deepEqual(remote, [
+    "The others play at 300 BPM; tPiano goes from 40 to 240, so it can't keep in time",
+  ])
 })
