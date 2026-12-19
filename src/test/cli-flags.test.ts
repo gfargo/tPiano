@@ -1,8 +1,7 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
 import { booleanFlagsOf, launchProblem } from '@gfargo/tsoundkit/launch'
+import { runCli } from '@gfargo/tsoundkit/testing'
 import { FLAGS, LAUNCH } from '../cli-flags.js'
 
 const noTerminal = (words: string[]) =>
@@ -77,12 +76,9 @@ test('export writes a file without a terminal, as in a script', (t) => {
   }
 })
 
-const helpText = () =>
-  execFileSync(
-    process.execPath,
-    [fileURLToPath(new URL('../bin.js', import.meta.url)), '--help'],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-  )
+const bin = fileURLToPath(new URL('../bin.js', import.meta.url))
+
+const helpText = () => runCli(bin, ['--help']).stdout
 
 test('--help names every app --sync plays with, tBass too', (t) => {
   const help = helpText()
@@ -127,22 +123,17 @@ test('--fx is on unless --no-fx turns it off', (t) => {
   t.true(FLAGS.fx.default)
 })
 
-const run = (...arguments_: string[]) =>
-  spawnSync(
-    process.execPath,
-    [fileURLToPath(new URL('../bin.js', import.meta.url)), ...arguments_],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-  )
+const run = (...arguments_: string[]) => runCli(bin, arguments_)
 
 test('a flag typed twice exits 2 with one line', (t) => {
-  const { status, stderr } = run('-t', '100', '-t', '120')
-  t.is(status, 2)
+  const { code, stderr } = run('-t', '100', '-t', '120')
+  t.is(code, 2)
   t.is(stderr.trim(), '--tempo can be given only once')
 })
 
 test('a flag tPiano does not have exits 2 with one line', (t) => {
-  const { status, stderr } = run('--tmepo', '100')
-  t.is(status, 2)
+  const { code, stderr } = run('--tmepo', '100')
+  t.is(code, 2)
   t.is(stderr.trim().split('\n').length, 1)
   t.regex(stderr, /--tmepo/v)
 })

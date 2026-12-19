@@ -309,6 +309,7 @@ What can't be bound:
 - `quit` and `suspend` stay on `Ctrl+C` and `Ctrl+Z`, and no other action can take them.
 - Function keys, `Home`, `End` and `Insert` can't be told apart by the terminal library tPiano reads keys through, and `PgUp` and `PgDn` turn the help pages.
 - A key another action already has, shared or tPiano's own (the notes, sharps, pedal, octave, mute, take, sound and roll keys, as your `layout` types them). The binding is skipped, named on the status line, and the action keeps its key. Where a key is a note on one layout and free on another (`Q` on AZERTY), it's refused only on the layout where it is a note.
+- `tempoDown` and `tempoUp` can't go on a key that needs `Shift`, since `Shift` makes those keys step by 5. The binding is skipped, and the action keeps its key.
 
 The footer, the help screen and the loop line name the keys you chose. `tpiano --help` lists the default keys.
 

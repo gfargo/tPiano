@@ -1323,7 +1323,7 @@ export default function App({
     for (const [character, characterKey] of splitKeys(input, key)) {
       // Behind the too-small screen only Ctrl+C, Ctrl+Z, Esc and releases
       // act: the rest would act on a screen nobody can see.
-      if (tooSmall && !tooSmallAllows(character, characterKey)) {
+      if (tooSmall && !tooSmallAllows(character, characterKey, KEYS)) {
         continue
       }
 
@@ -1374,6 +1374,7 @@ export default function App({
         columns={width}
         rows={height}
         minimum={MINIMUM}
+        keys={KEYS}
         keepsGoing={looperRunning ? 'The loop keeps playing.' : undefined}
       />
     )
