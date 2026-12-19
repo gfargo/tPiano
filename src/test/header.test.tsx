@@ -120,6 +120,15 @@ test('the header never leaves out a sound problem', (t) => {
   t.is(line({ output: off, muted: true }, 80), 'tPiano  octave 4  sound: off')
 })
 
+test('the header says sound failed when every player tried did not start', (t) => {
+  const failed = {
+    kind: 'silent',
+    name: 'none',
+    soundState: { failed: true },
+  } as const
+  t.is(line({ output: failed }, 80), 'tPiano  octave 4  sound: failed')
+})
+
 test('a narrow header shortens the sound, then drops the title', (t) => {
   const state = { taking: 'recording', sound: 'electric-piano' } as const
   // "tPiano  octave 4  ● take  electric piano" is 40.
