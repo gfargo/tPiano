@@ -32,6 +32,7 @@ import {
 import { isMadeSound, NoteMaker } from './audio/note-maker.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
+import { endProcess } from './exit.js'
 import { runExport } from './export-command.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
@@ -692,5 +693,9 @@ await startApp(
     output.close()
     noteMaker.close()
     return loopKept
-  }
+  },
+  // The process ends on its own once all is closed, rather than with
+  // process.exit(), which can hang for good just after the note threads
+  // have been busy (see endProcess).
+  { exit: { exit: endProcess } }
 )
