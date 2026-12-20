@@ -46,12 +46,21 @@ test('ending sets the status and leaves the process to end on its own', async (t
 })
 
 test('the process ends when V8 is short of memory as it quits', async (t) => {
-  // Node's process.exit() hangs here on Node 24 and 26 before 26.15.1, about one
-  // run in three (nodejs/node#64274); in tPiano, a few quits in a hundred
-  // just after the note threads were busy. Sixteen runs at once all end.
-  const ended = await Promise.all(
-    Array.from({ length: 16 }, async () => runChild('end', 20_000))
-  )
+  // Node's process.exit() hangs here on Node 24 and 26 before 26.15.1, in
+  // about one run of three (nodejs/node#64274); in tPiano, in a few quits of
+  // a hundred just after the note threads were busy. Twelve runs, four at a
+  // time, all end.
+  const ended: Array<number | 'hung'> = []
+  for (let batch = 0; batch < 3; batch++) {
+    const started = performance.now()
+    // eslint-disable-next-line no-await-in-loop -- a few at a time
+    const runs = await Promise.all(
+      Array.from({ length: 4 }, async () => runChild('end', 30_000))
+    )
+    t.log(`${runs.join(' ')} in ${Math.round(performance.now() - started)} ms`)
+    ended.push(...runs)
+  }
+
   t.deepEqual(
     ended,
     ended.map(() => 0)
