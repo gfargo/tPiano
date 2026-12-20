@@ -4,14 +4,19 @@ import {
   type WorkerPool,
   type WorkerPoolOptions,
 } from '@gfargo/tsoundkit/worker-pool'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { noteJobs, type jobs, type MadeSound } from './note-jobs.js'
+import { hasSampledNote, keepSampledNote, recipeOf } from './sampled-notes.js'
 import type { SampleLibrary } from './samples.js'
 import { hasSynthNote, keepSynthNote, type SoundName } from './sounds.js'
 
 /**
-A note to make on a thread: a key on the piano or one of the synths.
+A note to make on a thread: a key on the piano, one of the synths or a
+sample set played `pitched`.
 */
-export type NoteToMake = { sound: MadeSound; midi: number }
+export type NoteToMake =
+  | { sound: MadeSound; midi: number }
+  | { sound: 'sampled'; midi: number; instrument: SampledInstrument }
 
 export const isMadeSound = (sound: SoundName): sound is MadeSound =>
   sound !== 'sampled'
@@ -73,12 +78,16 @@ export class NoteMaker {
   }
 
   /**
-  Whether `midi` on `sound` is made and kept.
+  Whether `note` is made and kept.
   */
-  isMade(sound: MadeSound, midi: number): boolean {
-    return sound === 'piano'
-      ? this.samples.has(midi, this.sampleRate)
-      : hasSynthNote(sound, midi, this.sampleRate)
+  isMade(note: NoteToMake): boolean {
+    if (note.sound === 'piano') {
+      return this.samples.has(note.midi, this.sampleRate)
+    }
+
+    return note.sound === 'sampled'
+      ? hasSampledNote(note.instrument, note.midi)
+      : hasSynthNote(note.sound, note.midi, this.sampleRate)
   }
 
   /**
@@ -95,8 +104,7 @@ export class NoteMaker {
   */
   make(notes: readonly NoteToMake[]): void {
     this.waiting = notes.filter(
-      (note) =>
-        !this.isMade(note.sound, note.midi) && !this.making.has(keyOf(note))
+      (note) => !this.isMade(note) && !this.making.has(keyOf(note))
     )
     this.fill()
   }
@@ -117,7 +125,7 @@ export class NoteMaker {
         return
       }
 
-      if (this.isMade(note.sound, note.midi) || this.making.has(keyOf(note))) {
+      if (this.isMade(note) || this.making.has(keyOf(note))) {
         continue
       }
 
@@ -128,24 +136,72 @@ export class NoteMaker {
   private async start(note: NoteToMake): Promise<void> {
     const key = keyOf(note)
     this.making.add(key)
+    await (note.sound === 'sampled'
+      ? this.startSampled(note)
+      : this.startMade(note))
+    this.making.delete(key)
+    this.fill()
+  }
+
+  private async startMade(note: {
+    sound: MadeSound
+    midi: number
+  }): Promise<void> {
     const made = await this.pool.run('makeNote', {
       ...note,
       sampleRate: this.sampleRate,
       folder: this.samples.directory,
     })
-    this.making.delete(key)
     // A note that couldn't be made here is made when it is played, as before.
-    if (made.ok && !this.closed) {
-      const { note: sound } = made.value
-      if (note.sound === 'piano') {
-        this.samples.keep(note.midi, this.sampleRate, sound?.samples)
-      } else {
-        keepSynthNote(note.sound, note.midi, this.sampleRate, sound)
-      }
+    if (!made.ok || this.closed) {
+      return
     }
 
-    this.fill()
+    const { note: sound } = made.value
+    if (note.sound === 'piano') {
+      this.samples.keep(note.midi, this.sampleRate, sound?.samples)
+    } else {
+      keepSynthNote(note.sound, note.midi, this.sampleRate, sound)
+    }
+  }
+
+  private async startSampled({
+    instrument,
+    midi,
+  }: {
+    instrument: SampledInstrument
+    midi: number
+  }): Promise<void> {
+    const recipe = recipeOf(instrument)
+    if (!recipe) {
+      return
+    }
+
+    // The slices are in shared memory, so they are sent without a copy.
+    const made = await this.pool.run('makeSampledNote', { ...recipe, midi })
+    if (made.ok && !this.closed) {
+      keepSampledNote(instrument, midi, made.value.note)
+    }
   }
 }
 
-const keyOf = (note: NoteToMake): string => `${note.sound} ${note.midi}`
+/**
+A number for each instrument, so two sets' notes on the same key are told
+apart.
+*/
+const instrumentIds = new WeakMap<SampledInstrument, number>()
+let nextInstrumentId = 1
+
+const keyOf = (note: NoteToMake): string => {
+  if (note.sound !== 'sampled') {
+    return `${note.sound} ${note.midi}`
+  }
+
+  let id = instrumentIds.get(note.instrument)
+  if (id === undefined) {
+    id = nextInstrumentId++
+    instrumentIds.set(note.instrument, id)
+  }
+
+  return `sampled ${id} ${note.midi}`
+}

@@ -1,6 +1,8 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'ava'
+import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
+import { saveSliceSet } from '@gfargo/tsoundkit/slices'
 import { AudioStream } from '@gfargo/tsoundkit/stream'
 import {
   eventually,
@@ -12,7 +14,12 @@ import {
 import { Mixer } from '../audio/mixer.js'
 import { NoteMaker, type NoteMakerOptions } from '../audio/note-maker.js'
 import { LEAD, StreamOutput } from '../audio/output.js'
-import { loadSampleSource } from '../audio/sample-sets.js'
+import { loadSampleSource, type SampleMode } from '../audio/sample-sets.js'
+import {
+  hasSampledNote,
+  keepSampledNote,
+  sampledNote,
+} from '../audio/sampled-notes.js'
 import { SampleLibrary } from '../audio/samples.js'
 import {
   hasSynthNote,
@@ -22,7 +29,6 @@ import {
   type SynthSound,
 } from '../audio/sounds.js'
 import { notesInReach } from '../layout.js'
-import { saveTestSet } from './helpers.js'
 
 /*
 The notes in reach are made ahead on threads of their own, likeliest first,
@@ -211,39 +217,138 @@ test('new notes take the place of those waiting, and those being made are kept',
   t.true(notes.idle)
 })
 
-test("a sample set's notes are still got ready here, one per turn", async (t) => {
+/**
+A set of one 220 Hz slice, on A3, with a loop in its middle, loaded to play
+`mode`.
+*/
+const humFor = (
+  t: Parameters<typeof temporaryFolder>[1],
+  rate: number,
+  mode: SampleMode = 'pitched'
+) => {
+  const directory = temporaryFolder('tpiano-maker-', t)
+  const length = Math.round(rate / 2)
+  const data = Float32Array.from(
+    { length },
+    (_, index) => 0.5 * Math.sin((2 * Math.PI * 220 * index) / rate)
+  )
+  saveSliceSet(
+    'hum',
+    { data, sampleRate: rate, trim: { start: 0, end: length }, markers: [] },
+    {
+      directory,
+      kind: 'instrument',
+      notes: [57],
+      loops: [{ start: Math.round(length / 4), end: Math.round(length / 2) }],
+    }
+  )
+  return loadSampleSource('hum', mode, { sampleRate: rate, directory })
+    .instrument
+}
+
+/**
+Count the notes `instrument` makes on this thread.
+*/
+const counted = (instrument: SampledInstrument): number[] => {
+  const asked: number[] = []
+  const noteFor = instrument.noteFor.bind(instrument)
+  instrument.noteFor = (midi) => {
+    asked.push(midi)
+    return noteFor(midi)
+  }
+
+  return asked
+}
+
+test("a pitched sample set's notes are made on threads, as the set makes them", async (t) => {
+  const rate = 44_100
+  const { samples, notes } = makerFor(t, rate)
+  const output = outputFor(samples, rate, notes)
+  t.teardown(() => {
+    output.close()
+  })
+  const instrument = humFor(t, rate)
+  // The same set, to make each note here and compare.
+  const here = humFor(t, rate)
+  output.setSampled(instrument)
+  output.setSound('sampled')
+  const asked = counted(instrument)
+  // A3 is the slice's own note, played as it is; the others are pitched.
+  const keys = [57, ...homeRow(60), 40]
+  output.prepare(keys)
+  t.true(
+    await eventually(
+      () => keys.every((midi) => hasSampledNote(instrument, midi)),
+      { ms: 10_000 }
+    )
+  )
+  t.deepEqual(asked, [])
+  for (const midi of keys) {
+    const made = sampledNote(instrument, midi)
+    const expected = here.noteFor(midi)
+    t.true(sameAudio(made?.sound, expected?.sound), String(midi))
+    t.is(made?.loopFrom, expected?.loopFrom, String(midi))
+    // What came back is the main thread's own, not memory it shares.
+    t.false(made?.sound.buffer instanceof SharedArrayBuffer)
+  }
+
+  // A chord struck now makes nothing on the main thread.
+  for (const midi of homeRow(60)) {
+    output.noteOn(midi)
+  }
+
+  t.deepEqual(asked, [])
+  t.true(output.mixer.activeVoices >= homeRow(60).length)
+})
+
+test("with no threads, a pitched sample set's notes are still made ahead", async (t) => {
+  // As where threads can't start: the note maker's jobs run here, one a
+  // turn.
+  const rate = 22_050
+  const { samples, notes } = makerFor(t, rate, { inline: true, size: 1 })
+  const output = outputFor(samples, rate, notes)
+  t.teardown(() => {
+    output.close()
+  })
+  const instrument = humFor(t, rate)
+  output.setSampled(instrument)
+  output.setSound('sampled')
+  output.prepare([62, 64])
+  t.true(await eventually(() => notes.idle))
+  t.true(hasSampledNote(instrument, 62))
+  t.true(hasSampledNote(instrument, 64))
+})
+
+test('a sample set played on keys is still got ready here, one per turn', async (t) => {
   const rate = 44_100
   const { samples, notes } = makerFor(t, rate, { inline: true, size: 1 })
   const output = outputFor(samples, rate, notes)
   t.teardown(() => {
     output.close()
   })
-  const directory = temporaryFolder('tpiano-maker-', t)
-  saveTestSet(directory, 'hum', {
-    frequencies: [220],
-    kind: 'instrument',
-    notes: [57],
-  })
-  const { instrument } = loadSampleSource('hum', 'pitched', {
-    sampleRate: rate,
-    directory,
-  })
-  const asked: number[] = []
-  const soundFor = instrument.soundFor.bind(instrument)
-  instrument.soundFor = (midi) => {
-    asked.push(midi)
-    return soundFor(midi)
-  }
-
+  const instrument = humFor(t, rate, 'keys')
   output.setSampled(instrument)
   output.setSound('sampled')
-  asked.length = 0
-  output.prepare([62, 64])
+  const asked = counted(instrument)
+  // Middle C is made already, as the sound changed.
+  output.prepare([60, 61, 62])
   t.true(notes.idle)
-  for (let index = 0; index < 3; index++) {
+  for (let index = 0; index < 4; index++) {
     // eslint-disable-next-line no-await-in-loop
     await nextTurn()
   }
 
-  t.deepEqual(asked, [62, 64])
+  t.deepEqual(asked, [61, 62])
+})
+
+test('a sample-set note made here is kept, and not replaced by one from a thread', (t) => {
+  const instrument = humFor(t, 16_000)
+  const made = sampledNote(instrument, 60)
+  t.true(hasSampledNote(instrument, 60))
+  keepSampledNote(instrument, 60, { sound: new Float32Array(3) })
+  t.is(sampledNote(instrument, 60), made)
+  // One made on a thread is kept until it is played.
+  const fromThread = { sound: new Float32Array(2) }
+  keepSampledNote(instrument, 62, fromThread)
+  t.is(sampledNote(instrument, 62), fromThread)
 })

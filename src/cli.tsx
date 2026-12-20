@@ -30,6 +30,7 @@ import {
   type SampleSource,
 } from './audio/sample-sets.js'
 import { isMadeSound, NoteMaker } from './audio/note-maker.js'
+import { recipeOf, sampledNote } from './audio/sampled-notes.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
 import { endProcess } from './exit.js'
@@ -404,7 +405,9 @@ const makeNote = (midi: number) => {
   if (sound === 'piano') {
     samples.sound(midi, options.sampleRate)
   } else if (sound === 'sampled') {
-    sampled?.instrument.soundFor(midi)
+    if (sampled) {
+      sampledNote(sampled.instrument, midi)
+    }
   } else {
     synthNote(sound, midi, options.sampleRate)
   }
@@ -418,9 +421,10 @@ makeNote(60)
 
 // The rest of the letter keys' notes are made while the sound player
 // starts, likeliest first: at 44.1 kHz a chord of notes made from scratch
-// takes longer than the lead. The piano's and the synths' are made on
-// threads of their own, several at once; a sample set's here, one per turn,
-// so that start isn't held up. The piano gets the keys ready again once it
+// takes longer than the lead. The piano's, the synths' and a pitched sample
+// set's are made on threads of their own, several at once; a set played on
+// keys has nothing to make, and its notes are kept here, one per turn, so
+// that start isn't held up. The piano gets the keys ready again once it
 // opens, and finds these made or being made. startApp stops the threads on
 // the way out.
 const noteMaker = new NoteMaker({ samples, sampleRate: options.sampleRate })
@@ -438,8 +442,13 @@ const warmNext = () => {
   warming = setImmediate(warmNext)
 }
 
+const startSet = sound === 'sampled' ? sampled?.instrument : undefined
 if (isMadeSound(sound)) {
   noteMaker.make(startKeys.map((midi) => ({ sound, midi })))
+} else if (startSet && recipeOf(startSet)) {
+  noteMaker.make(
+    startKeys.map((midi) => ({ sound, midi, instrument: startSet }))
+  )
 } else {
   warming = setImmediate(warmNext)
 }

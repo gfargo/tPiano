@@ -40,6 +40,7 @@ import type { SampleMode } from './sample-sets.js'
 // Types only: the web demo loads this module, and the threads are Node's.
 import type { NoteMaker, NoteToMake } from './note-maker.js'
 import { DEFAULT_SAMPLE_RATE } from './rate.js'
+import { recipeOf, sampledNote } from './sampled-notes.js'
 
 export {
   DEFAULT_SAMPLE_RATE,
@@ -139,8 +140,9 @@ export const soundNote = (
   }
 
   if (sound === 'sampled') {
-    // A slice with a loop repeats it while the key is held.
-    const held = sampled?.noteFor(midi)
+    // A slice with a loop repeats it while the key is held. The note may
+    // have been made on a note thread already.
+    const held = sampled && sampledNote(sampled, midi)
     if (!sampled || !held) {
       return undefined
     }
@@ -624,10 +626,10 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   /**
   A note is made the first time it is played, which at 44.1 kHz takes about
   10 ms, longer than the lead for a chord. Make these ahead instead, in the
-  order given: the piano's and the synths' on the note maker's threads, if
-  there is one, several at once; the rest here, one per turn of the event
-  loop so keys pressed meanwhile aren't held up. A new call replaces the
-  notes still waiting.
+  order given: the piano's, the synths' and a pitched sample set's on the
+  note maker's threads, if there is one, several at once; the rest here,
+  one per turn of the event loop so keys pressed meanwhile aren't held up.
+  A new call replaces the notes still waiting.
   */
   prepare(notes: readonly NoteToPrepare[]): void {
     this.stopPreparing()
@@ -638,8 +640,12 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       const played = this.playedFor(
         typeof note === 'number' ? undefined : note.sound
       )
-      if (this.notes && played.name !== 'sampled') {
+      if (!this.notes) {
+        waiting.push(note)
+      } else if (played.name !== 'sampled') {
         onThreads.push({ sound: played.name, midi })
+      } else if (played.sampled && recipeOf(played.sampled)) {
+        onThreads.push({ sound: 'sampled', midi, instrument: played.sampled })
       } else {
         waiting.push(note)
       }
