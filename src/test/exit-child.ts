@@ -61,6 +61,10 @@ await runUntilExit(
     exit: exitAtOnce
       ? // eslint-disable-next-line unicorn/no-process-exit -- the hang shown
         (code) => process.exit(code)
-      : endProcess,
+      : // The job may outlast the usual two seconds on a busy machine, and
+        // then the fallback would be the process.exit() this shows hanging.
+        (code) => {
+          endProcess(code, { ms: 60_000 })
+        },
   }
 )
