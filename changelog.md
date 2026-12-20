@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.4](https://github.com/gfargo/tPiano/compare/v0.32.3...v0.32.4) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit through tSoundKit's endProcess, and list bound keys in --help ([#172](https://github.com/gfargo/tPiano/issues/172)) ([2139456](https://github.com/gfargo/tPiano/commit/213945616a7fbb2e18f773acda6f019eae51783b))
+
 ## [0.32.3](https://github.com/gfargo/tPiano/compare/v0.32.2...v0.32.3) (2026-12-20)
 
 
