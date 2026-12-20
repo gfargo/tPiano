@@ -7,17 +7,24 @@ import { saveProblems } from '@gfargo/tsoundkit/autosave'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
-import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
+import {
+  actionKeyLabel,
+  applyKeysSetting,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
 import { MAX_LATENCY, settingsPath } from '@gfargo/tsoundkit/settings'
 import { slicesDirectory } from '@gfargo/tsoundkit/slices'
 import { joinSync, syncMessages } from '@gfargo/tsoundkit/sync'
 import {
+  boundKeysHelp,
+  keyHelpLine,
   keyReleaseHelpText,
   soundHelpText,
   syncPartnersText,
 } from '@gfargo/tsoundkit/help-text'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { startApp } from '@gfargo/tsoundkit/start'
+import { endProcess } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import App, { type StartProblem } from './app.js'
 import { openOutput } from './audio/output.js'
@@ -33,7 +40,6 @@ import { isMadeSound, NoteMaker } from './audio/note-maker.js'
 import { recipeOf, sampledNote } from './audio/sampled-notes.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
-import { endProcess } from './exit.js'
 import { runExport } from './export-command.js'
 import { keepLoop, lockLoop } from './keep-loop.js'
 import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
@@ -49,10 +55,27 @@ const settingsFile = settingsPath(APP)
 const loopFile = loopPath(APP)
 const slicesFolder = slicesDirectory()
 
-const cli = readFlags(
-  () =>
-    meow(
-      String.raw`
+/**
+A shared action's keys, as the keys setting left them, for the help: the
+first, or with \`separator\` all of them.
+*/
+const keysOf = (action: SharedAction, separator?: string): string =>
+  actionKeyLabel(KEYS, action, { first: separator === undefined, separator })
+
+/**
+A line of the Keys list: the keys in their column, then the label, whose
+further lines are indented to it already.
+*/
+const keyRow = (keys: string, label: string): string =>
+  keyHelpLine(keys, label, 28)
+
+/* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate}, {channels} and {file} placeholders */
+/**
+The --help text. Built only for --help, once the keys setting is applied,
+so it lists the keys as the user bound them.
+*/
+const helpText = (): string =>
+  `
   Usage
     $ tpiano                    Play
     $ tpiano export [file]      Write the loop kept from last time to a .wav
@@ -68,7 +91,7 @@ const cli = readFlags(
                    3/4, 6 for 6/8 counted in eighths. A loop kept from
                    last time keeps its own.
     --quantize     Snap loop notes to a grid: off, 1/4, 1/8, 1/16 or 1/32
-                   (default off). 8 changes it and keeps your choice.
+                   (default off). ${keysOf('quantize')} changes it and keeps your choice.
     --no-click     No click while the loop plays (it still counts in)
     --roll         Where the piano roll of the loop goes: auto, below, beside
                    or off (default auto: beside the keyboard in a wide
@@ -78,13 +101,13 @@ const cli = readFlags(
                    sampled (default piano). V changes it and keeps your
                    choice. The other sounds need a player that streams audio.
     --slices       Play a sample set saved in tSampler, by its name (the
-                   sampled sound). ${'`'} picks one and keeps your choice.
+                   sampled sound). ${keysOf('sampleSets')} picks one and keeps your choice.
     --slice-mode   How the keys play the set: pitched (default: its sound on
                    every key, higher or lower; slices with a note each cover
                    the keys nearest it) or keys (slice 1 on middle C, slice 2
                    on the key above, and so on)
-    --undo         How many recorded notes Backspace can take back, one at a
-                   time, 0-1000 (default 50). 0 makes Backspace take back
+    --undo         How many recorded notes ${keysOf('takeBackNote')} can take back, one at a
+                   time, 0-1000 (default 50). 0 makes ${keysOf('takeBackNote')} take back
                    whole layers instead.
     --sync         Play in time with ${syncPartnersText('tPiano', { self: true })}
                    running with --sync in another terminal: the
@@ -119,10 +142,10 @@ const cli = readFlags(
     Once you record a loop it is saved as you go, and when you quit, in
     ${loopFile}
     with its tempo, grid, click and beats to a bar. At the next start
-    Space opens and plays it; any other key starts fresh, and the new loop
+    ${keysOf('playStop')} opens and plays it; any other key starts fresh, and the new loop
     replaces it once you record one. --tempo, --quantize and --no-click
     typed with it win over the loop's own; it keeps its own beats to a
-    bar. Clearing the loop clears the kept one too, once Backspace can no
+    bar. Clearing the loop clears the kept one too, once ${keysOf('takeBackNote')} can no
     longer bring it back. Only one
     tPiano keeps the loop at a time; a file it can't read is copied to
     loop.json.bak before it is replaced.
@@ -135,10 +158,10 @@ const cli = readFlags(
   Sample sets
     Sets recorded and cut in tSampler are saved in
     ${slicesFolder}
-    (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). ${'`'} lists
+    (set TSOUNDKIT_SLICES_DIR to a full path to look elsewhere). ${keysOf('sampleSets')} lists
     them, sets made to play as notes first: ↑ ↓ choose and play a bit of
     each, as loud as the set plays, Tab switches between pitched and keys,
-    Enter plays the set, and ${'`'} or Esc closes the list. A set that can't
+    Enter plays the set, and ${keysOf('sampleSets')} or Esc closes the list. A set that can't
     play says why. V then goes round to it too.
     Keys the set can't reach are silent. WAV files play the set; MIDI files
     of loops and takes have the piano in its place.
@@ -157,7 +180,7 @@ const cli = readFlags(
     names them as it types them) and theme (auto, dark, or light for a
     white or pale terminal). Typed options win over the file. A file with a
     mistake in its JSON is kept as settings.broken-<time>.json before R, V,
-    I, 8 or --calibrate save into it.
+    I, ${keysOf('quantize')} or --calibrate save into it.
 
 ${soundHelpText('tPiano', {
   verb: 'mixes',
@@ -166,39 +189,38 @@ ${soundHelpText('tPiano', {
 })}
 
   Keys (on a US keyboard; the layout setting keeps them in their places, and
-  the keys setting moves the shared ones: the screen names the keys in use)
+  the keys setting moves the shared ones, as this list shows)
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
     N                           sustain pedal
     Z / X, [ / ], ↓ / ↑         octave down / up
     ← / →                       show fewer / more octaves
-    Enter                       loop: count in, close the loop, overdub
-    Space                       loop: play / stop (stopping the first take
+${keyRow(keysOf('record', ', '), 'loop: count in, close the loop, overdub')}
+${keyRow(keysOf('playStop', ', '), 'loop: play / stop (stopping the first take')}
                                 keeps it)
-    Backspace                   loop: take back the last note (hold to keep
+${keyRow(keysOf('takeBackNote', ', '), 'loop: take back the last note (hold to keep')}
                                 going)
-    Delete, Shift+Backspace     loop: take back the last layer (Alt+Backspace
-                                too)
-    Ctrl+Y                      loop: bring back what was taken back, last
+${keyRow(keysOf('takeBackLayer', ', '), 'loop: take back the last layer')}
+${keyRow(keysOf('bringBack', ', '), 'loop: bring back what was taken back, last')}
                                 first, until you record a new note
-    \ twice                     loop: clear (within 3 seconds; Backspace
+${keyRow(`${keysOf('clear', ', ')} twice`, `loop: clear (within 3 seconds; ${keysOf('takeBackNote')}`)}
                                 brings it back)
-    - / =                       loop tempo (Shift: ±5)
-    0                           loop: tap the tempo
-    5 / 8                       loop click on / off, snap to a grid: off,
+${keyRow(`${keysOf('tempoDown', ', ')} / ${keysOf('tempoUp', ', ')}`, 'loop tempo (Shift: ±5)')}
+${keyRow(keysOf('tapTempo', ', '), 'loop: tap the tempo')}
+${keyRow(`${keysOf('click', ', ')} / ${keysOf('quantize', ', ')}`, 'loop click on / off, snap to a grid: off,')}
                                 1/4, 1/8, 1/16 or 1/32
     R, Tab / Shift+Tab          piano roll: auto, below, beside or off
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
     V / Shift+V                 next / previous sound: piano, electric piano,
-                                organ, pad and a sample set picked with ${'`'}
-    ${'`'}                           play a sample set from tSampler
-    9                           save the loop as MIDI and WAV files
+                                organ, pad and a sample set picked with ${keysOf('sampleSets')}
+${keyRow(keysOf('sampleSets', ', '), 'play a sample set from tSampler')}
+${keyRow(keysOf('exportMidi', ', '), 'save the loop as MIDI and WAV files')}
                                 (tpiano-loop.mid and .wav, never over an
                                 existing file)
-    M                           mute,  ?  toggle help
-    Esc                         all notes off, and put away the messages
+${keyRow('M', `mute, ${keysOf('help', ' or ')} toggle help`)}
+${keyRow(keysOf('silence', ', '), 'all notes off, and put away the messages')}
     ↑ ↓, PgUp / PgDn            turn the help's pages in a small window
     Ctrl+Z                      suspend (type fg to come back)
     Ctrl+C                      quit
@@ -212,16 +234,27 @@ ${soundHelpText('tPiano', {
     marked with "!".
 
 ${keyReleaseHelpText('Holding notes', 'Holding and releasing notes needs')}
-`,
-      {
-        importMeta: import.meta,
-        // Options that weren't typed are left out, so the settings file and the
-        // defaults can fill them in.
-        booleanDefault: undefined,
-        flags: FLAGS,
-      }
+`
+
+/* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
+
+const cli = readFlags(
+  (_argv, help = '') =>
+    meow(help, {
+      importMeta: import.meta,
+      // Options that weren't typed are left out, so the settings file and the
+      // defaults can fill them in.
+      booleanDefault: undefined,
+      flags: FLAGS,
+    }),
+  {
+    ...LAUNCH,
+    help: boundKeysHelp(
+      KEYS,
+      { file: settingsFile, own: appKeys(), app: 'tPiano' },
+      helpText
     ),
-  LAUNCH
+  }
 )
 
 const { options, flagProblems, fileProblems } = resolveOptions({
@@ -477,6 +510,7 @@ let { output, problems } = await openSound(options.latency)
 clearImmediate(warming)
 
 let calibrationProblems: string[] = []
+let calibrationQuit = false
 if (cli.flags.calibrate) {
   const calibration = await calibrateLatency({
     app: 'tPiano',
@@ -507,7 +541,10 @@ if (cli.flags.calibrate) {
   })
   if (calibration.quit) {
     output.close()
-    process.exit(0)
+    noteMaker.close()
+    // The process ends on its own once all is closed; nothing below runs.
+    calibrationQuit = true
+    endProcess(0)
   } else if (calibration.latency !== undefined) {
     calibrationProblems = calibrationNotes(calibration, 'tPiano')
     // The player's delay is set when it starts, so start it again.
@@ -516,195 +553,197 @@ if (cli.flags.calibrate) {
   }
 }
 
-// What is wrong as tPiano starts, most important first. Each stays on the
-// message line until Esc, and the help lists them again. A narrow window
-// shows a short form that leads with what to do.
-const startProblems: StartProblem[] = []
-/**
+const startPiano = async () => {
+  // What is wrong as tPiano starts, most important first. Each stays on the
+  // message line until Esc, and the help lists them again. A narrow window
+  // shows a short form that leads with what to do.
+  const startProblems: StartProblem[] = []
+  /**
 Put a problem first.
 */
-const first = (problem: StartProblem) => {
-  startProblems.unshift(problem)
-}
-
-// With no stream player, this says what to install too.
-if (problems.length > 0) {
-  first(`Sound: ${problems.join('; ')}`)
-}
-
-// A setting the file got wrong comes first: the rest of the file still
-// counts, so the player should know which one didn't.
-const settingsProblems = [
-  ...fileProblems,
-  ...keyProblems,
-  ...calibrationProblems,
-]
-if (settingsProblems.length > 0) {
-  const problem = settingsProblems.join('; ')
-  first(problem)
-}
-
-if (sampleProblem !== undefined) {
-  first(sampleProblem)
-}
-
-// A loop that can't be opened names its file; a narrow window shows the
-// short form, without the path.
-const loopProblem: StartProblem | undefined =
-  kept.problem === undefined
-    ? undefined
-    : { text: kept.problem, short: kept.short }
-const lastLoopProblem: StartProblem | undefined =
-  loopProblem ??
-  (lastLoop === undefined && cli.flags.lastLoop
-    ? 'No loop kept from last time yet, so tPiano starts fresh'
-    : undefined)
-if (lastLoopProblem !== undefined) {
-  first(lastLoopProblem)
-}
-
-// Only one tPiano keeps the loop at a time, so two don't write over each
-// other's.
-const loopLock = lockLoop(loopFile)
-if (loopLock.held) {
-  process.once('exit', loopLock.release)
-} else {
-  const problem = "Another tPiano is open, so this one's loop isn't kept"
-  first(problem)
-}
-
-// With --sync, lead the other apps or follow the one already leading. If
-// that fails, tPiano plays on its own.
-let sync: BeatLink | undefined
-if (cli.flags.sync) {
-  try {
-    sync = await joinSync({
-      app: SYNC_APP,
-      tempo: startTempo,
-      beatsPerBar: openLastLoop ? lastLoop.beatsPerBar : options.beatsPerBar,
-    })
-  } catch {
-    first(syncMessages.unreachable('tPiano'))
+  const first = (problem: StartProblem) => {
+    startProblems.unshift(problem)
   }
-}
 
-// Saves the loop as it changes; closed when the piano closes, and on the
-// signals that close the terminal. Says whether the loop was kept.
-let closeKeeper: (() => boolean) | undefined
+  // With no stream player, this says what to install too.
+  if (problems.length > 0) {
+    first(`Sound: ${problems.join('; ')}`)
+  }
 
-/**
+  // A setting the file got wrong comes first: the rest of the file still
+  // counts, so the player should know which one didn't.
+  const settingsProblems = [
+    ...fileProblems,
+    ...keyProblems,
+    ...calibrationProblems,
+  ]
+  if (settingsProblems.length > 0) {
+    const problem = settingsProblems.join('; ')
+    first(problem)
+  }
+
+  if (sampleProblem !== undefined) {
+    first(sampleProblem)
+  }
+
+  // A loop that can't be opened names its file; a narrow window shows the
+  // short form, without the path.
+  const loopProblem: StartProblem | undefined =
+    kept.problem === undefined
+      ? undefined
+      : { text: kept.problem, short: kept.short }
+  const lastLoopProblem: StartProblem | undefined =
+    loopProblem ??
+    (lastLoop === undefined && cli.flags.lastLoop
+      ? 'No loop kept from last time yet, so tPiano starts fresh'
+      : undefined)
+  if (lastLoopProblem !== undefined) {
+    first(lastLoopProblem)
+  }
+
+  // Only one tPiano keeps the loop at a time, so two don't write over each
+  // other's.
+  const loopLock = lockLoop(loopFile)
+  if (loopLock.held) {
+    process.once('exit', loopLock.release)
+  } else {
+    const problem = "Another tPiano is open, so this one's loop isn't kept"
+    first(problem)
+  }
+
+  // With --sync, lead the other apps or follow the one already leading. If
+  // that fails, tPiano plays on its own.
+  let sync: BeatLink | undefined
+  if (cli.flags.sync) {
+    try {
+      sync = await joinSync({
+        app: SYNC_APP,
+        tempo: startTempo,
+        beatsPerBar: openLastLoop ? lastLoop.beatsPerBar : options.beatsPerBar,
+      })
+    } catch {
+      first(syncMessages.unreachable('tPiano'))
+    }
+  }
+
+  // Saves the loop as it changes; closed when the piano closes, and on the
+  // signals that close the terminal. Says whether the loop was kept.
+  let closeKeeper: (() => boolean) | undefined
+
+  /**
 Save a choice made with a key in the settings file. Returns what the player
 should know about it, if anything.
 */
-const keep = (values: Parameters<typeof keepSettings>[1]) =>
-  keepSettings(settingsFile, values).text
+  const keep = (values: Parameters<typeof keepSettings>[1]) =>
+    keepSettings(settingsFile, values).text
 
-/**
+  /**
 Keep a sample set picked with I, and how it plays, as the sound.
 */
-const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
-  keep({ sound: 'sampled', slices: name, sliceMode: mode })
+  const keepSampled = ({ name, mode }: { name: string; mode: SampleMode }) =>
+    keep({ sound: 'sampled', slices: name, sliceMode: mode })
 
-// What to say once the piano has closed, such as where a take was saved.
-const closingWords: string[] = []
+  // What to say once the piano has closed, such as where a take was saved.
+  const closingWords: string[] = []
 
-await startApp(
-  <App
-    initialOctave={options.octave}
-    initialOctaves={options.octaves}
-    output={output}
-    muted={options.mute}
-    velocities={options}
-    exportDirectory={options.exportFolder}
-    release={options.release}
-    sampleRate={options.sampleRate}
-    samples={samples}
-    loop={{
-      tempo: startTempo,
-      quantize: options.quantize,
-      metronome: options.click,
-      undoNotes: options.undo,
-      beatsPerBar: options.beatsPerBar,
-    }}
-    notice={startProblems}
-    sync={sync}
-    roll={options.roll}
-    sound={sound}
-    sampled={sampled}
-    sampleDirectory={slicesFolder}
-    audioWorker={audioWorker}
-    lastLoop={lastLoop}
-    openLastLoop={openLastLoop}
-    loopSets={lastLoopSets.sets}
-    loopSetsMissing={lastLoopSets.missing}
-    keepLoop={
-      loopLock.held
-        ? (looper, report) => {
-            const keeper = keepLoop({
-              looper,
-              file: loopFile,
-              saved: kept.text,
-              broken: kept.broken,
-              ...saveProblems(
-                {
-                  problem(text) {
-                    report.problem(text)
+  await startApp(
+    <App
+      initialOctave={options.octave}
+      initialOctaves={options.octaves}
+      output={output}
+      muted={options.mute}
+      velocities={options}
+      exportDirectory={options.exportFolder}
+      release={options.release}
+      sampleRate={options.sampleRate}
+      samples={samples}
+      loop={{
+        tempo: startTempo,
+        quantize: options.quantize,
+        metronome: options.click,
+        undoNotes: options.undo,
+        beatsPerBar: options.beatsPerBar,
+      }}
+      notice={startProblems}
+      sync={sync}
+      roll={options.roll}
+      sound={sound}
+      sampled={sampled}
+      sampleDirectory={slicesFolder}
+      audioWorker={audioWorker}
+      lastLoop={lastLoop}
+      openLastLoop={openLastLoop}
+      loopSets={lastLoopSets.sets}
+      loopSetsMissing={lastLoopSets.missing}
+      keepLoop={
+        loopLock.held
+          ? (looper, report) => {
+              const keeper = keepLoop({
+                looper,
+                file: loopFile,
+                saved: kept.text,
+                broken: kept.broken,
+                ...saveProblems(
+                  {
+                    problem(text) {
+                      report.problem(text)
+                    },
+                    resolve() {
+                      report.saved?.()
+                    },
                   },
-                  resolve() {
-                    report.saved?.()
-                  },
-                },
-                {
-                  id: 'keep',
-                  text: (error) => `Couldn't keep the loop: ${error.message}`,
-                  onSave(_file, saves) {
-                    if (saves === 1) {
-                      report.note(
-                        'Your loop is kept for next time (it saves as you go)'
-                      )
-                    }
-                  },
-                }
-              ),
-            })
-            closeKeeper = () => {
-              keeper.close()
-              return keeper.saver.problem === undefined
+                  {
+                    id: 'keep',
+                    text: (error) => `Couldn't keep the loop: ${error.message}`,
+                    onSave(_file, saves) {
+                      if (saves === 1) {
+                        report.note(
+                          'Your loop is kept for next time (it saves as you go)'
+                        )
+                      }
+                    },
+                  }
+                ),
+              })
+              closeKeeper = () => {
+                keeper.close()
+                return keeper.saver.problem === undefined
+              }
+
+              return () => {
+                keeper.close()
+              }
             }
-
-            return () => {
-              keeper.close()
-            }
-          }
-        : undefined
-    }
-    onRollChange={(roll) => keep({ roll })}
-    onQuantizeChange={(quantize) => keep({ quantize })}
-    onSoundChange={(next) => keep({ sound: next })}
-    onSampledChange={keepSampled}
-    onClosed={(text) => {
-      closingWords.push(text)
-    }}
-  />,
-  // However the piano ends (Ctrl+C, a kill, a closed terminal or a crash), the
-  // loop is kept, a take still being recorded is saved, and the sound stops.
-  // A signal exits with its usual status, such as 143 for SIGTERM.
-  ({ signal }) => {
-    const loopKept = closeKeeper?.() ?? true
-    // A closed terminal has nobody to say it to.
-    if (signal !== 'SIGHUP') {
-      for (const text of closingWords) {
-        console.log(text)
+          : undefined
       }
-    }
+      onRollChange={(roll) => keep({ roll })}
+      onQuantizeChange={(quantize) => keep({ quantize })}
+      onSoundChange={(next) => keep({ sound: next })}
+      onSampledChange={keepSampled}
+      onClosed={(text) => {
+        closingWords.push(text)
+      }}
+    />,
+    // However the piano ends (Ctrl+C, a kill, a closed terminal or a crash), the
+    // loop is kept, a take still being recorded is saved, and the sound stops.
+    // A signal exits with its usual status, such as 143 for SIGTERM.
+    ({ signal }) => {
+      const loopKept = closeKeeper?.() ?? true
+      // A closed terminal has nobody to say it to.
+      if (signal !== 'SIGHUP') {
+        for (const text of closingWords) {
+          console.log(text)
+        }
+      }
 
-    sync?.close()
-    output.close()
-    noteMaker.close()
-    return loopKept
-  },
-  // The process ends on its own once all is closed, rather than with
-  // process.exit(), which can hang for good just after the note threads
-  // have been busy (see endProcess).
-  { exit: { exit: endProcess } }
-)
+      sync?.close()
+      output.close()
+      noteMaker.close()
+      return loopKept
+    }
+  )
+}
+
+if (!calibrationQuit) {
+  await startPiano()
+}
