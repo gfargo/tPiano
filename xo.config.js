@@ -26,8 +26,9 @@ const xoConfig = [
     },
   },
   {
-    // The input handler and the keyboard layout are long but flat.
-    files: ['src/app.tsx', 'src/components/keyboard.tsx'],
+    // The input handler, the loop keys and the keyboard layout are long but
+    // flat.
+    files: ['src/app.tsx', 'src/loop-keys.ts', 'src/components/keyboard.tsx'],
     rules: { complexity: ['error', 30] },
   },
   {
