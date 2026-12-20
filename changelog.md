@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.32.2](https://github.com/gfargo/tPiano/compare/v0.32.1...v0.32.2) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* make the notes in reach sooner, so a first chord comes in on time ([#165](https://github.com/gfargo/tPiano/issues/165)) ([c6e1c85](https://github.com/gfargo/tPiano/commit/c6e1c855dd1e03d49b1bdc8488ae12b2bfe672db))
+
+
+### 📦 Code Refactoring
+
+* split app.tsx along its seams ([#166](https://github.com/gfargo/tPiano/issues/166)) ([d057d6c](https://github.com/gfargo/tPiano/commit/d057d6c729a367928cefac24c4791c4f0bc7db5d))
+
 ## [0.32.1](https://github.com/gfargo/tPiano/compare/v0.32.0...v0.32.1) (2026-12-20)
 
 
