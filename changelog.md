@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.32.1](https://github.com/gfargo/tPiano/compare/v0.32.0...v0.32.1) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit on Ctrl+C in the app, as the other apps do ([#164](https://github.com/gfargo/tPiano/issues/164)) ([c1f4f15](https://github.com/gfargo/tPiano/commit/c1f4f15c2615463cbf3bb82755809e79d38956c4))
+
+
+### 📝 Documentation
+
+* retake the screenshots for the current screens ([#162](https://github.com/gfargo/tPiano/issues/162)) ([403b839](https://github.com/gfargo/tPiano/commit/403b839ac036c211da457c6345590f791b6b394c))
+
 ## [0.32.0](https://github.com/gfargo/tPiano/compare/v0.31.1...v0.32.0) (2026-12-19)
 
 
