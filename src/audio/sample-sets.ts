@@ -10,6 +10,7 @@ import {
 import type { AudioWorker, JobResult } from '@gfargo/tsoundkit/worker'
 import { HIGHEST_MIDI, LOWEST_MIDI, noteLabel } from '../notes.js'
 import { setsOf, type NoteSound } from './note-sound.js'
+import { keepRecipe } from './sampled-notes.js'
 
 /**
 How the keys play a sample set: `pitched` plays one sound on every key,
@@ -112,7 +113,8 @@ export const loadSampleSource = (
 
 /**
 A set already read and levelled, made playable: only the instrument is made
-here, which takes no time.
+here, which takes no time. What it is made from is kept for the note
+threads.
 */
 const sourceOf = (
   name: string,
@@ -120,12 +122,15 @@ const sourceOf = (
   set: LoadedSliceSet,
   sampleRate: number
 ): SampleSource => {
-  const instrument = new SampledInstrument(set.slices, {
+  const options = {
     sampleRate,
     mode,
     firstNote: KEYS_FIRST_NOTE,
     maxSeconds: MAX_SECONDS,
-  })
+  }
+  const instrument = new SampledInstrument(set.slices, options)
+  // So its notes can be made on the note threads, ahead of being played.
+  keepRecipe(instrument, { slices: set.slices, options })
   return {
     name,
     kind: set.kind,
