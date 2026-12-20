@@ -29,6 +29,7 @@ import {
   type SampleMode,
   type SampleSource,
 } from './audio/sample-sets.js'
+import { isMadeSound, NoteMaker } from './audio/note-maker.js'
 import { SampleLibrary } from './audio/samples.js'
 import { synthNote } from './audio/sounds.js'
 import { runExport } from './export-command.js'
@@ -37,7 +38,7 @@ import { loopPath, readLoop, type KeptLoop } from './loop-file.js'
 import { FLAGS, LAUNCH } from './cli-flags.js'
 import { APP, keepSettings, resolveOptions } from './options.js'
 import { appKeys, KEYS } from './keys.js'
-import { noteKeys, setLayout } from './layout.js'
+import { notesInReach, setLayout } from './layout.js'
 import { midiFor } from './notes.js'
 import { applyTheme } from './theme.js'
 import { SYNC_APP, type BeatLink } from './sync.js'
@@ -415,12 +416,15 @@ samples.sound(60, options.sampleRate)
 makeNote(60)
 
 // The rest of the letter keys' notes are made while the sound player
-// starts, one per turn so that start isn't held up: at 44.1 kHz a chord of
-// notes made from scratch takes longer than the lead. The piano gets the
-// keys ready again once it opens, and finds these made.
-const startKeys = Object.values(noteKeys()).map(
-  (offset) => midiFor('C', options.octave) + offset
-)
+// starts, likeliest first: at 44.1 kHz a chord of notes made from scratch
+// takes longer than the lead. The piano's and the synths' are made on
+// threads of their own, several at once; a sample set's here, one per turn,
+// so that start isn't held up. The piano gets the keys ready again once it
+// opens, and finds these made or being made. startApp stops the threads on
+// the way out.
+const noteMaker = new NoteMaker({ samples, sampleRate: options.sampleRate })
+noteMaker.warm()
+const startKeys = notesInReach(midiFor('C', options.octave))
 let warming: ReturnType<typeof setImmediate> | undefined
 const warmNext = () => {
   const midi = startKeys.shift()
@@ -433,7 +437,11 @@ const warmNext = () => {
   warming = setImmediate(warmNext)
 }
 
-warming = setImmediate(warmNext)
+if (isMadeSound(sound)) {
+  noteMaker.make(startKeys.map((midi) => ({ sound, midi })))
+} else {
+  warming = setImmediate(warmNext)
+}
 
 // Sets picked with ` are read on a thread of their own, started now so the
 // first pick doesn't wait for it. startApp stops it on the way out.
@@ -450,6 +458,7 @@ const openSound = async (latency: number | undefined) =>
     latency,
     playerBuffer: options.playerBuffer,
     release: options.release,
+    notes: noteMaker,
     fx: cli.flags.fx,
   })
 
@@ -681,6 +690,7 @@ await startApp(
 
     sync?.close()
     output.close()
+    noteMaker.close()
     return loopKept
   }
 )

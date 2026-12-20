@@ -328,6 +328,62 @@ const pad = (midi: number, rate: number): SoundNote => {
 
 const rendered = new Map<string, SoundNote | undefined>()
 
+const renderedKey = (sound: SynthSound, midi: number, rate: number) =>
+  `${sound} ${midi} ${rate}`
+
+/**
+A note of one of the synth sounds at `rate`, rendered afresh and not kept,
+as a worker thread makes it. Undefined outside A0 to C8.
+*/
+export const renderSynthNote = (
+  sound: SynthSound,
+  midi: number,
+  rate: number
+): SoundNote | undefined => {
+  if (midi < 21 || midi > 108) {
+    return undefined
+  }
+
+  switch (sound) {
+    case 'electric-piano': {
+      return { samples: electricPiano(midi, rate) }
+    }
+
+    case 'organ': {
+      return organ(midi, rate)
+    }
+
+    case 'pad': {
+      return pad(midi, rate)
+    }
+  }
+}
+
+/**
+Whether a synth note has been made at `rate` and kept.
+*/
+export const hasSynthNote = (
+  sound: SynthSound,
+  midi: number,
+  rate: number
+): boolean => rendered.has(renderedKey(sound, midi, rate))
+
+/**
+Keep a synth note made elsewhere, as on a worker thread, unless one is
+kept already.
+*/
+export const keepSynthNote = (
+  sound: SynthSound,
+  midi: number,
+  rate: number,
+  note: SoundNote | undefined
+): void => {
+  const key = renderedKey(sound, midi, rate)
+  if (!rendered.has(key)) {
+    rendered.set(key, note)
+  }
+}
+
 /**
 A note of one of the synth sounds at `rate`, rendered the first time it is
 asked for and kept. Undefined outside A0 to C8.
@@ -337,31 +393,12 @@ export const synthNote = (
   midi: number,
   rate: number
 ): SoundNote | undefined => {
-  const key = `${sound} ${midi} ${rate}`
+  const key = renderedKey(sound, midi, rate)
   if (rendered.has(key)) {
     return rendered.get(key)
   }
 
-  let note: SoundNote | undefined
-  if (midi >= 21 && midi <= 108) {
-    switch (sound) {
-      case 'electric-piano': {
-        note = { samples: electricPiano(midi, rate) }
-        break
-      }
-
-      case 'organ': {
-        note = organ(midi, rate)
-        break
-      }
-
-      case 'pad': {
-        note = pad(midi, rate)
-        break
-      }
-    }
-  }
-
+  const note = renderSynthNote(sound, midi, rate)
   rendered.set(key, note)
   return note
 }

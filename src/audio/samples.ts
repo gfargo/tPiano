@@ -72,6 +72,28 @@ export class SampleLibrary {
   }
 
   /**
+  Whether the note has been read at `sampleRate` and kept.
+  */
+  has(midi: number, sampleRate: number): boolean {
+    return this.decoded.has(`${midi} ${sampleRate}`)
+  }
+
+  /**
+  Keep a note read elsewhere, as on a worker thread, unless one is kept
+  already.
+  */
+  keep(
+    midi: number,
+    sampleRate: number,
+    sound: Float32Array | undefined
+  ): void {
+    const key = `${midi} ${sampleRate}`
+    if (!this.decoded.has(key)) {
+      this.decoded.set(key, sound)
+    }
+  }
+
+  /**
   The note as mono audio at `sampleRate`, or undefined if its file is
   missing or can't be read.
   */

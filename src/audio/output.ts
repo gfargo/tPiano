@@ -37,6 +37,8 @@ import {
   type PlayedSound,
 } from './note-sound.js'
 import type { SampleMode } from './sample-sets.js'
+// Types only: the web demo loads this module, and the threads are Node's.
+import type { NoteMaker, NoteToMake } from './note-maker.js'
 import { DEFAULT_SAMPLE_RATE } from './rate.js'
 
 export {
@@ -391,6 +393,12 @@ export type StreamOutputOptions = {
   The output tSoundKit opened, which says how the sound stands.
   */
   opened?: AppOutput
+  /**
+  Makes the piano's and the synths' notes on worker threads, so `prepare`
+  has them ready sooner and the main thread stays free. Without it, they
+  are made here, one per turn of the event loop.
+  */
+  notes?: NoteMaker
 }
 
 /**
@@ -422,6 +430,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   private readonly release: number | undefined
   private readonly fx: FxGate | undefined
   private readonly opened: AppOutput | undefined
+  private readonly notes: NoteMaker | undefined
   /**
   Whether every player has stopped and sound is off for good.
   */
@@ -450,6 +459,7 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
     this.kind = options.silent ? 'silent' : 'stream'
     this.fx = options.fx
     this.opened = options.opened
+    this.notes = options.notes
     if (this.fx) {
       this.fx.heardFrame = () => this.stream.heardFrame()
     }
@@ -612,14 +622,30 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
   }
 
   /**
-  A synth note, or a sample set's note pitched from its slice, is made the
-  first time it is played, which can take longer than the lead for a chord. Render these ahead instead, one per turn
-  of the event loop so keys pressed meanwhile aren't held up. A new call
-  replaces the notes still waiting.
+  A note is made the first time it is played, which at 44.1 kHz takes about
+  10 ms, longer than the lead for a chord. Make these ahead instead, in the
+  order given: the piano's and the synths' on the note maker's threads, if
+  there is one, several at once; the rest here, one per turn of the event
+  loop so keys pressed meanwhile aren't held up. A new call replaces the
+  notes still waiting.
   */
   prepare(notes: readonly NoteToPrepare[]): void {
     this.stopPreparing()
-    const waiting = [...notes]
+    const waiting: NoteToPrepare[] = []
+    const onThreads: NoteToMake[] = []
+    for (const note of notes) {
+      const midi = typeof note === 'number' ? note : note.midi
+      const played = this.playedFor(
+        typeof note === 'number' ? undefined : note.sound
+      )
+      if (this.notes && played.name !== 'sampled') {
+        onThreads.push({ sound: played.name, midi })
+      } else {
+        waiting.push(note)
+      }
+    }
+
+    this.notes?.make(onThreads)
     const next = () => {
       const note = waiting.shift()
       if (note === undefined) {
@@ -964,6 +990,10 @@ export class SilentOutput implements NoteOutput {
 
 export type OpenOutputOptions = {
   /**
+  Makes notes on worker threads for the stream; see `StreamOutputOptions`.
+  */
+  notes?: NoteMaker
+  /**
   The rate to mix at. Default: `DEFAULT_SAMPLE_RATE`.
   */
   sampleRate?: number
@@ -1091,6 +1121,7 @@ export const openOutput = async (
     fx: gate,
     silent: app.kind === 'silent',
     opened: app,
+    notes: options.notes,
   })
   app.onChange = (name, message) => {
     output.playerChanged(name, message)

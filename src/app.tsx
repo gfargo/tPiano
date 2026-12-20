@@ -109,7 +109,7 @@ import {
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFor } from './help.js'
 import { footerText, KEYS, LOOP_ACTIONS } from './keys.js'
-import { keyAt, keyLabel, noteKeys, placeOf } from './layout.js'
+import { keyAt, keyLabel, notesInReach, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, SYNC_APP, type BeatLink } from './sync.js'
@@ -582,9 +582,7 @@ export default function App({
   // V gets it ready again.
   useEffect(() => {
     const loopNotes = uniqueNotes(looper?.notes() ?? [])
-    const keyNotes = Object.values(noteKeys()).map(
-      (offset) => midiFor('C', octave) + offset
-    )
+    const keyNotes = notesInReach(midiFor('C', octave))
     output.prepare?.([...loopNotes, ...keyNotes])
   }, [output, looper, sound, sampled, octave])
 
