@@ -204,7 +204,7 @@ The file has the sound you played on channel 1 (a piano unless `V` picked anothe
 
 Press `?` for the list of keys:
 
-![The help screen listing every key](docs/screenshots/help-screen.svg)
+![The help screen, page 1 of 2: Play, Loop and More keys, with the turn-pages footer](docs/screenshots/help-screen.svg)
 
 Run `tpiano --help` for every option and key:
 
