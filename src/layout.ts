@@ -199,3 +199,23 @@ export const keyLabels = (
     .map((place) => keyLabel(place, layout))
     .filter((label) => label !== undefined)
     .join(' ')
+
+/**
+The note keys' offsets in the order a player is most likely to strike them
+first: the home row from A to K (C to the next C), then the black keys
+above it, then the keys past K at the edge.
+*/
+const LIKELY_FIRST = [
+  0, 2, 4, 5, 7, 9, 11, 12, 1, 3, 6, 8, 10, 14, 13, 15, 16, 17,
+]
+
+/**
+The notes the letter keys play from `c`, the C of the octave, likeliest to
+be struck first first, for getting them ready in that order.
+*/
+export const notesInReach = (c: number, layout: Layout = current): number[] => {
+  const offsets = new Set(Object.values(noteKeys(layout)))
+  return LIKELY_FIRST.filter((offset) => offsets.has(offset)).map(
+    (offset) => c + offset
+  )
+}
