@@ -547,13 +547,10 @@ test('on the worker, a set loads as it does on the key press, and fails the same
   t.teardown(async () => worker.close())
   const { picker } = pianoPicker(directory)
   picker.open()
-  const source = await chooseSetAsync(
-    picker,
-    'kit',
-    'keys',
-    DEFAULT_SAMPLE_RATE,
-    worker
-  )
+  const source = await chooseSetAsync(picker, 'kit', 'keys', {
+    sampleRate: DEFAULT_SAMPLE_RATE,
+    worker,
+  })
   t.like(source, { name: 'kit', mode: 'keys', lowest: 60, highest: 62 })
   t.false(picker.isOpen)
   const there = loadSampleSource('kit', 'keys', {
@@ -565,14 +562,20 @@ test('on the worker, a set loads as it does on the key press, and fails the same
   picker.open()
   fs.rmSync(path.join(directory, 'hum'), { recursive: true })
   t.is(
-    await chooseSetAsync(picker, 'hum', 'pitched', DEFAULT_SAMPLE_RATE, worker),
+    await chooseSetAsync(picker, 'hum', 'pitched', {
+      sampleRate: DEFAULT_SAMPLE_RATE,
+      worker,
+    }),
     undefined
   )
   t.true(picker.isOpen)
   t.deepEqual(picker.state?.problems, { hum: 'not a slice set' })
   saveTestSet(directory, 'hush', { frequencies: [A3], level: 0 })
   t.is(
-    await chooseSetAsync(picker, 'hush', 'keys', DEFAULT_SAMPLE_RATE, worker),
+    await chooseSetAsync(picker, 'hush', 'keys', {
+      sampleRate: DEFAULT_SAMPLE_RATE,
+      worker,
+    }),
     undefined
   )
   t.is(picker.state?.problems['hush'], 'it is silent')
@@ -585,14 +588,11 @@ test('on the worker, picking another set cancels the one still loading', async (
   const { picker } = pianoPicker(directory)
   picker.open()
   const controller = new AbortController()
-  const first = chooseSetAsync(
-    picker,
-    'kit',
-    'keys',
-    DEFAULT_SAMPLE_RATE,
+  const first = chooseSetAsync(picker, 'kit', 'keys', {
+    sampleRate: DEFAULT_SAMPLE_RATE,
     worker,
-    controller.signal
-  )
+    signal: controller.signal,
+  })
   controller.abort()
   t.is(await first, undefined)
   // Not marked as a set that can't play, and the picker is still open.
