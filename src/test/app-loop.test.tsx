@@ -9,6 +9,8 @@ import {
   reportReleases,
 } from './app-helpers.js'
 
+const BACKSLASH = kittyKey('\\')
+
 test('Enter counts in, the first note records and Enter closes the loop', async (t) => {
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
@@ -27,12 +29,14 @@ test('Enter counts in, the first note records and Enter closes the loop', async 
   stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
   stdin.write(kittyKey('Enter')) // Enter: close the loop
-  await delay(20)
-  const frame = lastFrame() ?? ''
-  t.true(frame.includes('1 bar  1 layer'))
-  t.true(frame.includes('Enter stops recording'))
+  t.true(
+    await eventually(
+      () =>
+        lastFrame()?.includes('1 bar  1 layer') === true &&
+        lastFrame()?.includes('Enter stops recording') === true
+    )
+  )
   stdin.write(kittyKey('Space')) // Space: stop
-  await delay(20)
   t.true(await eventually(() => lastFrame()?.includes('loop stopped')))
   unmount()
 })
@@ -41,9 +45,11 @@ test('with the roll off, a loop draws its notes in lanes under the loop line', a
   const engine = fakeLoopEngine()
   const { output } = recordingOutput('stream', engine)
   const { lastFrame, stdin, unmount } = renderApp({ output, roll: 'off' })
-  await delay(20)
+  // With key events, so a second press is a press and not told from
+  // auto-repeat by the time between the two, which a busy machine stretches.
+  t.true(await reportReleases(stdin))
   stdin.write(kittyKey('Enter')) // Enter: count in
-  await delay(20)
+  t.true(await eventually(() => lastFrame()?.includes('counting in')))
   t.false(lastFrame()?.includes('C4 │'))
   engine.advance(9600)
   stdin.write(kittyKey('a')) // A down
@@ -51,15 +57,14 @@ test('with the roll off, a loop draws its notes in lanes under the loop line', a
   stdin.write(kittyKey('a', 'release')) // A up
   engine.advance(9600 * 3)
   stdin.write(kittyKey('Enter')) // Enter: close the loop
-  await delay(20)
-  const lane = (lastFrame() ?? '')
-    .split('\n')
-    .find((line) => line.trimStart().startsWith('C4 │'))
-  t.truthy(lane)
-  t.true(lane?.includes('●'))
-  stdin.write('\\')
-  await delay(200)
-  stdin.write('\\') // Clear the loop: the lanes go
+  const lane = () =>
+    (lastFrame() ?? '')
+      .split('\n')
+      .find((line) => line.trimStart().startsWith('C4 │'))
+  t.true(await eventually(() => lane()?.includes('●')))
+  stdin.write(BACKSLASH)
+  t.true(await eventually(() => lastFrame()?.includes('Press \\ again')))
+  stdin.write(BACKSLASH) // Clear the loop: the lanes go
   t.true(await eventually(() => !lastFrame()?.includes('C4 │')))
   unmount()
 })
@@ -245,8 +250,6 @@ const recordLoop = async (
   stdin.write(kittyKey('Enter')) // Enter: close the loop, and record on over it
   return eventually(() => lastFrame()?.includes('1 bar  1 layer'))
 }
-
-const BACKSLASH = kittyKey('\\')
 
 test('a clear comes back with Backspace and goes again with Ctrl+Y', async (t) => {
   const engine = fakeLoopEngine()

@@ -177,6 +177,16 @@ export const chooseSet = (
 }
 
 /**
+What `chooseSetAsync` reads a set with: the rate to play it at, the
+`worker` to read it on, and a `signal` that cancels it.
+*/
+export type ChooseSetAsyncOptions = {
+  sampleRate: number
+  worker: SetWorker
+  signal?: AbortSignal
+}
+
+/**
 `chooseSet` with the set read on `worker`. The picker stays open while it
 reads, says so on the status line, and the keys and sound go on meanwhile.
 Resolves undefined when it can't be played (its row says why) or when
@@ -186,9 +196,7 @@ export const chooseSetAsync = async (
   picker: SetPicker<SampleMode>,
   name: string,
   mode: SampleMode,
-  sampleRate: number,
-  worker: SetWorker,
-  signal?: AbortSignal
+  { sampleRate, worker, signal }: ChooseSetAsyncOptions
 ): Promise<SampleSource | undefined> => {
   const directory = picker.state?.directory
   const loaded = await loadSampleSourceAsync(
@@ -297,9 +305,7 @@ export const useSamplePicker = ({
           picker(),
           step.set.name,
           step.mode ?? SAMPLE_MODES[0],
-          sampleRate,
-          worker,
-          controller.signal
+          { sampleRate, worker, signal: controller.signal }
         ).then((source) => {
           if (readingRef.current === controller) {
             readingRef.current = undefined
