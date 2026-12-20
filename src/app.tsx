@@ -426,7 +426,7 @@ export default function App({
   const hasSound = output.kind !== 'silent'
   const sampleRate = rateFor(output, wantedRate)
   const { columns, rows } = useWindowSize()
-  const { suspendTerminal } = useApp()
+  const { exit, suspendTerminal } = useApp()
 
   const [octave, setOctave] = useState(() => clampOctave(initialOctave))
   const [octaves, setOctaves] = useState(initialOctaves)
@@ -1373,8 +1373,20 @@ export default function App({
         continue
       }
 
-      // Every key hears the clear question first: any other key lets it go.
+      // Ctrl+C quits from anywhere: the help, the sample picker, the
+      // too-small screen. The app ends, and the loop is kept and a take under
+      // way saved on the way out. Only the press counts, not its repeats or
+      // its release.
       const action = actionFor(KEYS, character, characterKey)
+      if (action === 'quit') {
+        if (actsNow(action, characterKey)) {
+          exit()
+        }
+
+        continue
+      }
+
+      // Every key hears the clear question first: any other key lets it go.
       confirm.key(
         action === 'clear' ? 'clear' : undefined,
         characterKey.eventType
@@ -2338,7 +2350,8 @@ const actOnLoop = (
     case 'silence':
     case 'suspend':
     case 'quit': {
-      // The app handles \\ and 9 itself; the rest aren't loop keys.
+      // The app handles \\ and 9 itself (and quits on Ctrl+C before a key
+      // gets here); the rest aren't loop keys.
       break
     }
   }
