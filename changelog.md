@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.32.3](https://github.com/gfargo/tPiano/compare/v0.32.2...v0.32.3) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* end on its own on quit, as process.exit() can hang after the note threads were busy ([#168](https://github.com/gfargo/tPiano/issues/168)) ([8cfc7aa](https://github.com/gfargo/tPiano/commit/8cfc7aacf5bc0ccaaa898e129494967efc22139b))
+
+
+### 📦 Code Refactoring
+
+* clear lint warnings ([#169](https://github.com/gfargo/tPiano/issues/169)) ([fc40602](https://github.com/gfargo/tPiano/commit/fc40602ca475abcc93ce48f52d092f5523990a77))
+
+
+### 🚀 Performance Improvements
+
+* make a pitched sample set's notes on the note threads too ([#171](https://github.com/gfargo/tPiano/issues/171)) ([2aafe6a](https://github.com/gfargo/tPiano/commit/2aafe6a44d4fc4a891be722707910e5279490281))
+
 ## [0.32.2](https://github.com/gfargo/tPiano/compare/v0.32.1...v0.32.2) (2026-12-20)
 
 
