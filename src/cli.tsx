@@ -667,7 +667,7 @@ await startApp(
       closingWords.push(text)
     }}
   />,
-  // However the piano ends (q, a kill, a closed terminal or a crash), the
+  // However the piano ends (Ctrl+C, a kill, a closed terminal or a crash), the
   // loop is kept, a take still being recorded is saved, and the sound stops.
   // A signal exits with its usual status, such as 143 for SIGTERM.
   ({ signal }) => {
@@ -682,7 +682,5 @@ await startApp(
     sync?.close()
     output.close()
     return loopKept
-  },
-  // Ctrl+C quits through Ink, which unmounts the piano.
-  { exitOnCtrlC: true }
+  }
 )
