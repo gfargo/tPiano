@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.5](https://github.com/gfargo/tPiano/compare/v0.32.4...v0.32.5) (2026-12-21)
+
+
+### 📝 Documentation
+
+* say --help lists the keys you set, add tFx to sync list ([#174](https://github.com/gfargo/tPiano/issues/174)) ([90d3765](https://github.com/gfargo/tPiano/commit/90d3765beaeb6d15961079e7709dc4a37a2d9bab))
+
 ## [0.32.4](https://github.com/gfargo/tPiano/compare/v0.32.3...v0.32.4) (2026-12-20)
 
 
