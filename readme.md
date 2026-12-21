@@ -153,7 +153,7 @@ Clearing the loop with `\` (or taking it all back) clears the kept one too, so i
 
 #### Playing with tDrums, tBand and tBass
 
-Start tPiano with `--sync`, and tDrums, tBand, tBass or tSynth with `--sync` in another terminal. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`, and `sync: leading, no other apps yet` while tPiano is alone. In a narrow window it shortens to `sync: leading (2 apps)`, `sync: leading`, `sync: lead`, `sync: following`, `sync: follow`, and so on, rather than being cut.
+Start tPiano with `--sync`, and tDrums, tBand, tBass, tSynth or tFx with `--sync` in another terminal. The first one started leads and the others follow its tempo; the header says which, for example `sync: following tdrums` or `sync: leading (tdrums, tband)`, and `sync: leading, no other apps yet` while tPiano is alone. In a narrow window it shortens to `sync: leading (2 apps)`, `sync: leading`, `sync: lead`, `sync: following`, `sync: follow`, and so on, rather than being cut.
 
 - The count-in clicks on the shared beat, and your first note starts the loop on the nearest shared bar rather than wherever you played it, so the loop's bars are the other apps' bars. A note played just before that bar folds round to the end of the loop.
 - `Space` and `Enter` start the loop on the next shared bar, a moment later if that bar is too close. Until it starts, the line under the keyboard counts down the beats, for example `starts on the next bar, in 3 beats`.
@@ -327,7 +327,7 @@ What can't be bound:
 - A key another action already has, shared or tPiano's own (the notes, sharps, pedal, octave, mute, take, sound and roll keys, as your `layout` types them). The binding is skipped, named on the status line, and the action keeps its key. Where a key is a note on one layout and free on another (`Q` on AZERTY), it's refused only on the layout where it is a note.
 - `tempoDown` and `tempoUp` can't go on a key that needs `Shift`, since `Shift` makes those keys step by 5. The binding is skipped, and the action keeps its key.
 
-The footer, the help screen and the loop line name the keys you chose. `tpiano --help` lists the default keys.
+The footer, the help screen and the loop line name the keys you chose. `tpiano --help` lists the keys as you set them.
 
 #### Measuring the latency
 
