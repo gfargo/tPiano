@@ -115,7 +115,8 @@ const helpText = (): string =>
                    loop starts on their bar and the tempo is shared
     --midi         Which MIDI keyboards play the piano: auto (default: every
                    one plugged in, now or later), off, or part of a
-                   device's name, such as --midi keystep
+                   device's name, such as --midi keystep. Drum pads stay
+                   out of it unless named: --midi auto:keys+pads
     --no-fx        Don't send to tFx (sends only while tFx is running;
                    --output none still sends, but --calibrate clicks never do)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
@@ -620,9 +621,11 @@ Put a problem first.
   }
 
   // MIDI keyboards play it, those plugged in later too. Without MIDI on the
-  // machine it plays on, and says so only when a device was asked for.
+  // machine it plays on, and says so only when a device was asked for. A
+  // controller's drum pads are left to the drums, unless `midi` names them.
   const { input: midi, problem: midiProblem } = await openMidiInput({
     want: options.midi,
+    only: ['keys'],
   })
   if (midiProblem !== undefined) {
     first(midiProblem)
