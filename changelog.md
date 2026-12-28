@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/gfargo/tPiano/compare/v0.34.0...v0.35.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* know more MIDI controllers ([#181](https://github.com/gfargo/tPiano/issues/181)) ([22808fb](https://github.com/gfargo/tPiano/commit/22808fbeda64fef95e6fe78a07040bcb2bdb1ef5))
+
 ## [0.34.0](https://github.com/gfargo/tPiano/compare/v0.33.0...v0.34.0) (2026-12-28)
 
 
