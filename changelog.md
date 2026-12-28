@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.34.0](https://github.com/gfargo/tPiano/compare/v0.33.0...v0.34.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* leave a controller's drum pads to the drums ([#178](https://github.com/gfargo/tPiano/issues/178)) ([65c2ae3](https://github.com/gfargo/tPiano/commit/65c2ae3265e87e90da7b522cef7ddc6c8c339ea4))
+
+
+### 🐞 Bug Fixes
+
+* leave out MIDI notes played while the app is suspended ([#180](https://github.com/gfargo/tPiano/issues/180)) ([916ad42](https://github.com/gfargo/tPiano/commit/916ad423d58dfe3de2d78c92b10a7eefd64d67a1))
+
 ## [0.33.0](https://github.com/gfargo/tPiano/compare/v0.32.5...v0.33.0) (2026-12-28)
 
 
