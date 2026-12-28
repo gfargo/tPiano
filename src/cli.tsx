@@ -23,6 +23,7 @@ import {
   syncPartnersText,
 } from '@gfargo/tsoundkit/help-text'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
+import { openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { startApp } from '@gfargo/tsoundkit/start'
 import { endProcess } from '@gfargo/tsoundkit/terminal'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
@@ -112,6 +113,9 @@ const helpText = (): string =>
     --sync         Play in time with ${syncPartnersText('tPiano', { self: true })}
                    running with --sync in another terminal: the
                    loop starts on their bar and the tempo is shared
+    --midi         Which MIDI keyboards play the piano: auto (default: every
+                   one plugged in, now or later), off, or part of a
+                   device's name, such as --midi keystep
     --no-fx        Don't send to tFx (sends only while tFx is running;
                    --output none still sends, but --calibrate clicks never do)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
@@ -173,8 +177,9 @@ const helpText = (): string =>
     player buffer, for fewer dropouts), keys (move the shared keys, for
     example {"keys": {"record": "Ctrl+R"}}), octave, octaves, tempo,
     beatsPerBar, quantize, click, undo, roll, sound, slices, sliceMode,
-    mute, velocity, accentVelocity, exportFolder, release (how long notes
-    take to die away after you let go, in seconds), sampleRate (22050,
+    mute, velocity, accentVelocity, exportFolder, midi (see --midi),
+    release (how long notes take to die away after you let go, in
+    seconds), sampleRate (22050,
     44100 or 48000: see --sample-rate), layout (qwerty, qwertz, azerty or
     dvorak: the keys stay in their places on your keyboard, and the screen
     names them as it types them) and theme (auto, dark, or light for a
@@ -193,6 +198,8 @@ ${soundHelpText('tPiano', {
     A S D F G H J K L ; '       play notes, W E T Y U O P play the sharps
     Shift + a note key          play it louder (an accent)
     N                           sustain pedal
+    A MIDI keyboard             plays all 88 keys, as hard as you strike them,
+                                with its own sustain pedal
     Z / X, [ / ], ↓ / ↑         octave down / up
     ← / →                       show fewer / more octaves
 ${keyRow(keysOf('record', ', '), 'loop: count in, close the loop, overdub')}
@@ -279,6 +286,7 @@ const { options, flagProblems, fileProblems } = resolveOptions({
     player: cli.flags.player,
     latency: cli.flags.latency,
     sampleRate: cli.flags.sampleRate,
+    midi: cli.flags.midi,
   },
   environment: process.env,
   file: settingsFile,
@@ -611,6 +619,15 @@ Put a problem first.
     first(problem)
   }
 
+  // MIDI keyboards play it, those plugged in later too. Without MIDI on the
+  // machine it plays on, and says so only when a device was asked for.
+  const { input: midi, problem: midiProblem } = await openMidiInput({
+    want: options.midi,
+  })
+  if (midiProblem !== undefined) {
+    first(midiProblem)
+  }
+
   // With --sync, lead the other apps or follow the one already leading. If
   // that fails, tPiano plays on its own.
   let sync: BeatLink | undefined
@@ -666,6 +683,7 @@ Keep a sample set picked with I, and how it plays, as the sound.
       }}
       notice={startProblems}
       sync={sync}
+      midi={midi}
       roll={options.roll}
       sound={sound}
       sampled={sampled}
@@ -736,6 +754,7 @@ Keep a sample set picked with I, and how it plays, as the sound.
         }
       }
 
+      midi?.close()
       sync?.close()
       output.close()
       noteMaker.close()

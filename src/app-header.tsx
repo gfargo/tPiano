@@ -7,6 +7,7 @@ import {
   type HeaderPart,
 } from '@gfargo/tsoundkit/header'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
+import { midiPart } from '@gfargo/tsoundkit/midi-input'
 import { syncPart, type SyncShown } from '@gfargo/tsoundkit/sync'
 import type { NoteOutput } from './audio/output.js'
 import { SOUND_LABELS, type SoundName } from './audio/sounds.js'
@@ -119,6 +120,10 @@ type HeaderOptions = {
   */
   readonly output: Pick<NoteOutput, 'kind' | 'name' | 'soundState'>
   /**
+  The MIDI devices that play the piano, by name.
+  */
+  readonly midi?: readonly string[]
+  /**
   What tFx says of tPiano's strip while it is linked.
   */
   readonly fx?: Parameters<typeof fxPart>[0]
@@ -134,7 +139,7 @@ The header's parts. It shows only what is unusual: the octave always, the
 pedal only while it's down, a take being recorded, a sound other than the
 piano, mute, and the player only when there's something wrong with it,
 which is never left out. Where they don't all fit, the tFx link goes
-first, then the sync status shortens and goes, then the sound takes its
+first, then the MIDI keyboard's name, then the sync status shortens and goes, then the sound takes its
 short name, then the title goes.
 */
 export const pianoHeader = ({
@@ -146,6 +151,7 @@ export const pianoHeader = ({
   muted,
   sends = false,
   output,
+  midi = [],
   fx,
   sync,
 }: HeaderOptions): HeaderPart[] => {
@@ -185,6 +191,7 @@ export const pianoHeader = ({
         shorten: 6,
         drop: 5,
       }),
+    midiPart(midi),
     fxPart(fx),
   ])
 }

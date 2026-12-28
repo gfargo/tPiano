@@ -23,6 +23,7 @@ export const FLAGS = {
   sampleRate: { type: 'number' },
   calibrate: { type: 'boolean', default: false },
   sync: { type: 'boolean', default: false },
+  midi: { type: 'string' },
   fx: { type: 'boolean', default: true },
   lastLoop: { type: 'boolean', default: false },
   fresh: { type: 'boolean', default: false },

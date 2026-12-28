@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { MIDI_AUTO } from '@gfargo/tsoundkit/midi-input'
 import { parseQuantize, quantizeReason } from '@gfargo/tsoundkit/quantize'
 import {
   ALL_SHARED_SETTINGS,
@@ -79,6 +80,7 @@ export const SETTINGS = {
   velocity: 'number',
   accentVelocity: 'number',
   exportFolder: ALL_SHARED_SETTINGS.exportFolder,
+  midi: ALL_SHARED_SETTINGS.midi,
   release: 'number',
   sampleRate: 'number',
   layout: 'string',
@@ -126,6 +128,11 @@ export type Options = {
   folder tPiano was started in.
   */
   exportFolder?: string
+  /**
+  Which MIDI devices play the piano: `auto` for all of them, `off` for none,
+  or part of a device's name.
+  */
+  midi: string
   /**
   How long every sound's notes take to die away after their key comes up,
   in seconds, in place of each sound's own.
@@ -180,6 +187,7 @@ export const DEFAULT_OPTIONS: Options = {
   mute: false,
   velocity: PLAIN_VELOCITY,
   accentVelocity: ACCENT_VELOCITY,
+  midi: MIDI_AUTO,
   sampleRate: DEFAULT_SAMPLE_RATE,
   layout: 'qwerty',
   theme: 'auto',

@@ -130,6 +130,18 @@ export const useLoopOffer = ({
   const [offer, setOffer] = useState(loop)
   const offered = looper === undefined ? undefined : offer
   /**
+  Let the offer go, as a note from a MIDI keyboard does.
+  */
+  const startFresh = () => {
+    if (!offered) {
+      return
+    }
+
+    setOffer(undefined)
+    say('Starting fresh. Your last loop is kept until you record a new one')
+  }
+
+  /**
   Returns whether the key was used up by the offer.
   */
   const offerKey = (input: string, key: Key): boolean => {
@@ -155,14 +167,13 @@ export const useLoopOffer = ({
     }
 
     if (action !== 'help' && action !== 'suspend') {
-      setOffer(undefined)
-      say('Starting fresh. Your last loop is kept until you record a new one')
+      startFresh()
     }
 
     return false
   }
 
-  return { offered, offerKey }
+  return { offered, offerKey, startFresh }
 }
 
 /**

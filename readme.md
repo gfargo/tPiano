@@ -13,6 +13,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 
 - **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
 - **A sustain pedal** on `N` that keeps notes ringing after you let go
+- **MIDI keyboards**: plug one in and play, with its own velocity and sustain pedal
 - **A looper**: record a few bars over a click, then keep playing on top while they repeat, layer by layer
 - **A piano roll** of the loop, beside or below the keyboard, that fits itself to the window
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
@@ -80,6 +81,14 @@ The loop, tempo, help and quit keys are the ones tDrums, tBand and tBass use: `S
 The line above the footer says what just happened, such as `Sound: organ`, and that fades after a few seconds. What is wrong, such as a player that stopped or a loop that couldn't be saved, starts with `!` and stays until `Esc` puts it away or it comes right; the help lists it again.
 
 tPiano asks the terminal for its background as it starts, and on a white or pale one draws with darker colors that read on it; the keys keep their own white and black. Set `"theme": "dark"` or `"light"` in your [settings file](#settings) to choose. Set `NO_COLOR=1` to draw without colors, whichever theme you use: black keys show in inverse video, held keys fill with a shade, and keys past the piano's 88 are dotted.
+
+### MIDI keyboards
+
+Plug in a MIDI keyboard, before or after you start tPiano, and play: the header names it (`midi: KeyStep 37`). It plays all 88 keys whatever octave the letters are on, each note as loud as you strike it, and its sustain pedal works like `N`. Its notes go into the loop and takes with their velocity, and every sound plays from it. Keys end when you let go of them, even in a terminal that doesn't report key releases. Notes off the screen still sound, and are named under the keyboard.
+
+tPiano listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tPiano says which ones are, and connects once it's plugged in. Pull a device out while you play and its notes stop. Knobs and the pitch wheel do nothing.
+
+MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tPiano plays without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
 ### Keyboard layouts
 
@@ -190,7 +199,7 @@ A window too small for the roll you picked shows the next one down, beside to be
 
 To keep what you play without a tempo or whole bars, press `C`. The header shows `○ take` until your first note, which starts the take, then `● take`. Play as freely as you like, then press `C` again: tPiano writes everything from that first note to `tpiano-take.mid` in the folder you started it from, or `tpiano-take-2.mid` and so on, so it never replaces a file, and the message line shows where it went. Quitting with `Ctrl+C`, or closing the terminal, saves a take under way too, and tPiano says where once it has closed.
 
-The file has the sound you played on channel 1 (a piano unless `V` picked another, as for `9`). If you change sounds with `V` during a take, each sound gets the next channel, set to its own General MIDI program, so every note plays back on the sound it was played on. Notes are where you played them, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
+The file has the sound you played on channel 1 (a piano unless `V` picked another, as for `9`). If you change sounds with `V` during a take, each sound gets the next channel, set to its own General MIDI program, so every note plays back on the sound it was played on. Notes are where you played them, to the millisecond. Each note keeps how hard you played it (velocity 120 with `Shift`, 80 without, or as struck on a MIDI keyboard) and lasts as long as it sounded: while you held its key, while the sustain pedal kept it ringing, or until it died away. So the pedal is in the notes' lengths rather than written as pedal events, and the file plays back the same in any synth. It is written at the loop's tempo, which only changes where a DAW draws the bars. Notes still sounding when you press `C` end there. A take records the keys you play, not the loop, and it works without a sound player too.
 
 ### Screens
 
@@ -212,31 +221,32 @@ Run `tpiano --help` for every option and key:
 
 ### Options
 
-| Option            | What it does                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `--octave`, `-o`  | Octave the A key starts on, 0 to 7 (default 4, middle C)                                                    |
-| `--octaves`       | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                                          |
-| `--mute`, `-m`    | Start with the sound off                                                                                    |
-| `--tempo`, `-t`   | Loop tempo, 40 to 240 bpm (default 96)                                                                      |
-| `--quantize`      | Snap loop notes to a grid: `off`, `1/4`, `1/8`, `1/16` or `1/32`, also typed as `32` (default `off`)        |
-| `--beats-per-bar` | Beats to a bar in the loop, 2 to 7 (default 4; see [Beats to a bar](#beats-to-a-bar))                       |
-| `--no-click`      | No click while the loop plays (it still counts in)                                                          |
-| `--roll`          | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                              |
-| `--sound`         | What the keys play: `piano`, `electric-piano`, `organ`, `pad` or `sampled` (default `piano`)                |
-| `--slices`        | Play a sample set saved in tSampler, by its name (see [Sample sets](#sample-sets))                          |
-| `--slice-mode`    | How the keys play the set: `pitched` (default) or `keys`                                                    |
-| `--undo`          | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                                   |
-| `--sync`          | Play in time with tDrums, tBand, tBass, tSynth or a second tPiano running with `--sync` in another terminal |
-| `--no-fx`         | Don't send to tFx (it sends only while tFx is running)                                                      |
-| `--output`        | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                            |
-| `--stream`        | Command that plays raw audio from stdin (see [Sound](#sound))                                               |
-| `--player`        | Command that plays a .wav file, for example `"mpv {file}"`                                                  |
-| `--latency`       | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))                             |
-| `--sample-rate`   | Rate to play and write WAVs at: `22050`, `44100` (default) or `48000` Hz (see [Sample rate](#sample-rate))  |
-| `--calibrate`     | Measure the latency by tapping along to a click, and save it, before the piano starts                       |
-| `--last-loop`     | Open the loop kept from last time straight away                                                             |
-| `--fresh`         | Start without offering the loop kept from last time                                                         |
-| `--force`         | With `export`: replace the file if it's already there                                                       |
+| Option            | What it does                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `--octave`, `-o`  | Octave the A key starts on, 0 to 7 (default 4, middle C)                                                       |
+| `--octaves`       | Octaves to show, 1 to 4 (default 2, fewer if the window is narrow)                                             |
+| `--mute`, `-m`    | Start with the sound off                                                                                       |
+| `--tempo`, `-t`   | Loop tempo, 40 to 240 bpm (default 96)                                                                         |
+| `--quantize`      | Snap loop notes to a grid: `off`, `1/4`, `1/8`, `1/16` or `1/32`, also typed as `32` (default `off`)           |
+| `--beats-per-bar` | Beats to a bar in the loop, 2 to 7 (default 4; see [Beats to a bar](#beats-to-a-bar))                          |
+| `--no-click`      | No click while the loop plays (it still counts in)                                                             |
+| `--roll`          | Where the piano roll goes: `auto`, `below`, `beside` or `off` (default `auto`)                                 |
+| `--sound`         | What the keys play: `piano`, `electric-piano`, `organ`, `pad` or `sampled` (default `piano`)                   |
+| `--slices`        | Play a sample set saved in tSampler, by its name (see [Sample sets](#sample-sets))                             |
+| `--slice-mode`    | How the keys play the set: `pitched` (default) or `keys`                                                       |
+| `--undo`          | How many recorded notes `Backspace` can take back, 0 to 1000 (default 50)                                      |
+| `--sync`          | Play in time with tDrums, tBand, tBass, tSynth or a second tPiano running with `--sync` in another terminal    |
+| `--midi`          | MIDI keyboards to play from: `auto` (default), `off` or part of a name (see [MIDI keyboards](#midi-keyboards)) |
+| `--no-fx`         | Don't send to tFx (it sends only while tFx is running)                                                         |
+| `--output`        | Sound output to use: `pacat`, `aplay`, `sox`, `ffplay`, `afplay`, ..., or `none`                               |
+| `--stream`        | Command that plays raw audio from stdin (see [Sound](#sound))                                                  |
+| `--player`        | Command that plays a .wav file, for example `"mpv {file}"`                                                     |
+| `--latency`       | How late the sound player plays, in seconds, 0 to 2 (see [Settings](#settings))                                |
+| `--sample-rate`   | Rate to play and write WAVs at: `22050`, `44100` (default) or `48000` Hz (see [Sample rate](#sample-rate))     |
+| `--calibrate`     | Measure the latency by tapping along to a click, and save it, before the piano starts                          |
+| `--last-loop`     | Open the loop kept from last time straight away                                                                |
+| `--fresh`         | Start without offering the loop kept from last time                                                            |
+| `--force`         | With `export`: replace the file if it's already there                                                          |
 
 ### Settings
 
@@ -283,6 +293,7 @@ Where `XDG_CONFIG_HOME` is set, it's used on every system. `tpiano --help` shows
 | `velocity`       | How hard a plain key strikes, as MIDI velocity, 1 to 127 (default 80)                                                                                                |
 | `accentVelocity` | How hard a key held with Shift strikes, more than `velocity`, up to 127 (default 120)                                                                                |
 | `exportFolder`   | Where takes and loop exports are saved: a full path, `~` for your home folder, or a path from the settings file's folder (default: the folder you started tPiano in) |
+| `midi`           | The MIDI keyboards to play from: `"auto"` (default), `"off"` or part of a device's name, as for `--midi` (see [MIDI keyboards](#midi-keyboards))                     |
 | `release`        | How long notes take to die away after you let go, 0 to 10 seconds (default: each sound's own)                                                                        |
 | `sampleRate`     | The rate tPiano plays, makes its notes and writes WAV files at: `22050`, `44100` (default) or `48000` Hz, as for `--sample-rate` (see [Sample rate](#sample-rate))   |
 | `layout`         | Your keyboard's layout: `"qwerty"` (default), `"qwertz"`, `"azerty"` or `"dvorak"` (see [Keyboard layouts](#keyboard-layouts))                                       |
@@ -459,7 +470,7 @@ assets/piano-sounds/           The 88 note samples
 docs/screenshots/              Screenshots used in this readme
 ```
 
-The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the keys read from the terminal, the check for a terminal at launch, the sound players, the beat grid of `--sync`, and the sample sets and the sampler that plays them.
+The parts tPiano shares with tDrums and tBand come from [tSoundKit](https://github.com/gfargo/tSoundKit): the metronome click, tap tempo, the MIDI file writer, the settings file, the key map, the keys read from the terminal, the check for a terminal at launch, the MIDI keyboards, the sound players, the beat grid of `--sync`, and the sample sets and the sampler that plays them.
 
 ## Releasing
 

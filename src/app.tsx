@@ -4,6 +4,7 @@ import { useApp, useInput, useWindowSize, type Key } from 'ink'
 import React, {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useReducer,
   useRef,
@@ -30,6 +31,7 @@ import {
   tooSmallAllows,
   TooSmallScreen,
 } from '@gfargo/tsoundkit/too-small'
+import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
 import { clearedMessage } from '@gfargo/tsoundkit/undo'
@@ -89,7 +91,7 @@ import {
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFor } from './help.js'
 import { KEYS, LOOP_ACTIONS } from './keys.js'
-import { keyLabel, notesInReach, placeOf } from './layout.js'
+import { keyLabel, midiKeyboardNotes, notesInReach, placeOf } from './layout.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, SYNC_APP, type BeatLink } from './sync.js'
@@ -188,6 +190,10 @@ export type AppProps = {
   The link to other apps playing in time, from --sync.
   */
   readonly sync?: BeatLink
+  /**
+  The MIDI keyboards that play the piano, from --midi or the settings file.
+  */
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
   /**
   Where the piano roll goes, from --roll or the settings file. R changes it.
   */
@@ -362,6 +368,7 @@ export default function App({
   notice = noProblems,
   noticeMs,
   sync,
+  midi: midiInput,
   roll: initialRoll = 'auto',
   onRollChange,
   onQuantizeChange,
@@ -437,7 +444,7 @@ export default function App({
   const looperRunning = looper?.running === true
   // False while the others play at a tempo tPiano can't.
   const [inTime, setInTime] = useState(true)
-  const { offered, offerKey } = useLoopOffer({
+  const { offered, offerKey, startFresh } = useLoopOffer({
     looper,
     loop: offer,
     // Following another app, the loop takes its tempo, as --last-loop does.
@@ -449,6 +456,8 @@ export default function App({
     },
   })
   const fxState = useFxState(output.fxSend)
+  const [midiDevices, setMidiDevices] = useState(() => midiInput?.devices ?? [])
+  const hasMidi = midiDevices.length > 0
   // A second \\ within a few seconds clears the loop; any other key, or
   // the wait, lets the question go.
   const [confirm] = useState(
@@ -540,8 +549,12 @@ export default function App({
   useEffect(() => {
     const loopNotes = uniqueNotes(looper?.notes() ?? [])
     const keyNotes = notesInReach(midiFor('C', octave))
-    output.prepare?.([...loopNotes, ...keyNotes])
-  }, [output, looper, sound, sampled, octave])
+    // A MIDI keyboard reaches further than the letters.
+    const midiNotes = hasMidi
+      ? midiKeyboardNotes().filter((note) => !keyNotes.includes(note))
+      : []
+    output.prepare?.([...loopNotes, ...keyNotes, ...midiNotes])
+  }, [output, looper, sound, sampled, octave, hasMidi])
 
   // Keep the mirror current at once, so a key event that lands before the
   // next render already sees the change.
@@ -767,6 +780,22 @@ export default function App({
     changeSounding(kept)
   }, [output, endRecorded, changeSounding])
 
+  // A key came up. Returns the note to stop, unless the pedal or the same note
+  // on another key, of the computer's or a MIDI keyboard's, still holds it.
+  const keyCameUp = useCallback((key: string): number | undefined => {
+    const { down: held } = liveRef.current
+    const note = held.get(key)
+    if (note === undefined) {
+      return undefined
+    }
+
+    held.delete(key)
+    setDown(new Map(held))
+    return liveRef.current.sustain || new Set(held.values()).has(note)
+      ? undefined
+      : note
+  }, [])
+
   // N where the terminal reports no key releases.
   const togglePedal = useCallback(() => {
     if (liveRef.current.sustain) {
@@ -812,14 +841,8 @@ export default function App({
             return
           }
 
-          const midi = liveRef.current.down.get(key)
+          const midi = keyCameUp(key)
           if (midi === undefined) {
-            return
-          }
-
-          liveRef.current.down.delete(key)
-          setDown(new Map(liveRef.current.down))
-          if (liveRef.current.sustain) {
             return
           }
 
@@ -842,6 +865,7 @@ export default function App({
     [
       startNote,
       stopNote,
+      keyCameUp,
       stopUnheldNotes,
       changeSustain,
       changeSounding,
@@ -857,6 +881,73 @@ export default function App({
       output.stopAll()
     },
     [tracker, output]
+  )
+
+  // A MIDI keyboard plays as the letters do, as hard as each key is struck,
+  // and always says when a key comes up. Its notes sound behind the help and
+  // the sample picker too.
+  const playMidi = useEffectEvent((event: MidiInputEvent) => {
+    switch (event.type) {
+      case 'noteOn': {
+        confirm.key(undefined)
+        startFresh()
+        if (isInRange(event.note)) {
+          liveRef.current.down.set(event.key, event.note)
+          setDown(new Map(liveRef.current.down))
+          startNote(event.note, event.velocity)
+        }
+
+        break
+      }
+
+      case 'noteOff': {
+        const note = keyCameUp(event.key)
+        if (note !== undefined) {
+          stopNote(note)
+        }
+
+        break
+      }
+
+      case 'pedal': {
+        changeSustain(event.down)
+        if (!event.down) {
+          stopUnheldNotes()
+        }
+
+        break
+      }
+
+      // The piano has no knobs or pitch wheel.
+      case 'control':
+      case 'pitchBend': {
+        break
+      }
+    }
+  })
+  useEffect(
+    () =>
+      midiInput?.listen({
+        event(event) {
+          playMidi(event)
+        },
+        devices({ connected, gone }) {
+          setMidiDevices([...midiInput.devices])
+          board.resolve('midi')
+          say(
+            [
+              connected.length > 0 && `${connected.join(', ')} connected`,
+              gone.length > 0 && `${gone.join(', ')} unplugged`,
+            ]
+              .filter((text) => text !== false)
+              .join('; ')
+          )
+        },
+        problem(text) {
+          board.problem(text, { id: 'midi' })
+        },
+      }),
+    [midiInput, board, say]
   )
 
   // The keyboard is drawn inside one column of padding on each side.
@@ -888,6 +979,7 @@ export default function App({
       quantize: looper?.quantize,
       mode,
       synced: sync !== undefined,
+      midi: midiDevices,
       problems: board.recall(),
       width: width - 2,
       height,
@@ -1191,10 +1283,18 @@ export default function App({
     setMuted(nextMuted)
   }
 
+  // Let go of every key, a MIDI keyboard's too, which the tracker doesn't
+  // know.
+  const releaseKeys = () => {
+    tracker.releaseAll()
+    liveRef.current.down.clear()
+    setDown(new Map())
+  }
+
   // Esc lets go of every note, and puts away the messages on the line.
   const silence = () => {
     board.dismiss()
-    tracker.releaseAll()
+    releaseKeys()
     changeSustain(false)
     endAllRecorded()
     output.stopAll()
@@ -1249,7 +1349,7 @@ export default function App({
       if (action === 'suspend') {
         // Let go of every note first: nothing can stop them while suspended.
         // A first take still being recorded is kept, as Space keeps it.
-        tracker.releaseAll()
+        releaseKeys()
         changeSustain(false)
         looper?.stopKeepingTake()
         endAllRecorded()
@@ -1459,6 +1559,7 @@ export default function App({
             muted,
             sends: output.fxSend !== undefined,
             output,
+            midi: midiDevices,
             fx: fxState,
             sync: sync && { link: sync, inTime },
           })}

@@ -22,6 +22,12 @@ const SYNC_NOTE =
   'In time with other apps (--sync): the loop starts on their next bar, counting down the beats, and a tempo change goes to all of them.'
 
 /**
+What a MIDI keyboard does here, under the help's keys.
+*/
+const midiNote = (devices: readonly string[]): string =>
+  `MIDI: ${devices.join(', ')} plays all 88 keys, as hard as you strike them, and its pedal sustains.`
+
+/**
 What the piano roll's marks mean, under the help's keys: tSoundKit's, so it
 names the marks the roll draws.
 */
@@ -34,6 +40,10 @@ type HelpOptions = {
   Playing in time with other apps, from --sync.
   */
   readonly synced: boolean
+  /**
+  The MIDI keyboards that play the piano, by name.
+  */
+  readonly midi?: readonly string[]
   /**
   Problems still standing, such as one from the start that was put away
   with Esc, so they can be found again.
@@ -55,6 +65,7 @@ export const helpFor = ({
   quantize,
   mode,
   synced,
+  midi = [],
   problems = [],
   width,
   height,
@@ -67,6 +78,7 @@ export const helpFor = ({
   problems,
   notes: [
     ROLL_LEGEND,
+    ...(midi.length > 0 ? [midiNote(midi)] : []),
     ...(synced ? [SYNC_NOTE] : []),
     ...(mode === 'estimated' ? [KEY_RELEASE_TEXT.estimated] : []),
   ],

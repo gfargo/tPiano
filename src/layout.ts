@@ -219,3 +219,12 @@ export const notesInReach = (c: number, layout: Layout = current): number[] => {
     (offset) => c + offset
   )
 }
+
+/**
+The keys of a 61-key MIDI keyboard, C2 to C7, middle C's nearest first, for
+getting them ready in that order.
+*/
+export const midiKeyboardNotes = (): number[] =>
+  Array.from({ length: 61 }, (_, index) => 36 + index).toSorted(
+    (a, b) => Math.abs(a - 60) - Math.abs(b - 60)
+  )
