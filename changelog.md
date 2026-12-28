@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/gfargo/tPiano/compare/v0.32.5...v0.33.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* play from a MIDI keyboard, with --midi and a midi setting ([#176](https://github.com/gfargo/tPiano/issues/176)) ([375fa61](https://github.com/gfargo/tPiano/commit/375fa61fd729af62f7fd9dd0931f34bfd2165401))
+
 ## [0.32.5](https://github.com/gfargo/tPiano/compare/v0.32.4...v0.32.5) (2026-12-21)
 
 
