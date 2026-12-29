@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://github.com/gfargo/tPiano/compare/v0.36.0...v0.36.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* say what a take is waiting for when Loop is pressed ([#185](https://github.com/gfargo/tPiano/issues/185)) ([cf2780c](https://github.com/gfargo/tPiano/commit/cf2780cf4304cb7d46ffdd743b30cf798797b1b0))
+
 ## [0.36.0](https://github.com/gfargo/tPiano/compare/v0.35.0...v0.36.0) (2026-12-29)
 
 
