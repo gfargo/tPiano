@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/gfargo/tPiano/compare/v0.35.0...v0.36.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* transport buttons, a pitch wheel and switching apps in a jam ([#183](https://github.com/gfargo/tPiano/issues/183)) ([ad5c9f8](https://github.com/gfargo/tPiano/commit/ad5c9f86de6b3191164c225d5074aebeb8473fc4))
+
 ## [0.35.0](https://github.com/gfargo/tPiano/compare/v0.34.0...v0.35.0) (2026-12-28)
 
 
