@@ -92,6 +92,8 @@ The pitch wheel bends the notes you play up to two semitones each way. The loop 
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 
+On a Novation Launchkey MK3, the screen names the sound and says when the loop plays or records. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tPiano's own.
+
 The drum pads on a controller don't play the piano, so one like the Launchkey can play tDrums with its pads and tPiano with its keys. To play notes from them too, use `--midi auto:keys+pads`, or `--midi launchkey:keys+pads` for one device. tPiano tells pads from keys on [the controllers tSoundKit knows](https://github.com/gfargo/tSoundKit#playing-from-a-midi-keyboard); on others, notes on channel 10 count as pads.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tPiano plays without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
