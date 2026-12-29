@@ -90,7 +90,9 @@ tPiano listens to every MIDI device unless you choose: `--midi keystep` listens 
 
 The pitch wheel bends the notes you play up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it. The file players can't bend. On a controller tPiano knows by name, such as a Launchkey, the buttons work the loop: Play, Stop, Record (as `Enter`) and Loop, which closes the take and plays it without recording over it. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes. Knobs, faders and the mod wheel do nothing.
 
-In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
+
+On a Launchkey MK3 the other buttons work inside the app. Up and Down go through the sounds.
 
 On a Novation Launchkey MK3, the screen names the sound and says when the loop plays or records. The keyboard goes back to normal when the app quits. To leave it alone, such as for a DAW, run `tmusic lights off`, or put `{"midiLights": false}` in the `settings.json` of the `tsoundkit` config folder, beside tPiano's own.
 

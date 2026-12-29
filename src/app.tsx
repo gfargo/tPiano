@@ -1312,6 +1312,11 @@ export default function App({
       return
     }
 
+    if (button === 'previousTrack' || button === 'nextTrack') {
+      say('tPiano has one loop: Up and Down change the sound')
+      return
+    }
+
     if (button === 'mute') {
       toggleMute()
       return
