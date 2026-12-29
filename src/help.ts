@@ -25,7 +25,7 @@ const SYNC_NOTE =
 What a MIDI keyboard does here, under the help's keys.
 */
 const midiNote = (devices: readonly string[]): string =>
-  `MIDI: ${devices.join(', ')} plays all 88 keys, as hard as you strike them, and its pedal sustains.`
+  `MIDI: ${devices.join(', ')} plays all 88 keys, as hard as you strike them, and its pedal sustains. Its pitch wheel bends, and its transport buttons work the loop.`
 
 /**
 What the piano roll's marks mean, under the help's keys: tSoundKit's, so it

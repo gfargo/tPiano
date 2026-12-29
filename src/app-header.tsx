@@ -124,6 +124,10 @@ type HeaderOptions = {
   */
   readonly midi?: readonly string[]
   /**
+  The other app in the jam that they play now, if one does.
+  */
+  readonly playingOn?: string | undefined
+  /**
   What tFx says of tPiano's strip while it is linked.
   */
   readonly fx?: Parameters<typeof fxPart>[0]
@@ -152,6 +156,7 @@ export const pianoHeader = ({
   sends = false,
   output,
   midi = [],
+  playingOn,
   fx,
   sync,
 }: HeaderOptions): HeaderPart[] => {
@@ -191,7 +196,7 @@ export const pianoHeader = ({
         shorten: 6,
         drop: 5,
       }),
-    midiPart(midi),
+    midiPart(midi, { playing: playingOn }),
     fxPart(fx),
   ])
 }

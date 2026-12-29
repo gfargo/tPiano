@@ -13,7 +13,7 @@ Play it from your computer keyboard: hold keys to sustain notes, play chords, us
 
 - **Real note lengths**: a note starts when you press a key and stops when you let go, so chords and held notes work
 - **A sustain pedal** on `N` that keeps notes ringing after you let go
-- **MIDI keyboards**: plug one in and play, with its own velocity and sustain pedal
+- **MIDI keyboards**: plug one in and play, with its own velocity, sustain pedal, pitch wheel and transport buttons
 - **A looper**: record a few bars over a click, then keep playing on top while they repeat, layer by layer
 - **A piano roll** of the loop, beside or below the keyboard, that fits itself to the window
 - **All 88 keys**, from A0 to C8, one octave at a time, with one to four octaves on screen
@@ -86,7 +86,11 @@ tPiano asks the terminal for its background as it starts, and on a white or pale
 
 Plug in a MIDI keyboard, before or after you start tPiano, and play: the header names it (`midi: KeyStep 37`). It plays all 88 keys whatever octave the letters are on, each note as loud as you strike it, and its sustain pedal works like `N`. Its notes go into the loop and takes with their velocity, and every sound plays from it. Keys end when you let go of them, even in a terminal that doesn't report key releases. Notes off the screen still sound, and are named under the keyboard.
 
-tPiano listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tPiano says which ones are, and connects once it's plugged in. Pull a device out while you play and its notes stop. Knobs and the pitch wheel do nothing.
+tPiano listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tPiano says which ones are, and connects once it's plugged in. Pull a device out while you play and its notes stop.
+
+The pitch wheel bends the notes you play up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it. The file players can't bend. On a controller tPiano knows by name, such as a Launchkey, the buttons work the loop: Play, Stop, Record (as `Enter`) and Loop, which closes the take and plays it without recording over it. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes. Knobs, faders and the mod wheel do nothing.
+
+In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: its track buttons pick which, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 
 The drum pads on a controller don't play the piano, so one like the Launchkey can play tDrums with its pads and tPiano with its keys. To play notes from them too, use `--midi auto:keys+pads`, or `--midi launchkey:keys+pads` for one device. tPiano tells pads from keys on [the controllers tSoundKit knows](https://github.com/gfargo/tSoundKit#playing-from-a-midi-keyboard); on others, notes on channel 10 count as pads.
 

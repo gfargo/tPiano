@@ -1,4 +1,5 @@
 import test from 'ava'
+import { detectPitch } from '@gfargo/tsoundkit/instrument'
 import { sine } from '@gfargo/tsoundkit/testing'
 import { Mixer } from '../audio/mixer.js'
 import { biggestJump } from './helpers.js'
@@ -261,4 +262,70 @@ test('with nothing fading, the oldest note makes room, one for each new note', (
   mixer.play(tone, 30, { group: '67' })
   t.is(second.stopAt, 30)
   t.is(third.stopAt, undefined)
+})
+
+// The biggest step of a tone a little higher than 440 Hz bent two semitones.
+const HIGHEST_JUMP = biggestJump(sine(500, 0.1, RATE, 0.8))
+
+const noteOf = (audio: readonly number[]) =>
+  detectPitch(Float32Array.from(audio), RATE)?.note
+
+/**
+The left channel of the next frames.
+*/
+const next = (mixer: Mixer, frames: number) => leftChannel(mixer.render(frames))
+
+test('the pitch wheel bends the sounds that follow it, without a jump', (t) => {
+  const mixer = new Mixer(RATE)
+  mixer.play(sine(440, 4, RATE, 0.8), 0, { group: 'a', bends: true })
+  const audio = next(mixer, 2000)
+  mixer.bend = 2
+  audio.push(...next(mixer, 2000))
+  const up = next(mixer, 8000)
+  t.is(noteOf(up), 71)
+  audio.push(...up)
+  mixer.bend = -2
+  audio.push(...next(mixer, 2000))
+  t.is(noteOf(next(mixer, 8000)), 67)
+  mixer.bend = 0
+  mixer.render(2000)
+  t.is(noteOf(next(mixer, 8000)), 69)
+  // No bigger step than a tone as high as it went.
+  t.true(biggestJump(audio) <= HIGHEST_JUMP)
+})
+
+test('the loop stays on pitch while the wheel is bent', (t) => {
+  const mixer = new Mixer(RATE)
+  const straight = new Mixer(RATE)
+  mixer.bend = 2
+  for (const each of [mixer, straight]) {
+    each.play(sine(440, 1, RATE, 0.8), 0, { group: 'loop a' })
+  }
+
+  t.deepEqual(mixer.render(5000), straight.render(5000))
+})
+
+test('a bent sound ends once it has been read to its end', (t) => {
+  const mixer = new Mixer(RATE)
+  mixer.bend = 2
+  mixer.play(sine(440, 0.5, RATE, 0.8), 0, { group: 'a', bends: true })
+  mixer.render(Math.round(RATE * 0.44))
+  t.is(mixer.activeVoices, 1)
+  mixer.render(Math.round(RATE * 0.05))
+  t.is(mixer.activeVoices, 0)
+})
+
+test('a bent sound that repeats goes on, still in tune', (t) => {
+  const mixer = new Mixer(RATE)
+  // A whole number of waves, so it repeats without a seam.
+  const sound = sine(440, 0.1, RATE, 0.8)
+  mixer.play(sound, 0, { group: 'a', bends: true, loopFrom: 0 })
+  mixer.bend = 2
+  mixer.render(RATE)
+  const audio = next(mixer, 8000)
+  t.is(noteOf(audio), 71)
+  t.true(biggestJump(audio) <= HIGHEST_JUMP)
+  mixer.release('a', mixer.frame, 0.05)
+  mixer.render(2000)
+  t.is(mixer.activeVoices, 0)
 })

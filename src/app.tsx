@@ -31,6 +31,7 @@ import {
   tooSmallAllows,
   TooSmallScreen,
 } from '@gfargo/tsoundkit/too-small'
+import { followJam, type JamButton } from '@gfargo/tsoundkit/jam'
 import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
@@ -121,7 +122,7 @@ import {
   pedalKey,
   worksPedal,
 } from './key-handling.js'
-import { actOnLoop, snapLoopNow } from './loop-keys.js'
+import { actOnLoop, pressLoopButton, snapLoopNow } from './loop-keys.js'
 import {
   otherSoundsText,
   playingSet,
@@ -193,7 +194,8 @@ export type AppProps = {
   /**
   The MIDI keyboards that play the piano, from --midi or the settings file.
   */
-  readonly midi?: Pick<MidiInput, 'listen' | 'devices'>
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'> &
+    Partial<Pick<MidiInput, 'followsActive' | 'setActive'>>
   /**
   Where the piano roll goes, from --roll or the settings file. R changes it.
   */
@@ -291,6 +293,11 @@ export type LoopReport = {
 }
 
 const NO_SOUND = new SilentOutput()
+
+/**
+How far the pitch wheel bends, each way, in semitones: what most synths do.
+*/
+const BEND_RANGE = 2
 const MAX_DISPLAY_OCTAVES = 4
 
 /**
@@ -444,7 +451,7 @@ export default function App({
   const looperRunning = looper?.running === true
   // False while the others play at a tempo tPiano can't.
   const [inTime, setInTime] = useState(true)
-  const { offered, offerKey, startFresh } = useLoopOffer({
+  const { offered, offerKey, openOffer, startFresh } = useLoopOffer({
     looper,
     loop: offer,
     // Following another app, the loop takes its tempo, as --last-loop does.
@@ -458,6 +465,8 @@ export default function App({
   const fxState = useFxState(output.fxSend)
   const [midiDevices, setMidiDevices] = useState(() => midiInput?.devices ?? [])
   const hasMidi = midiDevices.length > 0
+  // The other app in the jam that the controller plays now, if one does.
+  const [playingOn, setPlayingOn] = useState<string | undefined>(undefined)
   // A second \\ within a few seconds clears the loop; any other key, or
   // the wait, lets the question go.
   const [confirm] = useState(
@@ -918,9 +927,13 @@ export default function App({
         break
       }
 
-      // The piano has no knobs or pitch wheel.
-      case 'control':
       case 'pitchBend': {
+        output.bend?.(event.value * BEND_RANGE)
+        break
+      }
+
+      // The piano has no knobs, and its buttons are the jam's.
+      case 'control': {
         break
       }
     }
@@ -934,6 +947,11 @@ export default function App({
         devices({ connected, gone }) {
           setMidiDevices([...midiInput.devices])
           board.resolve('midi')
+          if (gone.length > 0) {
+            // Nothing says where its wheel went.
+            output.bend?.(0)
+          }
+
           say(
             [
               connected.length > 0 && `${connected.join(', ')} connected`,
@@ -947,7 +965,7 @@ export default function App({
           board.problem(text, { id: 'midi' })
         },
       }),
-    [midiInput, board, say]
+    [midiInput, board, say, output]
   )
 
   // The keyboard is drawn inside one column of padding on each side.
@@ -1219,6 +1237,13 @@ export default function App({
     })
   }
 
+  // Why there's no loop. Sound turned off with --output none is a choice, not
+  // a missing player: installing one wouldn't help.
+  const noLoopText = () =>
+    output.kind === 'silent' && output.name === 'off'
+      ? "Sound is off (--output none), so the loop can't play"
+      : `Looping needs a player that streams audio. ${installHint('tPiano')}`
+
   /**
   The loop's keys. Returns whether `action` was one of them.
   */
@@ -1232,13 +1257,7 @@ export default function App({
     }
 
     if (!looper) {
-      // Sound turned off with --output none is a choice, not a missing
-      // player: installing one wouldn't help.
-      say(
-        output.kind === 'silent' && output.name === 'off'
-          ? "Sound is off (--output none), so the loop can't play"
-          : `Looping needs a player that streams audio. ${installHint('tPiano')}`
-      )
+      say(noLoopText())
       return true
     }
 
@@ -1283,6 +1302,60 @@ export default function App({
     setMuted(nextMuted)
   }
 
+  // The controller's buttons work the loop, as the keys do, and pick the
+  // sound. In a jam they do while the piano is the app being played.
+  const pressButton = useEffectEvent((button: JamButton) => {
+    confirm.key(undefined)
+    if (button === 'previous' || button === 'next') {
+      nextSound(button === 'previous')
+      return
+    }
+
+    if (button === 'mute') {
+      toggleMute()
+      return
+    }
+
+    if (!looper) {
+      say(noLoopText())
+      return
+    }
+
+    // The loop from last time, while it's offered, is the one to play.
+    if (button === 'play' || button === 'restart' || button === 'loop') {
+      if (openOffer()) {
+        return
+      }
+    } else if (button === 'record') {
+      startFresh()
+    }
+
+    say(pressLoopButton(looper, button, { keepQuantize: onQuantizeChange }))
+  })
+  const stopLoop = useEffectEvent(() => {
+    if (looper?.running) {
+      looper.stopKeepingTake()
+    }
+  })
+  useEffect(
+    () =>
+      followJam({
+        app: SYNC_APP,
+        input: midiInput,
+        link: sync?.jam,
+        button(button) {
+          pressButton(button)
+        },
+        stop() {
+          stopLoop()
+        },
+        changed({ active, app }) {
+          setPlayingOn(active ? undefined : app)
+        },
+      }),
+    [midiInput, sync]
+  )
+
   // Let go of every key, a MIDI keyboard's too, which the tracker doesn't
   // know.
   const releaseKeys = () => {
@@ -1296,6 +1369,7 @@ export default function App({
     board.dismiss()
     releaseKeys()
     changeSustain(false)
+    output.bend?.(0)
     endAllRecorded()
     output.stopAll()
     changeSounding(new Set())
@@ -1560,6 +1634,7 @@ export default function App({
             sends: output.fxSend !== undefined,
             output,
             midi: midiDevices,
+            playingOn,
             fx: fxState,
             sync: sync && { link: sync, inTime },
           })}
