@@ -140,7 +140,13 @@ export const pressLoopButton = (
     }
 
     case 'loop': {
-      return looper.closeTake() ? undefined : 'No loop yet: Record starts one'
+      if (looper.closeTake()) {
+        return undefined
+      }
+
+      return looper.state === 'armed'
+        ? 'Play a note to start recording'
+        : 'No loop yet: Record starts one'
     }
 
     case 'undo': {
