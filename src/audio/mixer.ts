@@ -27,6 +27,11 @@ export type PlayOptions = {
   sounds that last as long as a key is held.
   */
   loopFrom?: number
+  /**
+  Follow the pitch wheel (`bend`): the notes the keys play do, the loop
+  doesn't.
+  */
+  bends?: boolean
 }
 
 /**
@@ -55,6 +60,16 @@ export type Voice = {
   The sample the sound repeats from, if it repeats.
   */
   loopFrom: number | undefined
+  bends: boolean
+  /**
+  Where in the sound the next frame reads, between samples, once the pitch
+  wheel has moved while it plays. Until then it plays sample for sample.
+  */
+  read: number | undefined
+  /**
+  Bent, it has run out of sound.
+  */
+  ended: boolean
 }
 
 export const CHANNELS = 2
@@ -71,6 +86,12 @@ so the one dropped may still be clearly heard: a quick fade, not a cut.
 */
 const STEAL_FADE_SECONDS = 0.02
 
+/**
+How long the pitch takes to settle after the wheel moves. Its messages come
+in steps, which would be heard as steps.
+*/
+const BEND_SECONDS = 0.012
+
 export class Mixer {
   /**
   The next frame `render` will produce.
@@ -80,6 +101,13 @@ export class Mixer {
   Called after a render for each group whose last sound has finished.
   */
   onGroupEnd?: (group: string) => void
+  /**
+  Where the pitch wheel is, in semitones. Sounds played with `bends` ease to
+  it.
+  */
+  bend = 0
+  private bendNow = 0
+  private readonly bendStep: number
   private voices: Voice[] = []
   /**
   Groups that lost a sound before it started, to report at the next render.
@@ -95,6 +123,7 @@ export class Mixer {
   ) {
     this.defaultFade = this.framesFor(DEFAULT_FADE_SECONDS)
     this.stealFade = this.framesFor(STEAL_FADE_SECONDS)
+    this.bendStep = 1 - Math.exp(-1 / (BEND_SECONDS * sampleRate))
   }
 
   get activeVoices(): number {
@@ -139,6 +168,9 @@ export class Mixer {
       fade: this.defaultFade,
       fadeFrom: 1,
       loopFrom: repeatsFrom(sound, options.loopFrom),
+      bends: options.bends ?? false,
+      read: undefined,
+      ended: false,
     }
     this.voices.push(voice)
 
@@ -262,6 +294,7 @@ export class Mixer {
     const output = new Float32Array(frames * CHANNELS)
     const from = this.frame
     const to = from + frames
+    const rates = this.bendRates(frames)
 
     for (const voice of this.voices) {
       const end = Math.min(
@@ -269,8 +302,16 @@ export class Mixer {
         lastFrame(voice),
         voice.stopAt === undefined ? Infinity : voice.stopAt + voice.fade
       )
-      for (let frame = Math.max(from, voice.start); frame < end; frame++) {
-        let value = voice.sound[sampleAt(voice, frame - voice.start)]!
+      const first = Math.max(from, voice.start)
+      if (rates !== undefined && voice.bends && first < to) {
+        voice.read ??= sampleAt(voice, first - voice.start)
+      }
+
+      for (let frame = first; frame < end; frame++) {
+        let value =
+          voice.read === undefined
+            ? voice.sound[sampleAt(voice, frame - voice.start)]!
+            : readBent(voice, rates?.[frame - from] ?? 1)
         if (voice.stopAt !== undefined && frame >= voice.stopAt) {
           value *= voice.fadeFrom * (1 - (frame - voice.stopAt) / voice.fade)
         }
@@ -310,6 +351,28 @@ export class Mixer {
     return output
   }
 
+  /**
+  How fast bent sounds are read at each of the next frames, as the pitch
+  eases to where the wheel is. Undefined with the wheel at rest.
+  */
+  private bendRates(frames: number): Float64Array | undefined {
+    if (this.bend === 0 && this.bendNow === 0) {
+      return undefined
+    }
+
+    const rates = new Float64Array(frames)
+    for (let index = 0; index < frames; index++) {
+      this.bendNow += (this.bend - this.bendNow) * this.bendStep
+      rates[index] = 2 ** (this.bendNow / 12)
+    }
+
+    if (Math.abs(this.bend - this.bendNow) < 1e-4) {
+      this.bendNow = this.bend
+    }
+
+    return rates
+  }
+
   private framesFor(seconds: number): number {
     return Math.max(1, Math.round(this.sampleRate * seconds))
   }
@@ -331,10 +394,44 @@ const repeatsFrom = (
     : undefined
 
 /**
-The frame after a voice's last sample: never, for one that repeats.
+The frame after a voice's last sample: never, for one that repeats. A bent
+one ends once it has been read to its end.
 */
-const lastFrame = (voice: Voice): number =>
-  voice.loopFrom === undefined ? voice.start + voice.sound.length : Infinity
+const lastFrame = (voice: Voice): number => {
+  if (voice.read !== undefined) {
+    return voice.ended ? voice.start : Infinity
+  }
+
+  return voice.loopFrom === undefined
+    ? voice.start + voice.sound.length
+    : Infinity
+}
+
+/**
+The next sample of a bent voice, read between two of its sound's, and `rate`
+samples on for the one after.
+*/
+const readBent = (voice: Voice, rate: number): number => {
+  const { sound, loopFrom, read = 0 } = voice
+  const at = Math.floor(read)
+  if (at >= sound.length) {
+    voice.ended = true
+    return 0
+  }
+
+  const after = at + 1 < sound.length ? at + 1 : loopFrom
+  const next = after === undefined ? 0 : sound[after]!
+  const value = sound[at]! + (next - sound[at]!) * (read - at)
+  let to = read + rate
+  if (loopFrom !== undefined) {
+    while (to >= sound.length) {
+      to -= sound.length - loopFrom
+    }
+  }
+
+  voice.read = to
+  return value
+}
 
 /**
 The frame after a voice is last heard: where its fade or its sound ends.

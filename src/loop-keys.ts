@@ -1,3 +1,4 @@
+import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
@@ -99,6 +100,57 @@ const bringBackLast = (looper: Looper): string => {
 
     case 'nothing': {
       return 'Nothing to bring back'
+    }
+  }
+}
+
+/**
+Do what a loop button on a MIDI controller asks. They do what the keys do,
+but Play only plays and Stop only stops. Returns what to tell the player.
+*/
+export const pressLoopButton = (
+  looper: Looper,
+  button: Exclude<JamButton, 'mute' | 'previous' | 'next'>,
+  options: Omit<LoopKeyOptions, 'bigStep'> = {}
+): string | undefined => {
+  switch (button) {
+    case 'play': {
+      if (!looper.running) {
+        looper.play()
+      }
+
+      return undefined
+    }
+
+    case 'stop': {
+      if (looper.running) {
+        looper.stopKeepingTake()
+      }
+
+      return undefined
+    }
+
+    case 'restart': {
+      if (looper.running) {
+        looper.stopKeepingTake()
+      }
+
+      looper.play()
+      return undefined
+    }
+
+    case 'loop': {
+      return looper.closeTake() ? undefined : 'No loop yet: Record starts one'
+    }
+
+    case 'undo': {
+      return actOnLoop(looper, 'takeBackLayer', { ...options, bigStep: false })
+    }
+
+    case 'record':
+    case 'click':
+    case 'quantize': {
+      return actOnLoop(looper, button, { ...options, bigStep: false })
     }
   }
 }

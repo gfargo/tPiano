@@ -230,6 +230,11 @@ export type NoteOutput = {
   */
   noteOn(midi: number, velocity?: number): void
   noteOff(midi: number): void
+  /**
+  Bend the notes the keys play, in semitones, for outputs that mix. The loop
+  stays on pitch.
+  */
+  bend?(semitones: number): void
   stopAll(): void
   close(): void
   /**
@@ -736,7 +741,12 @@ export class StreamOutput implements NoteOutput, LoopEngine, FrameClock {
       pan: panFor(midi),
       replaceFade: RESTRIKE_FADE,
       loopFrom: note.loopFrom,
+      bends: true,
     })
+  }
+
+  bend(semitones: number): void {
+    this.mixer.bend = semitones
   }
 
   noteOff(midi: number): void {

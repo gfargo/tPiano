@@ -20,9 +20,17 @@ A MIDI keyboard the test plays, plugged in from the start or later.
 */
 const fakeMidi = (...plugged: string[]) => {
   const devices = [...plugged]
-  let listener: MidiInputListener | undefined
+  const listeners = new Set<MidiInputListener>()
   const send = (event: MidiInputEvent) => {
-    listener?.event?.(event)
+    for (const listener of listeners) {
+      listener.event?.(event)
+    }
+  }
+
+  const change = (connected: string[], gone: string[]) => {
+    for (const listener of listeners) {
+      listener.devices?.({ connected, gone })
+    }
   }
 
   const from = (note: number) => ({
@@ -35,29 +43,38 @@ const fakeMidi = (...plugged: string[]) => {
     midi: {
       devices,
       listen(next: MidiInputListener) {
-        listener = next
+        listeners.add(next)
         return () => {
-          listener = undefined
+          listeners.delete(next)
         }
       },
     },
-    listening: () => listener !== undefined,
+    listening: () => listeners.size > 0,
     strike(note: number, velocity = 80) {
       send({ type: 'noteOn', ...from(note), velocity })
     },
     letGo(note: number) {
       send({ type: 'noteOff', ...from(note) })
     },
+    bend(value: number) {
+      send({ type: 'pitchBend', device: 'Keys', channel: 0, value })
+    },
+    press(name: string) {
+      const control = { kind: 'button', name } as const
+      const button = { device: 'Keys', channel: 0, controller: 1, control }
+      send({ type: 'control', ...button, value: 127 })
+      send({ type: 'control', ...button, value: 0 })
+    },
     pedal(down: boolean) {
       send({ type: 'pedal', down })
     },
     plugIn(name: string) {
       devices.push(name)
-      listener?.devices?.({ connected: [name], gone: [] })
+      change([name], [])
     },
     pullOut(name: string) {
       devices.splice(devices.indexOf(name), 1)
-      listener?.devices?.({ connected: [], gone: [name] })
+      change([], [name])
     },
   }
 }
@@ -164,6 +181,93 @@ test('its notes are recorded into the loop with their velocity', async (t) => {
   t.is(more.length, 0)
   t.is(note?.midi, 62)
   t.is(note?.velocity, 45)
+  unmount()
+})
+
+test("the controller's buttons work the loop and pick the sound", async (t) => {
+  const engine = fakeLoopEngine()
+  const { output, sounds } = recordingOutput('stream', engine)
+  let looper: Looper | undefined
+  const { strike, letGo, press, lastFrame, unmount } = await start({
+    output,
+    keepLoop(made) {
+      looper = made
+      return () => undefined
+    },
+  })
+  press('loop')
+  t.true(await eventually(() => lastFrame()?.includes('No loop yet')))
+  press('record')
+  t.is(looper?.state, 'armed')
+  engine.advance(9600 * 3)
+  strike(62)
+  engine.advance(2400)
+  letGo(62)
+  engine.advance(9600)
+  press('loop')
+  t.is(looper?.state, 'playing')
+  press('play')
+  t.is(looper?.state, 'playing')
+  press('record')
+  t.is(looper?.state, 'overdub')
+  press('stop')
+  t.is(looper?.state, 'stopped')
+  press('stop')
+  t.is(looper?.state, 'stopped')
+  press('scene launch')
+  t.is(looper?.state, 'playing')
+  const { metronome, quantize } = looper!
+  press('metronome')
+  t.is(looper?.metronome, !metronome)
+  press('quantise')
+  t.not(looper?.quantize, quantize)
+  press('stop solo mute')
+  t.true(await eventually(() => lastFrame()?.includes('muted')))
+  press('stop solo mute')
+  const before = sounds.length
+  press('down')
+  t.true(await eventually(() => sounds.length > before))
+  t.not(sounds.at(-1), 'piano')
+  press('up')
+  t.true(await eventually(() => sounds.at(-1) === 'piano'))
+  press('undo')
+  t.is(looper?.notes().length, 0)
+  unmount()
+})
+
+test('Play opens the loop from last time', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { press, lastFrame, unmount } = await start({
+    output,
+    lastLoop: LAST_LOOP,
+  })
+  press('play')
+  t.true(await eventually(() => lastFrame()?.includes('Opened your last loop')))
+  unmount()
+})
+
+test('the pitch wheel bends, and is let go of with the keyboard', async (t) => {
+  const bends: number[] = []
+  const { output } = recordingOutput()
+  const { bend, pullOut, stdin, unmount } = await start(
+    {
+      output: {
+        ...output,
+        bend(semitones) {
+          bends.push(semitones)
+        },
+      },
+    },
+    'Keys'
+  )
+  bend(1)
+  bend(-0.5)
+  t.deepEqual(bends, [2, -1])
+  pullOut('Keys')
+  t.is(bends.at(-1), 0)
+  bend(1)
+  stdin.write('\u{1B}')
+  t.true(await eventually(() => bends.at(-1) === 0))
   unmount()
 })
 

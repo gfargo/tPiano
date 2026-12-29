@@ -142,6 +142,29 @@ export const useLoopOffer = ({
   }
 
   /**
+  Open the loop offered and play it. Returns whether there was one.
+  */
+  const openOffer = (): boolean => {
+    if (!offered || !looper) {
+      return false
+    }
+
+    setOffer(undefined)
+    const keepTempo = following()
+    looper.open(offered, { keepTempo })
+    looper.play()
+    const opened = describeLoop(
+      keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
+    )
+    say(`Opened your last loop: ${opened}`)
+    if (missing !== undefined) {
+      problem(missing)
+    }
+
+    return true
+  }
+
+  /**
   Returns whether the key was used up by the offer.
   */
   const offerKey = (input: string, key: Key): boolean => {
@@ -151,19 +174,7 @@ export const useLoopOffer = ({
 
     const action = actionFor(KEYS, input, key)
     if (action === 'playStop') {
-      setOffer(undefined)
-      const keepTempo = following()
-      looper.open(offered, { keepTempo })
-      looper.play()
-      const opened = describeLoop(
-        keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
-      )
-      say(`Opened your last loop: ${opened}`)
-      if (missing !== undefined) {
-        problem(missing)
-      }
-
-      return true
+      return openOffer()
     }
 
     if (action !== 'help' && action !== 'suspend') {
@@ -173,7 +184,7 @@ export const useLoopOffer = ({
     return false
   }
 
-  return { offered, offerKey, startFresh }
+  return { offered, offerKey, openOffer, startFresh }
 }
 
 /**

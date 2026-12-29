@@ -625,7 +625,7 @@ Put a problem first.
   // controller's drum pads are left to the drums, unless `midi` names them.
   const { input: midi, problem: midiProblem } = await openMidiInput({
     want: options.midi,
-    only: ['keys'],
+    only: ['keys', 'buttons'],
   })
   if (midiProblem !== undefined) {
     first(midiProblem)
