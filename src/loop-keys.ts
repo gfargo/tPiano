@@ -110,7 +110,10 @@ but Play only plays and Stop only stops. Returns what to tell the player.
 */
 export const pressLoopButton = (
   looper: Looper,
-  button: Exclude<JamButton, 'mute' | 'previous' | 'next'>,
+  button: Exclude<
+    JamButton,
+    'mute' | 'previous' | 'next' | 'previousTrack' | 'nextTrack'
+  >,
   options: Omit<LoopKeyOptions, 'bigStep'> = {}
 ): string | undefined => {
   switch (button) {

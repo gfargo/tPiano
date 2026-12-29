@@ -93,6 +93,7 @@ import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFor } from './help.js'
 import { KEYS, LOOP_ACTIONS } from './keys.js'
 import { keyLabel, midiKeyboardNotes, notesInReach, placeOf } from './layout.js'
+import { useControllerShow } from './lights.js'
 import { saveLoop, saveTake } from './save.js'
 import { Take } from './take.js'
 import { LoopSync, SYNC_APP, type BeatLink } from './sync.js'
@@ -195,7 +196,7 @@ export type AppProps = {
   The MIDI keyboards that play the piano, from --midi or the settings file.
   */
   readonly midi?: Pick<MidiInput, 'listen' | 'devices'> &
-    Partial<Pick<MidiInput, 'followsActive' | 'setActive'>>
+    Partial<Pick<MidiInput, 'followsActive' | 'setActive' | 'show'>>
   /**
   Where the piano roll goes, from --roll or the settings file. R changes it.
   */
@@ -1311,6 +1312,11 @@ export default function App({
       return
     }
 
+    if (button === 'previousTrack' || button === 'nextTrack') {
+      say('tPiano has one loop: Up and Down change the sound')
+      return
+    }
+
     if (button === 'mute') {
       toggleMute()
       return
@@ -1355,6 +1361,8 @@ export default function App({
       }),
     [midiInput, sync]
   )
+
+  useControllerShow(midiInput, { looper, muted, sound, sampled })
 
   // Let go of every key, a MIDI keyboard's too, which the tracker doesn't
   // know.
