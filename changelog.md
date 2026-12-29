@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/gfargo/tPiano/compare/v0.36.1...v0.37.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* show what tPiano is doing on a Launchkey MK3, and use its track buttons ([#187](https://github.com/gfargo/tPiano/issues/187)) ([2913147](https://github.com/gfargo/tPiano/commit/291314719ca2276ea074b080a40ee7cc04ebd746))
+
 ## [0.36.1](https://github.com/gfargo/tPiano/compare/v0.36.0...v0.36.1) (2026-12-29)
 
 
