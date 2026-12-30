@@ -1484,8 +1484,12 @@ export default function App({
           say(text)
         },
         levelKnobs: true,
+        sounding: () =>
+          liveRef.current.muted
+            ? []
+            : [...liveRef.current.sounding, ...(looper?.soundingNotes() ?? [])],
       }),
-    [midiInput, sync, say]
+    [midiInput, sync, say, looper]
   )
 
   useControllerShow(midiInput, { looper, muted, sound, sampled })
