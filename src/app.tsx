@@ -1199,6 +1199,12 @@ export default function App({
     setOctaves(liveRef.current.octaves)
   }
 
+  const clearNow = (playing: Looper) => {
+    const back = playing.clear()
+    endAllRecorded()
+    say(back ? clearedMessage('the loop') : 'Cleared the loop')
+  }
+
   // \\ asks first, and a clear can be taken back with Backspace.
   const askToClear = (playing: Looper, type: Key['eventType']) => {
     if (!playing.hasLoop && !playing.running) {
@@ -1210,9 +1216,7 @@ export default function App({
       'clear',
       CLEAR_QUESTION,
       () => {
-        const back = playing.clear()
-        endAllRecorded()
-        say(back ? clearedMessage('the loop') : 'Cleared the loop')
+        clearNow(playing)
       },
       type
     )
@@ -1348,6 +1352,17 @@ export default function App({
 
     say(pressLoopButton(looper, button, { keepQuantize: onQuantizeChange }))
   })
+  // Undo held on a controller. Holding it is the asking.
+  const clearLoop = useEffectEvent(() => {
+    confirm.key(undefined)
+    if (!looper) {
+      say(noLoopText())
+    } else if (looper.hasLoop || looper.running) {
+      clearNow(looper)
+    } else {
+      say('There is no loop to clear')
+    }
+  })
   const stopLoop = useEffectEvent(() => {
     if (looper?.running) {
       looper.stopKeepingTake()
@@ -1361,6 +1376,9 @@ export default function App({
         link: sync?.jam,
         button(button) {
           pressButton(button)
+        },
+        clear() {
+          clearLoop()
         },
         stop() {
           stopLoop()

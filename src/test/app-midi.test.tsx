@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import test from 'ava'
 import { eventually, kittyKey } from '@gfargo/tsoundkit/testing'
 import type {
@@ -14,6 +15,15 @@ import {
   renderApp,
   reportReleases,
 } from './app-helpers.js'
+
+const buttonEvent = (name: string, value: number): MidiInputEvent => ({
+  type: 'control',
+  device: 'Keys',
+  channel: 0,
+  controller: 1,
+  value,
+  control: { kind: 'button', name },
+})
 
 /**
 A MIDI keyboard the test plays, plugged in from the start or later.
@@ -60,10 +70,13 @@ const fakeMidi = (...plugged: string[]) => {
       send({ type: 'pitchBend', device: 'Keys', channel: 0, value })
     },
     press(name: string) {
-      const control = { kind: 'button', name } as const
-      const button = { device: 'Keys', channel: 0, controller: 1, control }
-      send({ type: 'control', ...button, value: 127 })
-      send({ type: 'control', ...button, value: 0 })
+      send(buttonEvent(name, 127))
+      send(buttonEvent(name, 0))
+    },
+    async hold(name: string, ms: number) {
+      send(buttonEvent(name, 127))
+      await delay(ms)
+      send(buttonEvent(name, 0))
     },
     pedal(down: boolean) {
       send({ type: 'pedal', down })
@@ -235,6 +248,50 @@ test("the controller's buttons work the loop and pick the sound", async (t) => {
   t.true(await eventually(() => sounds.at(-1) === 'piano'))
   press('undo')
   t.is(looper?.notes().length, 0)
+  unmount()
+})
+
+test('Record ends the first take, and holding Undo clears the loop', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  let looper: Looper | undefined
+  const { strike, letGo, press, hold, lastFrame, unmount } = await start({
+    output,
+    keepLoop(made) {
+      looper = made
+      return () => undefined
+    },
+  })
+  const playNote = (note: number) => {
+    strike(note)
+    engine.advance(2400)
+    letGo(note)
+    engine.advance(9600)
+  }
+
+  press('record')
+  engine.advance(9600)
+  playNote(60)
+  press('record')
+  t.is(looper?.state, 'playing')
+  // Another sound, and a solo, leave the loop as it is.
+  press('down')
+  playNote(64)
+  t.is(looper?.state, 'playing')
+  t.is(looper?.notes().length, 1)
+  press('record')
+  playNote(67)
+  press('record')
+  t.is(looper?.notes().length, 2)
+
+  await hold('undo', 1000)
+  t.false(looper?.hasLoop)
+  t.true(await eventually(() => lastFrame()?.includes('Cleared the loop')))
+  press('undo')
+  t.is(looper?.notes().length, 2, 'the whole loop is back')
+  press('undo')
+  press('undo')
+  t.true(await eventually(() => lastFrame()?.includes('The loop is empty')))
   unmount()
 })
 

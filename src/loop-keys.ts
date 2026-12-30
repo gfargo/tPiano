@@ -104,9 +104,13 @@ const bringBackLast = (looper: Looper): string => {
   }
 }
 
+const armedText = (looper: Looper): string | undefined =>
+  looper.state === 'armed' ? 'Play a note to start recording' : undefined
+
 /**
 Do what a loop button on a MIDI controller asks. They do what the keys do,
-but Play only plays and Stop only stops. Returns what to tell the player.
+but Play only plays, Stop only stops, and Record that ends the first take
+doesn't go on recording. Returns what to tell the player.
 */
 export const pressLoopButton = (
   looper: Looper,
@@ -122,7 +126,7 @@ export const pressLoopButton = (
         looper.play()
       }
 
-      return undefined
+      return armedText(looper)
     }
 
     case 'stop': {
@@ -139,7 +143,7 @@ export const pressLoopButton = (
       }
 
       looper.play()
-      return undefined
+      return armedText(looper)
     }
 
     case 'loop': {
@@ -153,10 +157,26 @@ export const pressLoopButton = (
     }
 
     case 'undo': {
-      return actOnLoop(looper, 'takeBackLayer', { ...options, bigStep: false })
+      const problem = actOnLoop(looper, 'takeBackLayer', {
+        ...options,
+        bigStep: false,
+      })
+      return looper.hasLoop && looper.notes().length === 0
+        ? 'The loop is empty: hold Undo to clear its length too'
+        : (problem ?? 'Took back the last layer')
     }
 
-    case 'record':
+    case 'record': {
+      // The first take ends here. The key goes on overdubbing, but someone
+      // at the controller may be about to play over the loop.
+      if (looper.state === 'first') {
+        looper.closeTake()
+        return 'Loop closed: Record adds to it'
+      }
+
+      return actOnLoop(looper, button, { ...options, bigStep: false })
+    }
+
     case 'click':
     case 'quantize': {
       return actOnLoop(looper, button, { ...options, bigStep: false })

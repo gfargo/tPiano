@@ -29,6 +29,7 @@ export const controllerShow = ({
     muted,
     idle: loop === 'armed' ? 'ready to record' : sound,
   }),
+  picked: sound,
 })
 
 /**
