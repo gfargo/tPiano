@@ -26,6 +26,7 @@ import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { startApp } from '@gfargo/tsoundkit/start'
 import { endProcess } from '@gfargo/tsoundkit/terminal'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import App, { type StartProblem } from './app.js'
 import { openOutput } from './audio/output.js'
@@ -739,6 +740,9 @@ Keep a sample set picked with I, and how it plays, as the sound.
             }
           : undefined
       }
+      onStart={(say) => {
+        void remindOfUpdate({ app: 'tPiano', from: import.meta.url, say })
+      }}
       onRollChange={(roll) => keep({ roll })}
       onQuantizeChange={(quantize) => keep({ quantize })}
       onSoundChange={(next) => keep({ sound: next })}

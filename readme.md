@@ -33,6 +33,8 @@ tpiano
 
 For the quickest notes on macOS and Windows, install [SoX](https://sourceforge.net/projects/sox/) too (`brew install sox` or `winget install sox`). Linux usually has a player already. See [Sound](#sound).
 
+When a newer version is out, tPiano says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## Playing
 
 The home row plays the white keys and the row above it plays the black keys, like most music software:

@@ -150,6 +150,10 @@ export type AppProps = {
   How long a notice shows, in ms. Only for tests, which can be slow.
   */
   readonly noticeMs?: number
+  /**
+  Called once as the piano opens, with a way to show a notice later.
+  */
+  readonly onStart?: (say: (text: string) => void) => void
   readonly initialOctave?: number
   readonly initialOctaves?: number
   readonly output?: NoteOutput
@@ -375,6 +379,7 @@ export default function App({
   velocities = DEFAULT_VELOCITIES,
   notice = noProblems,
   noticeMs,
+  onStart,
   sync,
   midi: midiInput,
   roll: initialRoll = 'auto',
@@ -434,6 +439,11 @@ export default function App({
     },
     [board]
   )
+  useEffect(() => {
+    onStart?.(say)
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
   const [sound, setSound] = useState<SoundName>(() =>
