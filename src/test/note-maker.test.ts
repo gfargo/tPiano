@@ -130,7 +130,7 @@ test('notes made on threads are the notes made here', async (t) => {
 
 test('a chord struck once the sound changes finds its notes made', async (t) => {
   const rate = 44_100
-  const sounds: SynthSound[] = ['electric-piano', 'organ', 'pad']
+  const sounds: SynthSound[] = ['grand-piano', 'electric-piano', 'organ', 'pad']
   const { samples, notes } = makerFor(t, rate)
   const output = outputFor(samples, rate, notes)
   t.teardown(() => {

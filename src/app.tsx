@@ -26,6 +26,7 @@ import {
 import { KeyTracker, type InputMode } from '@gfargo/tsoundkit/key-tracker'
 import { actionFor, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey, splitKeys } from '@gfargo/tsoundkit/keys'
+import { NOTE_EDIT_KEY } from '@gfargo/tsoundkit/note-edit'
 import {
   isTooSmall,
   tooSmallAllows,
@@ -128,6 +129,7 @@ import {
   pedalKey,
   worksPedal,
 } from './key-handling.js'
+import { useNoteEditing } from './note-editing.js'
 import { actOnLoop, pressLoopButton, snapLoopNow } from './loop-keys.js'
 import {
   otherSoundsText,
@@ -484,6 +486,14 @@ export default function App({
       board.problem(text, { id: 'sets' })
     },
   })
+  const { editor, editing, editKey } = useNoteEditing(
+    looper,
+    output,
+    (text) => {
+      say(text)
+      redraw()
+    }
+  )
   const fxState = useFxState(output.fxSend)
   const [midiDevices, setMidiDevices] = useState(() => midiInput?.devices ?? [])
   const hasMidi = midiDevices.length > 0
@@ -1005,6 +1015,7 @@ export default function App({
     width: width - 2,
     height,
     octaves: shownOctaves,
+    editing,
   })
   // A roll beside the keyboard can take some of its octaves.
   const drawnOctaves = keyboardOctaves(looper, placement, shownOctaves)
@@ -1328,6 +1339,12 @@ export default function App({
     setMuted(nextMuted)
   }
 
+  const editNotes = () => {
+    openLast()
+    say(editor ? editor.toggle() : noLoopText())
+    redraw()
+  }
+
   // The loop from last time, while it's offered, is one of them.
   const pickLoop = (playing: Looper, index: number) => {
     openLast()
@@ -1341,9 +1358,15 @@ export default function App({
     say(copyLoopNow(playing, to))
   }
 
-  // 1 to 4 pick a loop, or with Shift copy this one there, and 6 captures.
+  // 1 to 4 pick a loop, or with Shift copy this one there, 6 captures and 7
+  // edits the notes.
   // Returns whether the key was one of them.
   const numberKey = ({ char, shift }: { char: string; shift: boolean }) => {
+    if (char === NOTE_EDIT_KEY) {
+      editNotes()
+      return true
+    }
+
     const index = LOOP_DIGITS.indexOf(char)
     if (index === -1 && char !== CAPTURE_KEY) {
       return false
@@ -1447,8 +1470,12 @@ export default function App({
         changed({ active, app }) {
           setPlayingOn(active ? undefined : app)
         },
+        level(text) {
+          say(text)
+        },
+        levelKnobs: true,
       }),
-    [midiInput, sync]
+    [midiInput, sync, say]
   )
 
   useControllerShow(midiInput, { looper, muted, sound, sampled })
@@ -1477,7 +1504,6 @@ export default function App({
     const character = input.toLowerCase()
     // Shift plays a note louder. Shifted ; and ' arrive as : and ".
     const press = normalizeKey(input, key)
-
     if (worksPedal(press.char, key, isShifted(press.shift, key))) {
       if (type === undefined) {
         // Without key releases the pedal can't be held, so N toggles it.
@@ -1636,7 +1662,10 @@ export default function App({
         if (!help.onKey(characterKey) && actsBehindHelp(action, characterKey)) {
           handleKey(character, characterKey)
         }
-      } else if (!offerKey(character, characterKey)) {
+      } else if (
+        !offerKey(character, characterKey) &&
+        !editKey(character, characterKey)
+      ) {
         handleKey(character, characterKey)
       }
     }
@@ -1771,6 +1800,7 @@ export default function App({
       ) : (
         <PlayArea
           looper={looper}
+          editor={editor}
           placement={placement}
           keyboard={keyboard}
           keyboardColumns={keyboardWidth(drawnOctaves) + 1}
@@ -1790,6 +1820,7 @@ export default function App({
           {bottomLine({
             picker: samplePicker.state,
             helpFooter: showHelp ? help.footer(width - 2) : undefined,
+            editing,
             width: width - 2,
           })}
         </Text>

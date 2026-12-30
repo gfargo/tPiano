@@ -1,3 +1,4 @@
+import { NOTE_EDIT_KEY } from '@gfargo/tsoundkit/note-edit'
 import {
   actionKeyLabel,
   formatBinding,
@@ -129,6 +130,10 @@ export const appKeys = (
       keys: [{ char: CAPTURE_KEY }],
       label: 'Keep what you just played',
     },
+    editNotes: {
+      keys: [{ char: NOTE_EDIT_KEY }],
+      label: "Edit the loop's notes",
+    },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
     sound: {
       keys: bindingsAt(['v'], layout),
@@ -238,6 +243,10 @@ export const helpGroups = (
       {
         keys: `1–4  ${CAPTURE_KEY}`,
         text: 'pick a loop (Shift: copy to it), keep what you played',
+      },
+      {
+        keys: NOTE_EDIT_KEY,
+        text: "edit the loop's notes, with the keys the last line shows",
       },
       {
         keys: [['tempoDown', 'tempoUp'], ['tapTempo']],

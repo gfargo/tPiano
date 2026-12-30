@@ -30,6 +30,14 @@ const undoLast = (looper: Looper): string | undefined => {
       return `Put ${notesText(undone.moved)} back where you played them`
     }
 
+    case 'unedited': {
+      return `Put ${noteLabel(undone.note.midi)} back as it was`
+    }
+
+    case 'unremoved': {
+      return `Brought back ${noteLabel(undone.note.midi)}`
+    }
+
     case 'uncleared': {
       return unclearedMessage('the loop')
     }
@@ -93,6 +101,14 @@ const bringBackLast = (looper: Looper): string => {
 
     case 'snapped': {
       return `Snapped ${notesText(back.moved)} again`
+    }
+
+    case 'edited': {
+      return `Changed ${noteLabel(back.note.midi)} again`
+    }
+
+    case 'removed': {
+      return `Removed ${noteLabel(back.note.midi)} again`
     }
 
     case 'cleared': {

@@ -4,6 +4,7 @@ import {
   nextRollSetting,
   placeRoll,
   ROLL_GAP,
+  type RollPlacement,
   type RollSetting,
 } from '../roll-layout.js'
 
@@ -67,33 +68,65 @@ test('below and off', (t) => {
   t.deepEqual(place('off', 120, 40), { kind: 'lanes', rows: 3 })
 })
 
+const fits = (placed: RollPlacement, columns: number, rows: number) => {
+  const width = columns - 2
+  const roomy = rows >= 16
+  // Padding, the header, a blank row, the status line and the footer.
+  const free = rows - (roomy ? 2 : 0) - 1 - 1 - 2
+  // The keyboard, what's playing and the loop line.
+  const keys = 6 + (roomy ? 2 : 0) + 2
+  switch (placed.kind) {
+    case 'beside': {
+      return (
+        keyboardWidth(placed.octaves) + 1 + ROLL_GAP + placed.width <= width &&
+        placed.height + (roomy ? 1 : 0) <= free &&
+        placed.width >= 20
+      )
+    }
+
+    case 'below': {
+      return (
+        placed.width <= width &&
+        placed.height >= 3 &&
+        keys + placed.height <= free
+      )
+    }
+
+    case 'lanes': {
+      return keys + placed.rows <= free
+    }
+
+    case 'alone': {
+      return placed.width <= width && placed.height <= free
+    }
+  }
+}
+
 test('the roll fits the window at every size', (t) => {
   for (let columns = 44; columns <= 200; columns++) {
     for (let rows = 12; rows <= 60; rows++) {
       for (const setting of ['auto', 'below', 'beside'] as const) {
         const placed = place(setting, columns, rows, 4)
-        const width = columns - 2
-        const roomy = rows >= 16
-        // Padding, the header, a blank row, the status line and the footer.
-        const free = rows - (roomy ? 2 : 0) - 1 - 1 - 2
-        // The keyboard, what's playing and the loop line.
-        const keys = 6 + (roomy ? 2 : 0) + 2
-        if (placed.kind === 'beside') {
-          t.true(
-            keyboardWidth(placed.octaves) + 1 + ROLL_GAP + placed.width <= width
-          )
-          t.true(placed.height + (roomy ? 1 : 0) <= free)
-          t.true(placed.width >= 20)
-        } else if (placed.kind === 'below') {
-          t.true(placed.width <= width)
-          t.true(placed.height >= 3)
-          t.true(keys + placed.height <= free)
-        } else {
-          t.true(keys + placed.rows <= free)
-        }
+        t.not(placed.kind, 'alone')
+        t.true(fits(placed, columns, rows), `${setting} ${columns}x${rows}`)
       }
     }
   }
+})
+
+test('while notes are edited a roll always shows', (t) => {
+  const editing = (setting: RollSetting, columns: number, rows: number) =>
+    placeRoll({
+      setting,
+      width: columns - 2,
+      height: rows,
+      octaves: 2,
+      editing: true,
+    })
+  t.is(editing('off', 80, 40).kind, 'below')
+  t.is(editing('auto', 120, 24).kind, place('auto', 120, 24).kind)
+  // Too small for both: the roll takes the keyboard's place.
+  t.deepEqual(editing('auto', 44, 14), { kind: 'alone', width: 42, height: 10 })
 })
 
 test('R goes auto, below, beside, off and back', (t) => {

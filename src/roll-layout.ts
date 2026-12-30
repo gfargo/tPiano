@@ -37,12 +37,15 @@ What the window has room for under or beside the keyboard.
   `height` rows, with `octaves` octaves of keys.
 - `below`: the roll under the loop line, `width` columns and at most
   `height` rows.
+- `alone`: the roll in the place of the keyboard, while the loop's notes are
+  edited in a window with room for only one of them.
 - `lanes`: the loop's lanes under the loop line, up to `rows` rows (none
   when `rows` is 0).
 */
 export type RollPlacement =
   | { kind: 'beside'; width: number; height: number; octaves: number }
   | { kind: 'below'; width: number; height: number }
+  | { kind: 'alone'; width: number; height: number }
   | { kind: 'lanes'; rows: number }
 
 /**
@@ -92,6 +95,10 @@ export type RollSpace = {
   Octaves the keyboard would show with no roll beside it.
   */
   octaves: number
+  /**
+  The loop's notes are being edited, so a roll always shows.
+  */
+  editing?: boolean
 }
 
 /**
@@ -121,9 +128,25 @@ const besideColumns = (width: number, octaves: number): number =>
 Where the roll goes in a window, for its setting: `auto` picks beside when
 the keyboard and a useful roll fit across, below when there's room under
 it, and the loop's lanes when space is short. A roll asked for that doesn't
-fit falls back the same way: beside to below to the lanes.
+fit falls back the same way: beside to below to the lanes. Editing, it takes
+the keyboard's place rather than leave the lanes.
 */
-export const placeRoll = ({
+export const placeRoll = (space: RollSpace): RollPlacement => {
+  if (space.editing !== true) {
+    return placeFor(space)
+  }
+
+  const { setting, width, height } = space
+  const placement = placeFor({
+    ...space,
+    setting: setting === 'off' ? 'auto' : setting,
+  })
+  return placement.kind === 'lanes'
+    ? { kind: 'alone', width, height: middleRows(height) }
+    : placement
+}
+
+const placeFor = ({
   setting,
   width,
   height,

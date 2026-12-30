@@ -361,6 +361,8 @@ test('a take keeps the sound each note was played on', async (t) => {
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
     stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('v')) // V down: the grand piano
+    stdin.write(kittyKey('v', 'release')) // V up
     stdin.write(kittyKey('v')) // V down: the electric piano
     t.true(await eventually(() => lastFrame()?.includes('electric piano')))
     stdin.write(kittyKey('v', 'release')) // V up

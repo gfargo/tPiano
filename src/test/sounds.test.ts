@@ -11,7 +11,12 @@ import {
 import { biggestJump } from './helpers.js'
 
 const RATE = 22_050
-const SYNTHS: readonly SynthSound[] = ['electric-piano', 'organ', 'pad']
+const SYNTHS: readonly SynthSound[] = [
+  'grand-piano',
+  'electric-piano',
+  'organ',
+  'pad',
+]
 
 /**
 How strongly `samples` hold a sine at `frequency` (Goertzel).
@@ -34,7 +39,14 @@ const strength = (samples: Float32Array, frequency: number): number => {
 const frequencyOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
 test('the piano comes first, then the other sounds', (t) => {
-  t.deepEqual(SOUNDS, ['piano', 'electric-piano', 'organ', 'pad', 'sampled'])
+  t.deepEqual(SOUNDS, [
+    'piano',
+    'grand-piano',
+    'electric-piano',
+    'organ',
+    'pad',
+    'sampled',
+  ])
   t.true(isSound('organ'))
   t.false(isSound('harpsichord'))
   t.is(SOUND_PROGRAMS.piano, 0)
@@ -46,7 +58,7 @@ for (const sound of SYNTHS) {
       const note = synthNote(sound, midi, RATE)
       t.truthy(note, `${midi}`)
       t.true(note!.samples.every((value) => Number.isFinite(value)))
-      t.true(peakOf(note!.samples) <= 0.5)
+      t.true(peakOf(note!.samples) <= (sound === 'grand-piano' ? 0.601 : 0.5))
     }
 
     t.is(synthNote(sound, 20, RATE), undefined)
@@ -63,6 +75,21 @@ for (const sound of SYNTHS) {
     }
   })
 }
+
+test('the grand piano has the overtones of a string, and a tail that rings on', (t) => {
+  t.true(RINGS_OUT['grand-piano'])
+  const { samples } = synthNote('grand-piano', 48, RATE)!
+  const start = samples.subarray(0, RATE / 4)
+  const base = frequencyOf(48)
+  // Its tenth overtone is there, a little sharp of ten times the note.
+  t.true(strength(start, base * 10.08) > strength(start, base) * 0.02)
+  // Each second is quieter than the one before, and the third still sounds.
+  const second = (at: number) =>
+    peakOf(samples.subarray(at * RATE, (at + 1) * RATE))
+  t.true(second(0) > second(1) && second(1) > second(2))
+  t.true(second(2) > 0.02)
+  t.true(Math.abs(samples.at(-1)!) < 1e-6)
+})
 
 test('a note is rendered once and kept', (t) => {
   t.is(synthNote('pad', 60, RATE), synthNote('pad', 60, RATE))

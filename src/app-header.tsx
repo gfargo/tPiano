@@ -1,4 +1,5 @@
 import React from 'react'
+import { NOTE_EDIT_HINTS } from '@gfargo/tsoundkit/note-edit'
 import { cellWidth } from '@gfargo/tsoundkit/text'
 import {
   fxPart,
@@ -76,12 +77,17 @@ const footer = (width: number): string => {
   return width >= full.length ? full : narrow
 }
 
+const editFooter = (width: number): string =>
+  NOTE_EDIT_HINTS.find((text) => cellWidth(text) <= width) ??
+  NOTE_EDIT_HINTS.at(-1)!
+
 /**
 The line under everything: the picker's keys, the help's, or the piano's.
 */
 export const bottomLine = ({
   picker,
   helpFooter,
+  editing = false,
   width,
 }: {
   readonly picker: PickerState | undefined
@@ -89,15 +95,22 @@ export const bottomLine = ({
   The help's footer, while it is open.
   */
   readonly helpFooter: string | undefined
+  /**
+  Whether the loop's notes are being edited.
+  */
+  readonly editing?: boolean
   readonly width: number
 }): string =>
-  picker ? pickerFooter(picker, width) : (helpFooter ?? footer(width))
+  picker
+    ? pickerFooter(picker, width)
+    : (helpFooter ?? (editing ? editFooter(width) : footer(width)))
 
 /**
 Shorter names for the sounds, for a narrow header.
 */
 const SHORT_LABELS: Record<SoundName, string> = {
   ...SOUND_LABELS,
+  'grand-piano': 'grand',
   'electric-piano': 'e-piano',
 }
 
