@@ -1,4 +1,5 @@
 import React from 'react'
+import { inScale, type Scale } from '@gfargo/tsoundkit/scales'
 import { noColor } from '@gfargo/tsoundkit/terminal'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import {
@@ -43,6 +44,11 @@ export type KeyboardProps = {
   */
   playOctave: number
   stateOf: (midi: number) => KeyState
+  /**
+  The scale what is played is kept to. A key outside it shows a dot in place of
+  its letter: it plays the nearest one in it.
+  */
+  scale?: Scale | undefined
   showLabels?: boolean
   /**
   Draw without colors: black keys in inverse video, and a held or ringing
@@ -66,6 +72,7 @@ Fill for a key past the piano's 88, which plays nothing, when there are no
 colors to grey it out.
 */
 const OUT_OF_RANGE = '·'
+const OUT_OF_SCALE = '•'
 
 /**
 What fills a key without colors: a shade while it's held or ringing, dots
@@ -179,6 +186,7 @@ export const layoutKeyboard = ({
   octaves,
   playOctave,
   stateOf,
+  scale,
   showLabels = true,
   monochrome = noColor,
 }: KeyboardProps): Cell[][] => {
@@ -195,8 +203,16 @@ export const layoutKeyboard = ({
 
   const width = whites.length * WHITE_KEY_WIDTH + 1
   // One character: the key that plays this note, or a space.
-  const label = (midi: number) =>
-    showLabels ? (keyForMidi(midi, playOctave)?.toUpperCase() ?? ' ') : ' '
+  // Outside the scale, a dot.
+  const label = (midi: number) => {
+    if (scale && !inScale(midi, scale)) {
+      return OUT_OF_SCALE
+    }
+
+    return showLabels
+      ? (keyForMidi(midi, playOctave)?.toUpperCase() ?? ' ')
+      : ' '
+  }
 
   // Black keys sit on the border between two white keys, three cells wide.
   const blackAt = new Map<number, number>()

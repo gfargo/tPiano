@@ -1,3 +1,4 @@
+import { playKey } from '@gfargo/tsoundkit/scales'
 import { NOTE_NAMES } from '@gfargo/tsoundkit/instrument'
 import { noteKeys } from './layout.js'
 
@@ -61,6 +62,15 @@ export const keyForMidi = (
 ): string | undefined => {
   const offset = midi - midiFor('C', baseOctave)
   return Object.entries(noteKeys()).find(([, o]) => o === offset)?.[0]
+}
+
+/**
+The note a key plays: its own, or in a key the nearest one in the scale that
+the piano has.
+*/
+export const noteInKey = (midi: number): number => {
+  const fitted = playKey.fit(midi)
+  return isInRange(fitted) ? fitted : midi
 }
 
 export const clampOctave = (octave: number): number =>

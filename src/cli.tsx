@@ -24,6 +24,7 @@ import {
 } from '@gfargo/tsoundkit/help-text'
 import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { openMidiInput } from '@gfargo/tsoundkit/midi-input'
+import { startInKey } from '@gfargo/tsoundkit/scales'
 import { startApp } from '@gfargo/tsoundkit/start'
 import { endProcess } from '@gfargo/tsoundkit/terminal'
 import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
@@ -114,6 +115,10 @@ const helpText = (): string =>
     --sync         Play in time with ${syncPartnersText('tPiano', { self: true })}
                    running with --sync in another terminal: the
                    loop starts on their bar and the tempo is shared
+    --key          Keep what you play in a scale: a key next to it plays the
+                   nearest note in it. A scale such as "D celtic", "Am" or
+                   "G minor pentatonic", an instrument such as "C harmonica"
+                   or "D whistle", or its notes, as in "D E F G A C"
     --midi         Which MIDI keyboards play the piano: auto (default: every
                    one plugged in, now or later), off, or part of a
                    device's name, such as --midi keystep. Drum pads stay
@@ -298,6 +303,11 @@ const { options, flagProblems, fileProblems } = resolveOptions({
 })
 if (cli.flags.lastLoop && cli.flags.fresh) {
   flagProblems.push('Use --last-loop or --fresh, not both')
+}
+
+const keyProblem = startInKey(cli.flags.key)
+if (keyProblem !== undefined) {
+  flagProblems.push(keyProblem)
 }
 
 const command = cli.input[0]
