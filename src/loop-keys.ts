@@ -1,6 +1,7 @@
 import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
+import { capturedText } from '@gfargo/tsoundkit/loop-text'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
 import { KEYS } from './keys.js'
 import type { Looper } from './looper.js'
@@ -175,6 +176,10 @@ export const pressLoopButton = (
       }
 
       return actOnLoop(looper, button, { ...options, bigStep: false })
+    }
+
+    case 'capture': {
+      return capturedText(looper.capture())
     }
 
     case 'click':

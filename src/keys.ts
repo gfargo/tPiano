@@ -41,6 +41,16 @@ export const KEYS: Partial<KeyMap> = keyMap({
 })
 
 /**
+The keys for the loops, in order.
+*/
+export const LOOP_DIGITS: readonly string[] = ['1', '2', '3', '4']
+
+/**
+Makes what was just played part of the loop.
+*/
+export const CAPTURE_KEY = '6'
+
+/**
 The shared actions that work the loop.
 */
 export const LOOP_ACTIONS: ReadonlySet<SharedAction> = new Set([
@@ -110,6 +120,14 @@ export const appKeys = (
     roll: {
       keys: [...bindingsAt(['r'], layout), { name: 'tab' }],
       label: 'Piano roll layout (Shift+Tab: back)',
+    },
+    loops: {
+      keys: LOOP_DIGITS.map((char) => ({ char })),
+      label: 'Pick a loop (Shift: copy this one there)',
+    },
+    capture: {
+      keys: [{ char: CAPTURE_KEY }],
+      label: 'Keep what you just played',
     },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
     sound: {
@@ -217,6 +235,10 @@ export const helpGroups = (
         text: 'take back the last layer (Shift+ or Alt+Backspace too)',
       },
       { keys: [['clear']], text: 'clear (press twice)' },
+      {
+        keys: `1–4  ${CAPTURE_KEY}`,
+        text: 'pick a loop (Shift: copy to it), keep what you played',
+      },
       {
         keys: [['tempoDown', 'tempoUp'], ['tapTempo']],
         text: 'tempo (Shift: ±5), or tap it on 0',

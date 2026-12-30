@@ -372,7 +372,9 @@ The sample sets a kept loop's notes were played on, to find each by name and
 mode, and what to say about those that can't be played.
 */
 const setsFor = (loop: KeptLoop | undefined) => {
-  const { sets, missing } = loadLoopSets(loop?.layers.flat() ?? [], {
+  const loops = loop === undefined ? [] : [loop, ...(loop.others ?? [])]
+  const notes = loops.flatMap(({ layers }) => layers.flat())
+  const { sets, missing } = loadLoopSets(notes, {
     sampleRate: options.sampleRate,
     directory: slicesFolder,
     loaded: sampled,

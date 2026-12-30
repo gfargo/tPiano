@@ -18,7 +18,8 @@ import {
 
 const buttonEvent = (name: string, value: number): MidiInputEvent => ({
   type: 'control',
-  device: 'Keys',
+  // The track buttons pick loops only beside device buttons.
+  device: name.startsWith('track') ? 'Launchkey MK3 49' : 'Keys',
   channel: 0,
   controller: 1,
   value,
@@ -292,6 +293,101 @@ test('Record ends the first take, and holding Undo clears the loop', async (t) =
   press('undo')
   press('undo')
   t.true(await eventually(() => lastFrame()?.includes('The loop is empty')))
+  unmount()
+})
+
+test('Capture keeps what was played, and the track buttons pick loops', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  let looper: Looper | undefined
+  const { strike, letGo, press, hold, lastFrame, unmount } = await start({
+    output,
+    keepLoop(made) {
+      looper = made
+      return () => undefined
+    },
+  })
+  const shows = async (text: string) =>
+    eventually(() => lastFrame()?.includes(text))
+  const playNote = (note: number) => {
+    strike(note)
+    engine.advance(2400)
+    letGo(note)
+    engine.advance(9600)
+  }
+
+  press('capture')
+  t.true(await shows('Nothing to capture yet'))
+  playNote(60)
+  playNote(64)
+  press('capture')
+  t.is(looper?.state, 'playing')
+  t.is(looper?.notes().length, 2)
+  t.true(await shows('Captured 2 notes as a loop'))
+  playNote(67)
+  press('capture')
+  t.is(looper?.layerCount, 2)
+  t.true(await shows('Captured 1 note as a new layer'))
+  press('undo')
+  t.is(looper?.layerCount, 1)
+
+  await hold('track right', 1000)
+  t.is(looper?.loopIndex, 1)
+  t.is(looper?.notes().length, 2, 'a copy')
+  t.true(await shows('Copied loop 1 to loop 2'))
+  t.true(await shows('loop 2/4'))
+  press('stop')
+  press('track right')
+  t.is(looper?.loopIndex, 2)
+  t.true(await shows('Loop 3 of 4 is empty'))
+  press('track left')
+  press('track left')
+  t.is(looper?.loopIndex, 0)
+  press('track left')
+  t.is(looper?.loopIndex, 3)
+  unmount()
+})
+
+test('starting fresh takes an empty loop, and the last one stays', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  let looper: Looper | undefined
+  const { strike, lastFrame, stdin, unmount } = await start({
+    output,
+    lastLoop: LAST_LOOP,
+    keepLoop(made) {
+      looper = made
+      return () => undefined
+    },
+  })
+  strike(60)
+  t.true(
+    await eventually(() => lastFrame()?.includes('Starting fresh on loop 2'))
+  )
+  t.is(looper?.loopIndex, 1)
+  t.false(looper?.hasLoop)
+  stdin.write('1')
+  t.true(await eventually(() => looper?.loopIndex === 0))
+  t.true(looper?.hasLoop)
+  stdin.write('#') // Shift+3 on this keyboard is a 3 with Shift.
+  t.true(await eventually(() => looper?.loopIndex === 2))
+  t.deepEqual(looper?.notes().length, LAST_LOOP.layers.flat().length)
+  unmount()
+})
+
+test('with every loop full, the last one opens rather than go', async (t) => {
+  const { output } = recordingOutput('stream', fakeLoopEngine())
+  const { strike, lastFrame, unmount } = await start({
+    output,
+    lastLoop: {
+      ...LAST_LOOP,
+      others: [1, 2, 3].map((slot) => ({ ...LAST_LOOP, slot })),
+    },
+  })
+  strike(60)
+  t.true(
+    await eventually(() => lastFrame()?.includes('All 4 loops have notes'))
+  )
   unmount()
 })
 

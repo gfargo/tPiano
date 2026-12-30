@@ -933,16 +933,16 @@ test('↑ ↓ and Page Up and Down turn the help, and other keys wait', async (t
   resize(stdout, 60, 20)
   t.true(await reading(stdin))
   stdin.write('?')
-  t.true(await eventually(() => lastFrame()?.includes('1/3')))
+  t.true(await eventually(() => lastFrame()?.includes('1/4')))
   stdin.write('\u{1B}[B') // ↓
-  t.true(await eventually(() => lastFrame()?.includes('2/3')))
+  t.true(await eventually(() => lastFrame()?.includes('2/4')))
   t.true(lastFrame()?.includes('octave 4'))
-  stdin.write(PAGE_DOWN + PAGE_DOWN) // One past the end
-  t.true(await eventually(() => lastFrame()?.includes('3/3')))
+  stdin.write(PAGE_DOWN + PAGE_DOWN + PAGE_DOWN) // One past the end
+  t.true(await eventually(() => lastFrame()?.includes('4/4')))
   stdin.write('\u{1B}[A') // ↑
-  t.true(await eventually(() => lastFrame()?.includes('2/3')))
-  stdin.write(PAGE_UP)
-  t.true(await eventually(() => lastFrame()?.includes('1/3')))
+  t.true(await eventually(() => lastFrame()?.includes('3/4')))
+  stdin.write(PAGE_UP + PAGE_UP)
+  t.true(await eventually(() => lastFrame()?.includes('1/4')))
   // Keys behind the help don't act: no note, no octave.
   stdin.write('a')
   stdin.write('x')
@@ -953,7 +953,7 @@ test('↑ ↓ and Page Up and Down turn the help, and other keys wait', async (t
   stdin.write('?')
   t.true(await eventually(() => lastFrame()?.includes("A–' play")))
   stdin.write('?')
-  t.true(await eventually(() => lastFrame()?.includes('1/3')))
+  t.true(await eventually(() => lastFrame()?.includes('1/4')))
   unmount()
 })
 
@@ -966,9 +966,9 @@ test('Page Down and Esc in the help leave the last loop offered', async (t) => {
   resize(stdout, 60, 20)
   t.true(await reading(stdin))
   stdin.write('?')
-  t.true(await eventually(() => lastFrame()?.includes('1/3')))
+  t.true(await eventually(() => lastFrame()?.includes('1/4')))
   stdin.write(PAGE_DOWN)
-  t.true(await eventually(() => lastFrame()?.includes('2/3')))
+  t.true(await eventually(() => lastFrame()?.includes('2/4')))
   t.false(lastFrame()?.includes('Starting fresh'))
   stdin.write('\u{1B}')
   t.true(await eventually(() => lastFrame()?.includes('Space plays')))

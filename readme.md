@@ -90,7 +90,7 @@ Plug in a MIDI keyboard, before or after you start tPiano, and play: the header 
 
 tPiano listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tPiano says which ones are, and connects once it's plugged in. Pull a device out while you play and its notes stop.
 
-The pitch wheel bends the notes you play up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it. The file players can't bend. On a controller tPiano knows by name, such as a Launchkey, the buttons work the loop: Play, Stop, Record and Loop. Record starts a take, and pressing it again closes the take and plays it (`Enter` goes on recording a new layer); after that it starts and stops adding a layer. Loop also closes a take, and never starts one. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes. Hold Undo to clear the whole loop, and press it again to bring it back. Knobs, faders and the mod wheel do nothing.
+The pitch wheel bends the notes you play up to two semitones each way. The loop stays on pitch, and the bend isn't recorded into it. The file players can't bend. On a controller tPiano knows by name, such as a Launchkey, the buttons work the loop: Play, Stop, Record and Loop. Record starts a take, and pressing it again closes the take and plays it (`Enter` goes on recording a new layer); after that it starts and stops adding a layer. Capture MIDI keeps what you just played, though nothing was recording. Loop also closes a take, and never starts one. Where it has them, Click, Quantise and Undo do what `5`, `8` and `Delete` do, up and down change the sound, ▶ (scene launch) plays from the top and Stop Solo Mute mutes. Hold Undo to clear the whole loop, and press it again to bring it back. Beside device buttons, the track buttons pick one of the [four loops](#four-loops), and holding track right copies this one into the next empty one. The controller's screen shows the sound, the loop and the number of layers as each changes. Knobs, faders and the mod wheel do nothing.
 
 In a jam started by [tMusic](https://github.com/gfargo/tMusic) one controller plays every app in turn: Device Select and Device Lock pick which, or the track buttons on one without those, and the header says `midi: on tbass` while it plays another. Stop twice stops them all. To do the same by hand, start each app with `--sync --midi auto:active`.
 
@@ -162,11 +162,25 @@ Each note is played on the sound you recorded it with, in the WAV and on its own
 
 The loop counts four beats to a bar unless you say otherwise. `--beats-per-bar 3`, or `"beatsPerBar": 3` in the [settings file](#settings), makes it 3/4: the click is accented every 3 beats, the loop closes on whole 3-beat bars, the line under the keyboard and the piano roll count bars of 3, and `9` writes the MIDI file in 3/4. Any whole number from 2 to 7 works. For 6/8, use 6 and count the eighths as beats, with the tempo in eighths a minute. With `--sync`, the other apps' bars should have the same number of beats.
 
+#### Four loops
+
+There are four loops, each with its own notes, length and undo. The tempo, the grid and the click are the same for all.
+
+| Keys            | What they do                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `1`–`4`         | Go to a loop: on the next bar while one plays, at once when stopped. An empty one stops the loop there               |
+| `Shift`+`1`–`4` | Copy this loop into an empty one and carry on with the copy, without a jump. A loop with notes is never written over |
+| `6`             | Capture: keep what you just played, though nothing was recording                                                     |
+
+Copy a loop to try something: add to the copy or take notes back, and the first is still there. The line under the keyboard says which loop you're on once you use more than one, such as `loop 2/4`, or `loop 2/4 → 3` while the next one waits for its bar.
+
+`6` over a playing loop makes a layer of the last pass you played. With no loop yet, what you played since the last pause of four seconds becomes one and starts playing: in time with the other apps with `--sync`, and otherwise at the tempo it sounds like you played at. If a rubato part gives an odd tempo, `Backspace` and `Delete` take it back as they do any layer.
+
 #### Your loop is kept
 
-Once you've recorded a loop, tPiano saves it a second after each change and again when you quit, with its tempo, grid, click and beats to a bar, as `loop.json` in its config folder (beside [the settings file](#settings)). Quitting or closing the terminal doesn't lose it. Nothing is written until a loop has notes, so starting tPiano and quitting without recording leaves the last loop as it was.
+Once you've recorded a loop, tPiano saves it, and the other three, a second after each change and again when you quit, with its tempo, grid, click and beats to a bar, as `loop.json` in its config folder (beside [the settings file](#settings)). Quitting or closing the terminal doesn't lose it. Nothing is written until a loop has notes, so starting tPiano and quitting without recording leaves the last loop as it was.
 
-At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Space plays it, any other key starts fresh`. `Space` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away; the old loop stays in the file until you record a new one. `?` and `Ctrl+Z` leave the offer open.
+At the next start the status line offers it, for example `Your last loop is kept (2 bars, 14 notes at 96 bpm): Space plays it, any other key starts fresh`. `Space` opens it and plays it from the top, with its layers, so `Backspace` and `Delete` still take it back. Any other key starts fresh and does what it always does, so a note plays straight away. What you record then goes into an empty loop, and the last one stays where it was: `1` to `4` go back to it. With all four in use the last one opens instead, so none is lost. `?` and `Ctrl+Z` leave the offer open.
 
 Start with `--last-loop` to open it straight away (stopped: `Space` plays it), or with `--fresh` to start without the offer. A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. A loop keeps its own beats to a bar, so a 3/4 loop opens in 3/4 whatever `--beats-per-bar` says; clearing it with `\` goes back to the setting. Following another app with `--sync`, the loop opens at the leader's tempo, with `Space` as with `--last-loop`.
 
