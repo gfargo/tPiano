@@ -1462,6 +1462,7 @@ export default function App({
         button(button) {
           pressButton(button)
         },
+        playing: () => looper?.running === true,
         held: {
           undo() {
             clearLoop()
