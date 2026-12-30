@@ -171,7 +171,7 @@ test('reads the progress SoX and ffplay print', (t) => {
   )
   t.is(ffplayProgress('pipe:: Invalid data found'), undefined)
   // Both players are asked to report progress, or there'd be none to read.
-  const [sox, ffplay] = streamPlayers('darwin')
+  const [, sox, ffplay] = streamPlayers('darwin')
   t.true(sox?.args(DEFAULT_SAMPLE_RATE, 2).includes('-S'))
   t.false(sox?.args(DEFAULT_SAMPLE_RATE, 2).includes('-q'))
   t.true(ffplay?.args(DEFAULT_SAMPLE_RATE, 2).includes('-stats'))
@@ -387,7 +387,7 @@ test('a file player that cannot start ends its note', async (t) => {
 test('prefers a stream player on every platform', (t) => {
   t.deepEqual(
     streamPlayers('darwin').map((player) => player.name),
-    ['sox', 'ffplay']
+    ['coreaudio', 'sox', 'ffplay']
   )
   t.is(streamPlayers('linux')[0]?.name, 'pacat')
   t.is(filePlayers('darwin')[0]?.name, 'afplay')
@@ -489,7 +489,7 @@ test('an unknown player name lists the known ones', async (t) => {
     platform: 'darwin',
   })
   t.deepEqual(problems, [
-    "banjo isn't a player tPiano knows. Try sox, ffplay, afplay, none.",
+    "banjo isn't a player tPiano knows. Try coreaudio, sox, ffplay, afplay, none.",
   ])
 })
 
@@ -501,7 +501,7 @@ test('with no player, the silence says why, for the keys that need one', async (
   t.is(output.kind, 'silent')
   t.is(
     (output as SilentOutput).reason,
-    "banjo isn't a player tPiano knows. Try sox, ffplay, afplay, none."
+    "banjo isn't a player tPiano knows. Try coreaudio, sox, ffplay, afplay, none."
   )
   t.is(new SilentOutput().reason, undefined)
 })
