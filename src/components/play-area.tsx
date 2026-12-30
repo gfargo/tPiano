@@ -1,5 +1,6 @@
 import React from 'react'
 import { Box } from '@gfargo/tsoundkit/ink'
+import type { NoteEditing } from '../note-editing.js'
 import type { Looper } from '../looper.js'
 import { KEYBOARD_ROWS, ROLL_GAP, type RollPlacement } from '../roll-layout.js'
 import LoopLanes from './loop-lanes.js'
@@ -16,6 +17,8 @@ Rows an empty roll takes below the keyboard: the bar numbers and a few
 rows of grid, with a hint.
 */
 const EMPTY_ROLL_ROWS = 4
+
+type Editor = NonNullable<NoteEditing['editor']>
 
 type LanesProps = {
   readonly looper: Looper
@@ -55,6 +58,10 @@ export const keyboardOctaves = (
 
 type PlayAreaProps = {
   readonly looper: Looper | undefined
+  /**
+  Says which note is being edited, to stand out on the roll.
+  */
+  readonly editor?: Editor | undefined
   readonly placement: RollPlacement
   /**
   The keys, what's playing and the loop line.
@@ -73,6 +80,7 @@ the loop line.
 */
 export default function PlayArea({
   looper,
+  editor,
   placement,
   keyboard,
   keyboardColumns,
@@ -101,6 +109,7 @@ export default function PlayArea({
               <Roll
                 plainVelocity={plainVelocity}
                 looper={looper}
+                editor={editor}
                 held={held}
                 width={placement.width}
                 height={placement.height}
@@ -119,9 +128,26 @@ export default function PlayArea({
           <Roll
             plainVelocity={plainVelocity}
             looper={looper}
+            editor={editor}
             held={held}
             width={placement.width}
             height={placement.height}
+            emptyHeight={EMPTY_ROLL_ROWS}
+          />
+        </Box>
+      )
+    }
+
+    case 'alone': {
+      return (
+        <Box flexDirection="column" flexGrow={1} marginTop={roomy ? 1 : 0}>
+          <Roll
+            plainVelocity={plainVelocity}
+            looper={looper}
+            editor={editor}
+            held={held}
+            width={placement.width}
+            height={placement.height - (roomy ? 1 : 0)}
             emptyHeight={EMPTY_ROLL_ROWS}
           />
         </Box>
@@ -141,6 +167,7 @@ export default function PlayArea({
 
 type RollProps = {
   readonly looper: Looper
+  readonly editor: Editor | undefined
   readonly held: ReadonlySet<number>
   readonly width: number
   /**
@@ -160,13 +187,17 @@ empty grid: the loop line under the keys says what Enter does.
 */
 function Roll({
   looper,
+  editor,
   held,
   width,
   height,
   emptyHeight,
   plainVelocity,
 }: RollProps) {
-  const notes = looper.hasLoop ? looper.drawnNotes() : []
+  const drawn = looper.hasLoop ? looper.drawnNotes() : []
+  const notes = editor?.active
+    ? drawn.map((note) => ({ ...note, picked: editor.isPicked(note) }))
+    : drawn
   return (
     <PianoRoll
       notes={notes}

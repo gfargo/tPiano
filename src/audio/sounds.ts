@@ -1,19 +1,23 @@
-/**
-The sounds tPiano plays besides its piano: an electric piano, an organ and a
-pad, after tBand's Glass Keys, Organ and Warm Pad. tBand plays its synths
-live, voice by voice; tPiano's mixer plays rendered notes, so each note here
-is rendered once, the first time it is played, and kept, as the piano's are.
+import { grandPiano } from './grand.js'
 
-The electric piano dies away on its own, like the piano. The organ and the
-pad sound for as long as they are held: each note is an attack, then a
-stretch the mixer repeats until the note is let go. Every partial makes a
-whole number of turns in that stretch, so it repeats without a seam.
+/**
+The sounds tPiano plays besides its piano: a grand piano (grand.ts), and an
+electric piano, an organ and a pad after tBand's Glass Keys, Organ and Warm
+Pad. tBand plays its synths live, voice by voice; tPiano's mixer plays
+rendered notes, so each note here is rendered once, the first time it is
+played, and kept, as the piano's are.
+
+The grand and the electric piano die away on their own, like the piano. The
+organ and the pad sound for as long as they are held: each note is an attack,
+then a stretch the mixer repeats until the note is let go. Every partial makes
+a whole number of turns in that stretch, so it repeats without a seam.
 
 `sampled` plays a sample set saved in tSampler, which the player picks.
 */
 
 export const SOUNDS = [
   'piano',
+  'grand-piano',
   'electric-piano',
   'organ',
   'pad',
@@ -30,6 +34,7 @@ What the header and messages call each sound.
 */
 export const SOUND_LABELS: Record<SoundName, string> = {
   piano: 'piano',
+  'grand-piano': 'grand piano',
   'electric-piano': 'electric piano',
   organ: 'organ',
   pad: 'pad',
@@ -41,6 +46,7 @@ The General MIDI program a loop is saved with for each sound.
 */
 export const SOUND_PROGRAMS: Record<SoundName, number> = {
   piano: 0, // Acoustic Grand Piano.
+  'grand-piano': 0,
   'electric-piano': 4, // Electric Piano 1.
   organ: 16, // Drawbar Organ.
   pad: 89, // Pad 2 (warm).
@@ -53,6 +59,7 @@ How long a note takes to die away after its key comes up, in seconds.
 */
 export const SOUND_RELEASES: Record<SoundName, number> = {
   piano: 0.15,
+  'grand-piano': 0.18,
   'electric-piano': 0.3,
   organ: 0.05,
   pad: 1.2,
@@ -66,6 +73,7 @@ when an estimated key release comes, not left to ring.
 */
 export const RINGS_OUT: Record<SoundName, boolean> = {
   piano: true,
+  'grand-piano': true,
   'electric-piano': true,
   organ: false,
   pad: false,
@@ -345,6 +353,10 @@ export const renderSynthNote = (
   }
 
   switch (sound) {
+    case 'grand-piano': {
+      return { samples: grandPiano(midi, rate) }
+    }
+
     case 'electric-piano': {
       return { samples: electricPiano(midi, rate) }
     }

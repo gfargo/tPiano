@@ -140,7 +140,13 @@ test('tPiano plays at 44.1 kHz unless told otherwise', (t) => {
   t.deepEqual(SAMPLE_RATES, [22_050, 44_100, 48_000])
 })
 
-for (const sound of ['piano', 'electric-piano', 'organ', 'pad'] as const) {
+for (const sound of [
+  'piano',
+  'grand-piano',
+  'electric-piano',
+  'organ',
+  'pad',
+] as const) {
   test(`the ${sound} sounds the same at every rate: as loud, as long, with the same attack`, (t) => {
     for (const midi of [36, 60, 84, 96]) {
       const low = noteOf(sound, midi, 22_050)

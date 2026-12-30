@@ -27,6 +27,10 @@ start with a diamond).
 export type RollNote = Pick<LoopNote, 'midi' | 'tick' | 'length'> &
   Partial<Pick<LoopNote, 'velocity'>> & {
     newest: boolean
+    /**
+    The one being edited.
+    */
+    picked?: boolean
   }
 
 export type PianoRollProps = {
@@ -137,6 +141,7 @@ const layout = ({
     tick: note.tick,
     length: note.length,
     newest: note.newest,
+    ...(note.picked === true && { picked: true }),
     accent:
       note.velocity !== undefined && isAccent(note.velocity, plainVelocity),
   })),

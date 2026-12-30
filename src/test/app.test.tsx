@@ -444,6 +444,9 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
   t.false(header().includes('organ'))
   stdin.write(kittyKey('v')) // V down
+  t.true(await eventually(() => header().includes('octave 4  grand piano')))
+  stdin.write(kittyKey('v', 'release')) // V up
+  stdin.write(kittyKey('v')) // V down
   t.true(await eventually(() => header().includes('octave 4  electric piano')))
   t.true(lastFrame()?.includes('Sound: electric piano'))
   stdin.write(kittyKey('v', 'release')) // V up
@@ -457,8 +460,15 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   stdin.write(kittyKey('v')) // V down: round to the piano
   t.true(await eventually(() => lastFrame()?.includes('Sound: piano')))
   t.false(header().includes('pad'))
-  t.deepEqual(kept, ['electric-piano', 'organ', 'pad', 'piano'])
-  t.deepEqual(sounds, ['piano', 'electric-piano', 'organ', 'pad', 'piano'])
+  t.deepEqual(kept, ['grand-piano', 'electric-piano', 'organ', 'pad', 'piano'])
+  t.deepEqual(sounds, [
+    'piano',
+    'grand-piano',
+    'electric-piano',
+    'organ',
+    'pad',
+    'piano',
+  ])
   unmount()
 })
 
