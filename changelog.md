@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/gfargo/tPiano/compare/v0.38.0...v0.39.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* a grand piano, editing the loop's notes, and faders and knobs ([#191](https://github.com/gfargo/tPiano/issues/191)) ([7b0a83e](https://github.com/gfargo/tPiano/commit/7b0a83ef8fb3e48cf8d425c753c2add14d033284))
+
 ## [0.38.0](https://github.com/gfargo/tPiano/compare/v0.37.0...v0.38.0) (2026-12-30)
 
 
