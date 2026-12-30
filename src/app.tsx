@@ -33,6 +33,7 @@ import {
   TooSmallScreen,
 } from '@gfargo/tsoundkit/too-small'
 import { followJam, type JamButton } from '@gfargo/tsoundkit/jam'
+import { playKey } from '@gfargo/tsoundkit/scales'
 import {
   capturedText,
   copyLoopNow,
@@ -92,6 +93,7 @@ import {
   MAX_OCTAVE,
   midiFor,
   midiForKey,
+  noteInKey,
   velocityFor,
   type Velocities,
 } from './notes.js'
@@ -866,10 +868,12 @@ export default function App({
             return
           }
 
-          const midi = midiForKey(key, liveRef.current.octave)
-          if (midi === undefined || !isInRange(midi)) {
+          const own = midiForKey(key, liveRef.current.octave)
+          if (own === undefined || !isInRange(own)) {
             return
           }
+
+          const midi = noteInKey(own)
 
           liveRef.current.down.set(key, midi)
           setDown(new Map(liveRef.current.down))
@@ -927,15 +931,17 @@ export default function App({
   // A MIDI keyboard plays as the letters do, as hard as each key is struck,
   // and always says when a key comes up. Its notes sound behind the help and
   // the sample picker too.
+  const [scale, setScale] = useState(playKey.scale)
   const playMidi = useEffectEvent((event: MidiInputEvent) => {
     switch (event.type) {
       case 'noteOn': {
         confirm.key(undefined)
         startFresh()
         if (isInRange(event.note)) {
-          liveRef.current.down.set(event.key, event.note)
+          const note = noteInKey(event.note)
+          liveRef.current.down.set(event.key, note)
           setDown(new Map(liveRef.current.down))
-          startNote(event.note, event.velocity)
+          startNote(note, event.velocity)
         }
 
         break
@@ -1456,6 +1462,7 @@ export default function App({
         button(button) {
           pressButton(button)
         },
+        playing: () => looper?.running === true,
         held: {
           undo() {
             clearLoop()
@@ -1473,9 +1480,17 @@ export default function App({
         level(text) {
           say(text)
         },
+        key(text) {
+          setScale(playKey.scale)
+          say(text)
+        },
         levelKnobs: true,
+        sounding: () =>
+          liveRef.current.muted
+            ? []
+            : [...liveRef.current.sounding, ...(looper?.soundingNotes() ?? [])],
       }),
-    [midiInput, sync, say]
+    [midiInput, sync, say, looper]
   )
 
   useControllerShow(midiInput, { looper, muted, sound, sampled })
@@ -1724,6 +1739,7 @@ export default function App({
           octaves={drawnOctaves}
           playOctave={octave}
           stateOf={stateOf}
+          scale={scale}
         />
       </Box>
       <PlayingLine

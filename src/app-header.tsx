@@ -9,6 +9,7 @@ import {
 } from '@gfargo/tsoundkit/header'
 import { Box, Text } from '@gfargo/tsoundkit/ink'
 import { midiPart } from '@gfargo/tsoundkit/midi-input'
+import { keyPart } from '@gfargo/tsoundkit/scales'
 import { syncPart, type SyncShown } from '@gfargo/tsoundkit/sync'
 import type { NoteOutput } from './audio/output.js'
 import { SOUND_LABELS, type SoundName } from './audio/sounds.js'
@@ -209,6 +210,7 @@ export const pianoHeader = ({
         shorten: 6,
         drop: 5,
       }),
+    keyPart(),
     midiPart(midi, { playing: playingOn }),
     fxPart(fx),
   ])
