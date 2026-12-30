@@ -86,6 +86,8 @@ tPiano asks the terminal for its background as it starts, and on a white or pale
 
 ### MIDI keyboards
 
+The [MIDI guide](https://music.griffen.codes/docs/tpiano/midi) has every control in tables, and [what a Launchkey MK3 does](https://music.griffen.codes/docs/midi/launchkey-mk3). To get your controller's pads and knobs supported, [request it](https://music.griffen.codes/midi#request).
+
 Plug in a MIDI keyboard, before or after you start tPiano, and play: the header names it (`midi: KeyStep 37`). It plays all 88 keys whatever octave the letters are on, each note as loud as you strike it, and its sustain pedal works like `N`. Its notes go into the loop and takes with their velocity, and every sound plays from it. Keys end when you let go of them, even in a terminal that doesn't report key releases. Notes off the screen still sound, and are named under the keyboard.
 
 tPiano listens to every MIDI device unless you choose: `--midi keystep` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings). If a device by that name isn't there, tPiano says which ones are, and connects once it's plugged in. Pull a device out while you play and its notes stop.

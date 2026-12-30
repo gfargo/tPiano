@@ -157,7 +157,7 @@ const helpText = (): string =>
     bar. Clearing the loop clears the kept one too, once ${keysOf('takeBackNote')} can no
     longer bring it back. Only one
     tPiano keeps the loop at a time; a file it can't read is copied to
-    loop.json.bak before it is replaced.
+    loop.broken-<date>-<time>.json before it is replaced.
 
     tpiano export writes that loop to a file without opening the piano: a
     .wav played with --sound (or the sound V keeps), or a .mid set to it.
