@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.40.0](https://github.com/gfargo/tPiano/compare/v0.39.0...v0.40.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* play in one key with the jam, and share the notes that sound ([#195](https://github.com/gfargo/tPiano/issues/195)) ([d1118b2](https://github.com/gfargo/tPiano/commit/d1118b2e858b905bf5edaef352f2f73b4a5bc30f))
+
+
+### 📝 Documentation
+
+* link the MIDI guide, and correct what the readme says about MIDI ([#193](https://github.com/gfargo/tPiano/issues/193)) ([0692a88](https://github.com/gfargo/tPiano/commit/0692a88b34285fdb354fb5120c3f999516d19a77))
+
 ## [0.39.0](https://github.com/gfargo/tPiano/compare/v0.38.0...v0.39.0) (2026-12-30)
 
 
