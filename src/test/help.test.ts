@@ -23,7 +23,7 @@ test('the help takes more pages as the window gets smaller', (t) => {
     ).pages
   t.is(pages(100, 30), 1)
   t.is(pages(80, 24), 2)
-  t.is(pages(60, 20), 3)
+  t.is(pages(60, 20), 4)
   // The keys' long names are cut short, so the smallest window takes seven
   // pages, not eleven.
   t.is(pages(MIN_COLUMNS, MIN_ROWS), 7)

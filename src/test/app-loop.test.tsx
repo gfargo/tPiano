@@ -163,6 +163,8 @@ test('8 moves the snap grid on through 1/32, shows it and keeps the choice', asy
   t.true(await eventually(() => lastFrame()?.includes('Snap to 1/32 notes')))
   t.true(lastFrame()?.includes('snap 1/32'))
   stdin.write('?')
+  t.true(await eventually(() => lastFrame()?.includes('octave down / up')))
+  stdin.write('\u{1B}[6~') // Page Down
   t.true(
     await eventually(() =>
       lastFrame()?.includes('grid for new notes (now 1/32)')

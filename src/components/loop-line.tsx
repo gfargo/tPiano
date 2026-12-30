@@ -1,6 +1,7 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
 import { actionKeyLabel } from '@gfargo/tsoundkit/keymap'
+import { loopPlaceText } from '@gfargo/tsoundkit/loop-text'
 import { barWait, barWaitChoices, type BarWait } from '@gfargo/tsoundkit/sync'
 import { firstFitting, textWidth } from '../fit.js'
 import { KEYS } from '../keys.js'
@@ -23,6 +24,11 @@ export type LoopView = {
   metronome: boolean
   quantize: Quantize
   /**
+  Which loop this is and which comes next, once there is more than
+  one in use.
+  */
+  loop?: string
+  /**
   In time with other apps, the wait for the grid's next bar, until the loop
   starts playing on it.
   */
@@ -43,6 +49,7 @@ export const loopView = (looper: Looper): LoopView => {
     beat,
     metronome: looper.metronome,
     quantize: looper.quantize,
+    loop: loopPlaceText(looper),
     wait: looper.barWait(),
   }
 }
@@ -61,12 +68,16 @@ const plural = (count: number, word: string): string =>
   `${count} ${word}${count === 1 ? '' : 's'}`
 
 /**
-The settings after the loop's state, as separate words: its tempo, then the
-click and the grid when they aren't as they start.
+The settings after the loop's state, as separate words: its tempo, then
+which loop it is when there are several, and the click and the grid when they aren't as they start.
 */
 const details = (view: LoopView): string[] => {
   // Another app's tempo can have a fraction.
   const parts = [`${Math.round(view.tempo)} bpm`]
+  if (view.loop !== undefined) {
+    parts.push(view.loop)
+  }
+
   if (!view.metronome) {
     parts.push('click off')
   }

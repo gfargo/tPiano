@@ -5,6 +5,8 @@ import {
   type MidiInput,
   type MidiShow,
 } from '@gfargo/tsoundkit/midi-input'
+import { layersText, loopName } from '@gfargo/tsoundkit/loop-text'
+import type { Looper } from './looper.js'
 import type { SoundName } from './audio/sounds.js'
 import { soundLabel } from './sound-choice.js'
 
@@ -15,6 +17,7 @@ export const controllerShow = ({
   loop,
   muted,
   sound,
+  loops = [],
 }: {
   /**
   The looper's state. Undefined without one.
@@ -22,6 +25,10 @@ export const controllerShow = ({
   readonly loop: LooperState | undefined
   readonly muted: boolean
   readonly sound: string
+  /**
+  Which loop it is and how many layers it has, when there is a looper.
+  */
+  readonly loops?: readonly string[]
 }): MidiShow => ({
   screen: appScreen('tPiano', {
     recording: loop === 'first' || loop === 'overdub',
@@ -29,6 +36,7 @@ export const controllerShow = ({
     muted,
     idle: loop === 'armed' ? 'ready to record' : sound,
   }),
+  picked: [sound, ...loops],
 })
 
 /**
@@ -42,16 +50,25 @@ export const useControllerShow = (
     sound,
     sampled,
   }: {
-    readonly looper: { readonly state: LooperState } | undefined
+    readonly looper: Looper | undefined
     readonly muted: boolean
     readonly sound: SoundName
     readonly sampled: { readonly name: string } | undefined
   }
 ): void => {
   const loop = looper?.state
+  const place = looper && loopName(looper)
+  const layers = looper && layersText(looper)
   const name =
     sound === 'sampled' && sampled ? sampled.name : soundLabel(sound, undefined)
   useEffect(() => {
-    midi?.show?.(controllerShow({ loop, muted, sound: name }))
-  }, [midi, loop, muted, name])
+    midi?.show?.(
+      controllerShow({
+        loop,
+        muted,
+        sound: name,
+        loops: [place ?? '', layers ?? ''],
+      })
+    )
+  }, [midi, loop, muted, name, place, layers])
 }

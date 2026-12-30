@@ -1,12 +1,13 @@
 import type { Key } from 'ink'
 import { useState } from 'react'
 import { actionFor, actionKeyLabel } from '@gfargo/tsoundkit/keymap'
+import { loopName } from '@gfargo/tsoundkit/loop-text'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { cellWidth } from '@gfargo/tsoundkit/text'
 import type { NoteOutput } from './audio/output.js'
 import { barsText, describeLoop, type KeptLoop } from './loop-file.js'
-import { KEYS } from './keys.js'
-import { Looper, type LoopSettings } from './looper.js'
+import { KEYS, LOOP_DIGITS } from './keys.js'
+import { Looper, LOOPS, type LoopSettings } from './looper.js'
 
 /*
 What the piano starts with: the messages on its line, the looper with the
@@ -74,20 +75,24 @@ export const splitLastLoop = (
 
 /**
 The looper, when the output can stream a loop, with the loop from last time
-already open if there is one to open.
+already open if there is one to open. `beside` is one to keep in its place while
+the start is on an empty one, from --fresh.
 */
 export const makeLooper = (
   output: NoteOutput,
   settings: LoopSettings | undefined,
-  loop: KeptLoop | undefined
+  loop: KeptLoop | undefined,
+  beside?: KeptLoop
 ): Looper | undefined => {
   if (!output.loopEngine) {
     return undefined
   }
 
-  const looper = new Looper(output.loopEngine, settings)
+  const looper = new Looper(output.loopEngine, { ...settings, loops: LOOPS })
   if (loop) {
     looper.open(loop)
+  } else if (beside) {
+    looper.openBeside(beside)
   }
 
   return looper
@@ -138,7 +143,46 @@ export const useLoopOffer = ({
     }
 
     setOffer(undefined)
-    say('Starting fresh. Your last loop is kept until you record a new one')
+    if (!looper) {
+      return
+    }
+
+    // The others stay where they are, and what is played goes into one of
+    // its own.
+    if (looper.openBeside(offered)) {
+      const last = (offered.slot ?? 0) + 1
+      say(
+        `Starting fresh on ${loopName(looper).toLowerCase()}. Your last loop is loop ${last}`
+      )
+      return
+    }
+
+    looper.open(offered, { keepTempo: true })
+    const clear = actionKeyLabel(KEYS, 'clear', { first: true })
+    say(
+      `All ${looper.loopCount} loops have notes, so your last one is open: ${clear} twice clears it`
+    )
+    if (missing !== undefined) {
+      problem(missing)
+    }
+  }
+
+  /**
+  Open the loop offered, stopped, with those kept beside it. Returns whether
+  there was one.
+  */
+  const openLast = (): boolean => {
+    if (!offered || !looper) {
+      return false
+    }
+
+    setOffer(undefined)
+    looper.open(offered, { keepTempo: following() })
+    if (missing !== undefined) {
+      problem(missing)
+    }
+
+    return true
   }
 
   /**
@@ -149,18 +193,13 @@ export const useLoopOffer = ({
       return false
     }
 
-    setOffer(undefined)
     const keepTempo = following()
-    looper.open(offered, { keepTempo })
+    openLast()
     looper.play()
     const opened = describeLoop(
       keepTempo ? { ...offered, tempo: Math.round(looper.tempo) } : offered
     )
     say(`Opened your last loop: ${opened}`)
-    if (missing !== undefined) {
-      problem(missing)
-    }
-
     return true
   }
 
@@ -177,6 +216,11 @@ export const useLoopOffer = ({
       return openOffer()
     }
 
+    if (LOOP_DIGITS.includes(input)) {
+      // It opens the loop itself.
+      return false
+    }
+
     if (action !== 'help' && action !== 'suspend') {
       startFresh()
     }
@@ -184,7 +228,7 @@ export const useLoopOffer = ({
     return false
   }
 
-  return { offered, offerKey, openOffer, startFresh }
+  return { offered, offerKey, openLast, openOffer, startFresh }
 }
 
 /**

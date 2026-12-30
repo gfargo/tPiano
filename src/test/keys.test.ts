@@ -139,7 +139,7 @@ test('the help groups its keys to play, loop and more', (t) => {
     helpSections().map(([title, rows]) => [title, rows.length]),
     [
       ['Play', 5],
-      ['Loop', 9],
+      ['Loop', 10],
       ['More', 9],
     ]
   )
@@ -154,6 +154,7 @@ test('the help writes the shared keys as before', (t) => {
     'Ctrl+Y',
     'Delete',
     '\\',
+    '1–4  6',
     '- =  0',
     '5  9',
     '8  *',

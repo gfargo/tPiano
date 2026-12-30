@@ -26,6 +26,7 @@ import { calibrateLatency, calibrationNotes } from '@gfargo/tsoundkit/calibrate'
 import { openMidiInput } from '@gfargo/tsoundkit/midi-input'
 import { startApp } from '@gfargo/tsoundkit/start'
 import { endProcess } from '@gfargo/tsoundkit/terminal'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
 import App, { type StartProblem } from './app.js'
 import { openOutput } from './audio/output.js'
@@ -371,7 +372,9 @@ The sample sets a kept loop's notes were played on, to find each by name and
 mode, and what to say about those that can't be played.
 */
 const setsFor = (loop: KeptLoop | undefined) => {
-  const { sets, missing } = loadLoopSets(loop?.layers.flat() ?? [], {
+  const loops = loop === undefined ? [] : [loop, ...(loop.others ?? [])]
+  const notes = loops.flatMap(({ layers }) => layers.flat())
+  const { sets, missing } = loadLoopSets(notes, {
     sampleRate: options.sampleRate,
     directory: slicesFolder,
     loaded: sampled,
@@ -428,7 +431,7 @@ const sampleProblem =
 
 // The loop kept from last time, with the tempo, grid and click typed now
 // in place of its own.
-const kept = cli.flags.fresh ? {} : readLoop(loopFile)
+const kept = readLoop(loopFile)
 const lastLoop: KeptLoop | undefined = kept.loop && {
   ...kept.loop,
   ...(cli.flags.tempo !== undefined && { tempo: options.tempo }),
@@ -694,7 +697,8 @@ Keep a sample set picked with I, and how it plays, as the sound.
       sampled={sampled}
       sampleDirectory={slicesFolder}
       audioWorker={audioWorker}
-      lastLoop={lastLoop}
+      lastLoop={cli.flags.fresh ? undefined : lastLoop}
+      besideLoop={cli.flags.fresh ? lastLoop : undefined}
       openLastLoop={openLastLoop}
       loopSets={lastLoopSets.sets}
       loopSetsMissing={lastLoopSets.missing}
@@ -739,6 +743,9 @@ Keep a sample set picked with I, and how it plays, as the sound.
             }
           : undefined
       }
+      onStart={(say) => {
+        void remindOfUpdate({ app: 'tPiano', from: import.meta.url, say })
+      }}
       onRollChange={(roll) => keep({ roll })}
       onQuantizeChange={(quantize) => keep({ quantize })}
       onSoundChange={(next) => keep({ sound: next })}

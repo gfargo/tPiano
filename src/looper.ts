@@ -36,6 +36,11 @@ export {
 
 export class Looper extends KitLooper<NoteSound> {}
 
+/**
+How many loops there are, on the keys 1 to 4.
+*/
+export const LOOPS = 4
+
 export type LoopNote = KitLoopNote<NoteSound>
 export type Layer = KitLayer<NoteSound>
 export type HeldNote = KitHeldNote<NoteSound>

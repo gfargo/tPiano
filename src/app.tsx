@@ -32,6 +32,11 @@ import {
   TooSmallScreen,
 } from '@gfargo/tsoundkit/too-small'
 import { followJam, type JamButton } from '@gfargo/tsoundkit/jam'
+import {
+  capturedText,
+  copyLoopNow,
+  pickedLoopText,
+} from '@gfargo/tsoundkit/loop-text'
 import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
 import { installHint } from '@gfargo/tsoundkit/players'
 import { CannotSuspendError, suspendToShell } from '@gfargo/tsoundkit/terminal'
@@ -91,7 +96,7 @@ import {
 } from './notes.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFor } from './help.js'
-import { KEYS, LOOP_ACTIONS } from './keys.js'
+import { CAPTURE_KEY, KEYS, LOOP_ACTIONS, LOOP_DIGITS } from './keys.js'
 import { keyLabel, midiKeyboardNotes, notesInReach, placeOf } from './layout.js'
 import { useControllerShow } from './lights.js'
 import { saveLoop, saveTake } from './save.js'
@@ -150,6 +155,10 @@ export type AppProps = {
   How long a notice shows, in ms. Only for tests, which can be slow.
   */
   readonly noticeMs?: number
+  /**
+  Called once as the piano opens, with a way to show a notice later.
+  */
+  readonly onStart?: (say: (text: string) => void) => void
   readonly initialOctave?: number
   readonly initialOctaves?: number
   readonly output?: NoteOutput
@@ -219,6 +228,11 @@ export type AppProps = {
   is pressed, unless `openLastLoop` opened it already.
   */
   readonly lastLoop?: KeptLoop
+  /**
+  The loop from last time when it isn't offered, from --fresh: it stays in its
+  place, and the start is on an empty one.
+  */
+  readonly besideLoop?: KeptLoop
   /**
   Open `lastLoop` straight away, from --last-loop.
   */
@@ -375,12 +389,14 @@ export default function App({
   velocities = DEFAULT_VELOCITIES,
   notice = noProblems,
   noticeMs,
+  onStart,
   sync,
   midi: midiInput,
   roll: initialRoll = 'auto',
   onRollChange,
   onQuantizeChange,
   lastLoop,
+  besideLoop,
   openLastLoop,
   loopSets = noSets,
   loopSetsMissing,
@@ -434,6 +450,11 @@ export default function App({
     },
     [board]
   )
+  useEffect(() => {
+    onStart?.(say)
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [roll, setRoll] = useState<RollSetting>(initialRoll)
   const [taking, setTaking] = useState<Taking>('off')
   const [sound, setSound] = useState<SoundName>(() =>
@@ -444,7 +465,7 @@ export default function App({
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
   const looper = useMemo(
-    () => makeLooper(output, loopSettings, opened),
+    () => makeLooper(output, loopSettings, opened, besideLoop),
     // The settings only matter when the looper is made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [output]
@@ -452,7 +473,7 @@ export default function App({
   const looperRunning = looper?.running === true
   // False while the others play at a tempo tPiano can't.
   const [inTime, setInTime] = useState(true)
-  const { offered, offerKey, openOffer, startFresh } = useLoopOffer({
+  const { offered, offerKey, openLast, openOffer, startFresh } = useLoopOffer({
     looper,
     loop: offer,
     // Following another app, the loop takes its tempo, as --last-loop does.
@@ -1189,6 +1210,12 @@ export default function App({
     setOctaves(liveRef.current.octaves)
   }
 
+  const clearNow = (playing: Looper) => {
+    const back = playing.clear()
+    endAllRecorded()
+    say(back ? clearedMessage('the loop') : 'Cleared the loop')
+  }
+
   // \\ asks first, and a clear can be taken back with Backspace.
   const askToClear = (playing: Looper, type: Key['eventType']) => {
     if (!playing.hasLoop && !playing.running) {
@@ -1200,9 +1227,7 @@ export default function App({
       'clear',
       CLEAR_QUESTION,
       () => {
-        const back = playing.clear()
-        endAllRecorded()
-        say(back ? clearedMessage('the loop') : 'Cleared the loop')
+        clearNow(playing)
       },
       type
     )
@@ -1303,17 +1328,46 @@ export default function App({
     setMuted(nextMuted)
   }
 
+  // The loop from last time, while it's offered, is one of them.
+  const pickLoop = (playing: Looper, index: number) => {
+    openLast()
+    endAllRecorded()
+    say(pickedLoopText(playing, playing.pickLoop(index)))
+  }
+
+  const copyLoop = (playing: Looper, to?: number) => {
+    openLast()
+    endAllRecorded()
+    say(copyLoopNow(playing, to))
+  }
+
+  // 1 to 4 pick a loop, or with Shift copy this one there, and 6 captures.
+  // Returns whether the key was one of them.
+  const numberKey = ({ char, shift }: { char: string; shift: boolean }) => {
+    const index = LOOP_DIGITS.indexOf(char)
+    if (index === -1 && char !== CAPTURE_KEY) {
+      return false
+    }
+
+    if (!looper) {
+      say(noLoopText())
+    } else if (index === -1) {
+      say(capturedText(looper.capture()))
+    } else if (shift) {
+      copyLoop(looper, index)
+    } else {
+      pickLoop(looper, index)
+    }
+
+    return true
+  }
+
   // The controller's buttons work the loop, as the keys do, and pick the
   // sound. In a jam they do while the piano is the app being played.
   const pressButton = useEffectEvent((button: JamButton) => {
     confirm.key(undefined)
     if (button === 'previous' || button === 'next') {
       nextSound(button === 'previous')
-      return
-    }
-
-    if (button === 'previousTrack' || button === 'nextTrack') {
-      say('tPiano has one loop: Up and Down change the sound')
       return
     }
 
@@ -1324,6 +1378,13 @@ export default function App({
 
     if (!looper) {
       say(noLoopText())
+      return
+    }
+
+    if (button === 'previousTrack' || button === 'nextTrack') {
+      openLast()
+      const from = looper.nextLoop ?? looper.loopIndex
+      pickLoop(looper, from + (button === 'nextTrack' ? 1 : -1))
       return
     }
 
@@ -1338,6 +1399,26 @@ export default function App({
 
     say(pressLoopButton(looper, button, { keepQuantize: onQuantizeChange }))
   })
+  // Undo held on a controller. Holding it is the asking.
+  const clearLoop = useEffectEvent(() => {
+    confirm.key(undefined)
+    if (!looper) {
+      say(noLoopText())
+    } else if (looper.hasLoop || looper.running) {
+      clearNow(looper)
+    } else {
+      say('There is no loop to clear')
+    }
+  })
+  // The track button held on a controller.
+  const copyToNext = useEffectEvent(() => {
+    confirm.key(undefined)
+    if (looper) {
+      copyLoop(looper)
+    } else {
+      say(noLoopText())
+    }
+  })
   const stopLoop = useEffectEvent(() => {
     if (looper?.running) {
       looper.stopKeepingTake()
@@ -1351,6 +1432,14 @@ export default function App({
         link: sync?.jam,
         button(button) {
           pressButton(button)
+        },
+        held: {
+          undo() {
+            clearLoop()
+          },
+          nextTrack() {
+            copyToNext()
+          },
         },
         stop() {
           stopLoop()
@@ -1459,6 +1548,10 @@ export default function App({
 
     if (action === 'snapLoop') {
       say(looper ? snapLoopNow(looper) : 'Nothing to snap yet')
+      return
+    }
+
+    if (numberKey(press)) {
       return
     }
 
