@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/gfargo/tPiano/compare/v0.37.0...v0.38.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* four loops, copying between them, and Capture MIDI ([#189](https://github.com/gfargo/tPiano/issues/189)) ([1d6bce2](https://github.com/gfargo/tPiano/commit/1d6bce2d6bed960d51f40e6409c1b4d8676c0f79))
+
 ## [0.37.0](https://github.com/gfargo/tPiano/compare/v0.36.1...v0.37.0) (2026-12-29)
 
 
