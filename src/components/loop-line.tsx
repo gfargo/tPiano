@@ -1,6 +1,7 @@
 import React from 'react'
 import { Text } from '@gfargo/tsoundkit/ink'
 import { actionKeyLabel } from '@gfargo/tsoundkit/keymap'
+import { loopPlaceText } from '@gfargo/tsoundkit/loop-text'
 import { barWait, barWaitChoices, type BarWait } from '@gfargo/tsoundkit/sync'
 import { firstFitting, textWidth } from '../fit.js'
 import { KEYS } from '../keys.js'
@@ -23,10 +24,10 @@ export type LoopView = {
   metronome: boolean
   quantize: Quantize
   /**
-  Which loop this is and which comes next, from 1, once there is more than
+  Which loop this is and which comes next, once there is more than
   one in use.
   */
-  loop?: { at: number; of: number; next?: number }
+  loop?: string
   /**
   In time with other apps, the wait for the grid's next bar, until the loop
   starts playing on it.
@@ -48,23 +49,9 @@ export const loopView = (looper: Looper): LoopView => {
     beat,
     metronome: looper.metronome,
     quantize: looper.quantize,
-    loop: loopPlace(looper),
+    loop: loopPlaceText(looper),
     wait: looper.barWait(),
   }
-}
-
-const loopPlace = (looper: Looper): LoopView['loop'] => {
-  const { loopCount, loopIndex, nextLoop } = looper
-  const usesOthers = Array.from({ length: loopCount }, (_, at) => at).some(
-    (at) => at !== loopIndex && !looper.isEmptyLoop(at)
-  )
-  return loopIndex === 0 && nextLoop === undefined && !usesOthers
-    ? undefined
-    : {
-        at: loopIndex + 1,
-        of: loopCount,
-        next: nextLoop === undefined ? undefined : nextLoop + 1,
-      }
 }
 
 const PROGRESS_WIDTH = 12
@@ -87,9 +74,8 @@ which loop it is when there are several, and the click and the grid when they ar
 const details = (view: LoopView): string[] => {
   // Another app's tempo can have a fraction.
   const parts = [`${Math.round(view.tempo)} bpm`]
-  if (view.loop) {
-    const { at, of, next } = view.loop
-    parts.push(`loop ${at}/${of}${next === undefined ? '' : ` → ${next}`}`)
+  if (view.loop !== undefined) {
+    parts.push(view.loop)
   }
 
   if (!view.metronome) {

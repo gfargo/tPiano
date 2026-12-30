@@ -1,6 +1,7 @@
 import type { Key } from 'ink'
 import { useState } from 'react'
 import { actionFor, actionKeyLabel } from '@gfargo/tsoundkit/keymap'
+import { loopName } from '@gfargo/tsoundkit/loop-text'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { cellWidth } from '@gfargo/tsoundkit/text'
 import type { NoteOutput } from './audio/output.js'
@@ -74,12 +75,14 @@ export const splitLastLoop = (
 
 /**
 The looper, when the output can stream a loop, with the loop from last time
-already open if there is one to open.
+already open if there is one to open. `beside` is one to keep in its place while
+the start is on an empty one, from --fresh.
 */
 export const makeLooper = (
   output: NoteOutput,
   settings: LoopSettings | undefined,
-  loop: KeptLoop | undefined
+  loop: KeptLoop | undefined,
+  beside?: KeptLoop
 ): Looper | undefined => {
   if (!output.loopEngine) {
     return undefined
@@ -88,6 +91,8 @@ export const makeLooper = (
   const looper = new Looper(output.loopEngine, { ...settings, loops: LOOPS })
   if (loop) {
     looper.open(loop)
+  } else if (beside) {
+    looper.openBeside(beside)
   }
 
   return looper
@@ -142,42 +147,24 @@ export const useLoopOffer = ({
       return
     }
 
-    const { slot = 0, others = [], ...last } = offered
-    const full = new Set([slot, ...others.map((other) => other.slot)])
-    const empty = Array.from({ length: looper.loopCount }, (_, at) => at).find(
-      (at) => !full.has(at)
-    )
-    if (empty === undefined) {
-      looper.open(offered, { keepTempo: true })
-      const clear = actionKeyLabel(KEYS, 'clear', { first: true })
+    // The others stay where they are, and what is played goes into one of
+    // its own.
+    if (looper.openBeside(offered)) {
+      const last = (offered.slot ?? 0) + 1
       say(
-        `All ${looper.loopCount} loops have notes, so your last one is open: ${clear} twice clears it`
+        `Starting fresh on ${loopName(looper).toLowerCase()}. Your last loop is loop ${last}`
       )
-      if (missing !== undefined) {
-        problem(missing)
-      }
-
       return
     }
 
-    // The others stay where they are, and what is played goes into one of
-    // its own.
-    looper.open(
-      {
-        tempo: last.tempo,
-        quantize: looper.quantize,
-        click: looper.metronome,
-        beatsPerBar: looper.beatsPerBar,
-        loopTicks: 0,
-        layers: [],
-        slot: empty,
-        others: [...others, { ...last, slot }],
-      },
-      { keepTempo: true }
-    )
+    looper.open(offered, { keepTempo: true })
+    const clear = actionKeyLabel(KEYS, 'clear', { first: true })
     say(
-      `Starting fresh on loop ${empty + 1}. Your last loop is loop ${slot + 1}`
+      `All ${looper.loopCount} loops have notes, so your last one is open: ${clear} twice clears it`
     )
+    if (missing !== undefined) {
+      problem(missing)
+    }
   }
 
   /**

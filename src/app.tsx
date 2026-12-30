@@ -229,6 +229,11 @@ export type AppProps = {
   */
   readonly lastLoop?: KeptLoop
   /**
+  The loop from last time when it isn't offered, from --fresh: it stays in its
+  place, and the start is on an empty one.
+  */
+  readonly besideLoop?: KeptLoop
+  /**
   Open `lastLoop` straight away, from --last-loop.
   */
   readonly openLastLoop?: boolean
@@ -391,6 +396,7 @@ export default function App({
   onRollChange,
   onQuantizeChange,
   lastLoop,
+  besideLoop,
   openLastLoop,
   loopSets = noSets,
   loopSetsMissing,
@@ -459,7 +465,7 @@ export default function App({
   const [, redraw] = useReducer((count: number) => count + 1, 0)
 
   const looper = useMemo(
-    () => makeLooper(output, loopSettings, opened),
+    () => makeLooper(output, loopSettings, opened, besideLoop),
     // The settings only matter when the looper is made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [output]

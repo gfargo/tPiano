@@ -431,7 +431,7 @@ const sampleProblem =
 
 // The loop kept from last time, with the tempo, grid and click typed now
 // in place of its own.
-const kept = cli.flags.fresh ? {} : readLoop(loopFile)
+const kept = readLoop(loopFile)
 const lastLoop: KeptLoop | undefined = kept.loop && {
   ...kept.loop,
   ...(cli.flags.tempo !== undefined && { tempo: options.tempo }),
@@ -697,7 +697,8 @@ Keep a sample set picked with I, and how it plays, as the sound.
       sampled={sampled}
       sampleDirectory={slicesFolder}
       audioWorker={audioWorker}
-      lastLoop={lastLoop}
+      lastLoop={cli.flags.fresh ? undefined : lastLoop}
+      besideLoop={cli.flags.fresh ? lastLoop : undefined}
       openLastLoop={openLastLoop}
       loopSets={lastLoopSets.sets}
       loopSetsMissing={lastLoopSets.missing}
