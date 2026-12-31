@@ -234,10 +234,23 @@ test("the controller's buttons work the loop and pick the sound", async (t) => {
   press('scene launch')
   t.is(looper?.state, 'playing')
   const { metronome, quantize } = looper!
+  const played = looper!.notes().map(({ tick }) => tick)
   press('metronome')
   t.is(looper?.metronome, !metronome)
+  // It snaps what is recorded and leaves the grid, and Undo puts it back
+  // before it takes back a layer.
   press('quantise')
-  t.not(looper?.quantize, quantize)
+  t.is(looper?.quantize, quantize)
+  t.true(looper!.notes().every(({ tick }) => tick % 120 === 0))
+  t.notDeepEqual(
+    looper!.notes().map(({ tick }) => tick),
+    played
+  )
+  press('undo')
+  t.deepEqual(
+    looper!.notes().map(({ tick }) => tick),
+    played
+  )
   press('stop solo mute')
   t.true(await eventually(() => lastFrame()?.includes('muted')))
   press('stop solo mute')

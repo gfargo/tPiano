@@ -1,5 +1,6 @@
 import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
+import { SNAP_GRID } from '@gfargo/tsoundkit/looper'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
 import { capturedText } from '@gfargo/tsoundkit/loop-text'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
@@ -82,6 +83,74 @@ export const snapLoopNow = (looper: Looper): string => {
       return 'Nothing to snap yet'
     }
   }
+}
+
+const gridText = (quantize: Quantize): string =>
+  quantize === 'off' ? 'Snap off' : `Snap to ${quantize} notes`
+
+/**
+Keep the grid moved on to, and add what went wrong when it couldn't be kept.
+*/
+const keepGrid = (
+  text: string,
+  quantize: Quantize,
+  keepQuantize: LoopKeyOptions['keepQuantize']
+): string => {
+  const problem = keepQuantize?.(quantize)
+  return problem === undefined ? text : `${text}. ${problem}`
+}
+
+/**
+Quantise on a controller: it snaps the notes in the loop. Before there are any
+it moves on to the next grid, as 8 does.
+*/
+const pressQuantize = (
+  looper: Looper,
+  keepQuantize: LoopKeyOptions['keepQuantize']
+): string => {
+  const pressed = looper.pressQuantize()
+  switch (pressed.result) {
+    case 'snapped': {
+      const undo = looper.undoNotes > 0 ? '; Undo puts them back' : ''
+      return `Snapped ${notesText(pressed.moved)} to ${pressed.quantize}${undo}`
+    }
+
+    case 'grid': {
+      return keepGrid(
+        gridText(pressed.quantize),
+        pressed.quantize,
+        keepQuantize
+      )
+    }
+
+    case 'on-grid': {
+      const grid = looper.quantize === 'off' ? SNAP_GRID : looper.quantize
+      return `Every note is on the ${grid} grid already: hold Quantise for the next grid`
+    }
+
+    case 'grid-off':
+    case 'no-loop': {
+      return 'Nothing to snap yet'
+    }
+  }
+}
+
+/**
+Quantise held on a controller: the next grid. Straight after a snap the loop
+is snapped to that one instead.
+*/
+export const holdQuantize = (
+  looper: Looper,
+  keepQuantize?: LoopKeyOptions['keepQuantize']
+): string => {
+  const { quantize, moved } = looper.holdQuantize()
+  const text =
+    moved === undefined
+      ? gridText(quantize)
+      : quantize === 'off'
+        ? 'Snap off: the notes are back where you played them'
+        : `Snapped ${notesText(moved)} to ${quantize}`
+  return keepGrid(text, quantize, keepQuantize)
 }
 
 /**
@@ -174,6 +243,11 @@ export const pressLoopButton = (
     }
 
     case 'undo': {
+      const unsnapped = looper.undoSnap()
+      if (unsnapped !== undefined) {
+        return `Put ${notesText(unsnapped)} back where you played ${unsnapped === 1 ? 'it' : 'them'}`
+      }
+
       const problem = actOnLoop(looper, 'takeBackLayer', {
         ...options,
         bigStep: false,
@@ -198,8 +272,11 @@ export const pressLoopButton = (
       return capturedText(looper.capture())
     }
 
-    case 'click':
     case 'quantize': {
+      return pressQuantize(looper, options.keepQuantize)
+    }
+
+    case 'click': {
       return actOnLoop(looper, button, { ...options, bigStep: false })
     }
   }
@@ -277,9 +354,7 @@ export const actOnLoop = (
 
     case 'quantize': {
       const quantize = looper.cycleQuantize()
-      const text = quantize === 'off' ? 'Snap off' : `Snap to ${quantize} notes`
-      const problem = keepQuantize?.(quantize)
-      return problem === undefined ? text : `${text}. ${problem}`
+      return keepGrid(gridText(quantize), quantize, keepQuantize)
     }
 
     case 'clear':

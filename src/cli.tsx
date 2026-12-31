@@ -122,10 +122,10 @@ const helpText = (): string =>
     --midi         Which MIDI keyboards play the piano: auto (default: every
                    one plugged in, now or later), off, or part of a
                    device's name, such as --midi keystep. Drum pads stay
-                   out of it unless named: --midi auto:keys+pads. In a
-                   jam, auto:active plays it only while it's the app
-                   picked with the device or track buttons, and
-                   auto:active+active-knobs its knobs too
+                   out of it unless named: --midi auto:keys+pads. In a jam
+                   (--sync) it plays only while it's the app picked with the
+                   device or track buttons, as auto:active+active-knobs does;
+                   auto:all plays it always
     --no-fx        Don't send to tFx (sends only while tFx is running;
                    --output none still sends, but --calibrate clicks never do)
     --output       Sound output to use: pacat, aplay, sox, ffplay, afplay, ...,
