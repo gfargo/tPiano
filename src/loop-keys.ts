@@ -149,7 +149,9 @@ export const holdQuantize = (
       ? gridText(quantize)
       : quantize === 'off'
         ? 'Snap off: the notes are back where you played them'
-        : `Snapped ${notesText(moved)} to ${quantize}`
+        : moved === 0
+          ? `Every note is on the ${quantize} grid already`
+          : `Snapped ${notesText(moved)} to ${quantize}`
   return keepGrid(text, quantize, keepQuantize)
 }
 
