@@ -132,7 +132,12 @@ import {
   worksPedal,
 } from './key-handling.js'
 import { useNoteEditing } from './note-editing.js'
-import { actOnLoop, pressLoopButton, snapLoopNow } from './loop-keys.js'
+import {
+  holdQuantize,
+  actOnLoop,
+  pressLoopButton,
+  snapLoopNow,
+} from './loop-keys.js'
 import {
   otherSoundsText,
   playingSet,
@@ -1448,6 +1453,11 @@ export default function App({
       say(noLoopText())
     }
   })
+  // Quantise held on a controller.
+  const nextGrid = useEffectEvent(() => {
+    confirm.key(undefined)
+    say(looper ? holdQuantize(looper, onQuantizeChange) : noLoopText())
+  })
   const stopLoop = useEffectEvent(() => {
     if (looper?.running) {
       looper.stopKeepingTake()
@@ -1469,6 +1479,9 @@ export default function App({
           },
           nextTrack() {
             copyToNext()
+          },
+          quantize() {
+            nextGrid()
           },
         },
         stop() {
