@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/gfargo/tPiano/compare/v0.42.1...v0.43.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* eight more sounds, and note editing for several notes at once ([#202](https://github.com/gfargo/tPiano/issues/202)) ([8e8fbe8](https://github.com/gfargo/tPiano/commit/8e8fbe8299e1cd62f77af5781906c469efa5e616))
+
 ## [0.42.1](https://github.com/gfargo/tPiano/compare/v0.42.0...v0.42.1) (2027-01-01)
 
 
