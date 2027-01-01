@@ -180,22 +180,22 @@ Copy a loop to try something: add to the copy or take notes back, and the first 
 
 #### Editing notes
 
-`7` picks out one of the loop's notes on the piano roll, and the last line shows the keys. In a window with room for only one of them, the roll takes the keyboard's place. It works while the loop plays, and you hear each change on the next pass. Stopped, you hear each note as you pick it.
+`Ctrl+E`, or `7`, picks out one of the loop's notes on the piano roll, and the last line shows the keys. In a window with room for only one of them, the roll takes the keyboard's place. It works while the loop plays, and you hear each change on the next pass. Stopped, you hear each note as you pick it.
 
-What you do is done to every note picked. To transpose the loop, press `7`, `Tab`, then `↑` or `↓`. Picked notes move together and keep their timing, and transposing stops for all of them when one reaches the end of the keys, so chords keep their shape. In a long loop the roll shows the bars around the notes you picked.
+What you do is done to every note picked. To transpose the loop, press `Ctrl+E`, `Tab`, then `↑` or `↓`. Picked notes move together and keep their timing, and transposing stops for all of them when one reaches the end of the keys, so chords keep their shape. In a long loop the roll shows the bars around the notes you picked.
 
-| Key               | What it does                                                        |
-| ----------------- | ------------------------------------------------------------------- |
-| `←` `→`           | Pick the note before or after. With `Shift`, pick more              |
-| `Tab`             | Pick every note, or go back to one                                  |
-| `↑` `↓`           | Transpose by a semitone (`Shift`: an octave)                        |
-| `,` `.`           | Earlier or later, by the grid `8` picks, or a sixteenth without     |
-| `[` `]`           | Shorter or longer, by the same step                                 |
-| `{` `}`           | Softer or louder                                                    |
-| `I`               | Copy to just after, with the copy picked, so `I` again adds another |
-| `Delete`          | Take out                                                            |
-| `U` / `Y`         | Undo / redo, all the notes of a change at once                      |
-| `7`, `Esc`, Enter | Done                                                                |
+| Key                    | What it does                                                        |
+| ---------------------- | ------------------------------------------------------------------- |
+| `←` `→`                | Pick the note before or after. With `Shift`, pick more              |
+| `Tab`                  | Pick every note, or go back to one                                  |
+| `↑` `↓`                | Transpose by a semitone (`Shift`: an octave)                        |
+| `,` `.`                | Earlier or later, by the grid `8` picks, or a sixteenth without     |
+| `[` `]`                | Shorter or longer, by the same step                                 |
+| `{` `}`                | Softer or louder                                                    |
+| `I`                    | Copy to just after, with the copy picked, so `I` again adds another |
+| `Delete`               | Take out                                                            |
+| `U` / `Y`              | Undo / redo, all the notes of a change at once                      |
+| `Ctrl+E`, `Esc`, Enter | Done                                                                |
 
 The other note keys and `Space` do what they always do.
 

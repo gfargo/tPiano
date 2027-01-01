@@ -155,7 +155,7 @@ test('the help writes the shared keys as before', (t) => {
     'Delete',
     '\\',
     '1–4  6',
-    '7',
+    'Ctrl+E',
     '- =  0',
     '5  9',
     '8  *',
