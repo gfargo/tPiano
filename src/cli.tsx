@@ -3,6 +3,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { clearImmediate, setImmediate } from 'node:timers'
 import { fileURLToPath } from 'node:url'
+import { claimCopy, copyFile } from '@gfargo/tsoundkit/copies'
 import { saveProblems } from '@gfargo/tsoundkit/autosave'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -440,9 +441,13 @@ const sampleProblem =
     ? unplayableSet
     : `${pianoInstead}, so tPiano plays the piano. \` picks a set`
 
+// A second tPiano goes by a name of its own, and keeps its own loop.
+await claimCopy(SYNC_APP)
+
 // The loop kept from last time, with the tempo, grid and click typed now
 // in place of its own.
-const kept = readLoop(loopFile)
+const keptFile = copyFile(SYNC_APP, loopFile)
+const kept = readLoop(keptFile)
 const lastLoop: KeptLoop | undefined = kept.loop && {
   ...kept.loop,
   ...(cli.flags.tempo !== undefined && { tempo: options.tempo }),
@@ -626,9 +631,9 @@ Put a problem first.
     first(lastLoopProblem)
   }
 
-  // Only one tPiano keeps the loop at a time, so two don't write over each
-  // other's.
-  const loopLock = lockLoop(loopFile)
+  // Each tPiano has a file of its own. This is for when it couldn't tell that
+  // another is open, so that two don't write over each other's loop.
+  const loopLock = lockLoop(keptFile)
   if (loopLock.held) {
     process.once('exit', loopLock.release)
   } else {
@@ -718,7 +723,7 @@ Keep a sample set picked with I, and how it plays, as the sound.
           ? (looper, report) => {
               const keeper = keepLoop({
                 looper,
-                file: loopFile,
+                file: keptFile,
                 saved: kept.text,
                 broken: kept.broken,
                 ...saveProblems(
