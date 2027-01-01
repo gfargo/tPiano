@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { settingsPath } from '@gfargo/tsoundkit/settings'
+import { SOUNDS } from '../audio/sounds.js'
 import {
   APP,
   DEFAULT_OPTIONS,
@@ -270,10 +271,10 @@ test('a sound tPiano does not have is skipped in the file, and stops --sound', (
   const fromFile = resolveOptions({ flags: {}, file })
   t.is(fromFile.options.sound, 'piano')
   t.deepEqual(fromFile.fileProblems, [
-    `"sound" in ${file} must be one of: piano, grand-piano, electric-piano, organ, pad, sampled, so it was skipped`,
+    `"sound" in ${file} must be one of: ${SOUNDS.join(', ')}, so it was skipped`,
   ])
   t.deepEqual(resolveOptions({ flags: { sound: 'harp' }, file }).flagProblems, [
-    '--sound must be one of: piano, grand-piano, electric-piano, organ, pad, sampled',
+    `--sound must be one of: ${SOUNDS.join(', ')}`,
   ])
   remove()
 })

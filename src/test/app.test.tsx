@@ -5,7 +5,7 @@ import { delay, eventually, kittyKey, resize } from '@gfargo/tsoundkit/testing'
 import { MIN_COLUMNS, MIN_ROWS } from '../app.js'
 import { helpSections } from '../keys.js'
 import { SilentOutput } from '../audio/output.js'
-import { type SoundName } from '../audio/sounds.js'
+import { SOUND_LABELS, SOUNDS, type SoundName } from '../audio/sounds.js'
 import {
   LAST_LOOP,
   fakeLoopEngine,
@@ -443,32 +443,28 @@ test('V moves on through the sounds, shows which and keeps the choice', async (t
   t.true(await eventually(() => sounds.includes('piano')))
   const header = () => lastFrame()?.split('\n', 2)[1] ?? ''
   t.false(header().includes('organ'))
-  stdin.write(kittyKey('v')) // V down
-  t.true(await eventually(() => header().includes('octave 4  grand piano')))
-  stdin.write(kittyKey('v', 'release')) // V up
-  stdin.write(kittyKey('v')) // V down
-  t.true(await eventually(() => header().includes('octave 4  electric piano')))
-  t.true(lastFrame()?.includes('Sound: electric piano'))
-  stdin.write(kittyKey('v', 'release')) // V up
-  stdin.write(kittyKey('v')) // V down
-  t.true(await eventually(() => header().includes('octave 4  organ')))
-  stdin.write(kittyKey('v', 'release')) // V up
-  stdin.write(kittyKey('v')) // V down
-  t.true(await eventually(() => header().includes('octave 4  pad')))
+  const others = SOUNDS.filter(
+    (sound) => sound !== 'piano' && sound !== 'sampled'
+  )
+  for (const sound of others) {
+    const name = SOUND_LABELS[sound]
+    stdin.write(kittyKey('v')) // V down
+    // One at a time: each key waits for the last to have been acted on.
+    // eslint-disable-next-line no-await-in-loop
+    t.true(await eventually(() => header().includes(`octave 4  ${name}`)))
+    t.true(lastFrame()?.includes(`Sound: ${name}`))
+    if (sound !== 'pad') {
+      stdin.write(kittyKey('v', 'release')) // V up
+    }
+  }
+
   t.true(lastFrame()?.includes("Sound: pad. Couldn't save it"))
   stdin.write(kittyKey('v', 'release')) // V up
   stdin.write(kittyKey('v')) // V down: round to the piano
   t.true(await eventually(() => lastFrame()?.includes('Sound: piano')))
   t.false(header().includes('pad'))
-  t.deepEqual(kept, ['grand-piano', 'electric-piano', 'organ', 'pad', 'piano'])
-  t.deepEqual(sounds, [
-    'piano',
-    'grand-piano',
-    'electric-piano',
-    'organ',
-    'pad',
-    'piano',
-  ])
+  t.deepEqual(kept, [...others, 'piano'])
+  t.deepEqual(sounds, ['piano', ...others, 'piano'])
   unmount()
 })
 
@@ -490,11 +486,11 @@ test('Shift+V goes back through the sounds the way V goes on', async (t) => {
   t.true(lastFrame()?.includes('Sound: pad'))
   stdin.write(kittyKey('v', 'release', { shift: true })) // Shift+V up
   stdin.write(kittyKey('v', 'press', { shift: true }))
-  t.true(await eventually(() => header().includes('octave 4  organ')))
+  t.true(await eventually(() => header().includes('octave 4  strings')))
   stdin.write(kittyKey('v', 'release', { shift: true }))
   stdin.write(kittyKey('v')) // V down: on again
   t.true(await eventually(() => header().includes('octave 4  pad')))
-  t.deepEqual(kept, ['pad', 'organ', 'pad'])
+  t.deepEqual(kept, ['pad', 'strings', 'pad'])
   unmount()
 })
 

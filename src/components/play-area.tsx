@@ -195,9 +195,7 @@ function Roll({
   plainVelocity,
 }: RollProps) {
   const drawn = looper.hasLoop ? looper.drawnNotes() : []
-  const notes = editor?.active
-    ? drawn.map((note) => ({ ...note, picked: editor.isPicked(note) }))
-    : drawn
+  const notes = editor?.markPicked(drawn) ?? drawn
   return (
     <PianoRoll
       notes={notes}

@@ -246,7 +246,7 @@ export const helpGroups = (
       },
       {
         keys: NOTE_EDIT_KEY,
-        text: "edit the loop's notes, with the keys the last line shows",
+        text: "edit the loop's notes: move, transpose, copy",
       },
       {
         keys: [['tempoDown', 'tempoUp'], ['tapTempo']],

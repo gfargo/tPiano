@@ -16,7 +16,13 @@ const HEAR_SECONDS = 0.35
 /**
 Keys that act once however long they are held.
 */
-const ONCE: ReadonlySet<string> = new Set(['backspace', 'escape', 'return'])
+const ONCE: ReadonlySet<string> = new Set([
+  'backspace',
+  'escape',
+  'return',
+  'tab',
+  'i',
+])
 
 export type NoteEditing = {
   /**
@@ -32,7 +38,7 @@ export type NoteEditing = {
 }
 
 /**
-Editing the loop's notes one at a time. `said` hears what there is to tell the
+Editing the loop's notes, one or several at once. `said` hears what there is to tell the
 player after each key the editor takes.
 */
 export const useNoteEditing = (
@@ -70,7 +76,7 @@ export const useNoteEditing = (
     }
 
     const press = normalizeKey(input, key)
-    if (key.eventType === 'repeat' && ONCE.has(press.name ?? '')) {
+    if (key.eventType === 'repeat' && ONCE.has(press.name ?? press.char)) {
       return true
     }
 
