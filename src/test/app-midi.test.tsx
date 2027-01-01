@@ -467,3 +467,37 @@ test('the header names it, plugged in or out while playing', async (t) => {
   t.true(lastFrame()?.includes('KeyStep 37 unplugged'))
   unmount()
 })
+
+test('holding Loop makes the loop twice as long, and a take ends at once', async (t) => {
+  const engine = fakeLoopEngine()
+  const { output } = recordingOutput('stream', engine)
+  let looper: Looper | undefined
+  const { strike, letGo, press, hold, lastFrame, unmount } = await start({
+    output,
+    keepLoop(made) {
+      looper = made
+      return () => undefined
+    },
+  })
+  press('record')
+  engine.advance(9600)
+  strike(60)
+  engine.advance(2400)
+  letGo(60)
+  engine.advance(9600)
+  await hold('loop', 1000)
+  t.is(looper?.state, 'playing', 'the first take ended as Loop went down')
+  const { bars } = looper!
+  t.is(looper?.notes().length, 1)
+  await hold('loop', 1000)
+  t.is(looper?.bars, bars * 2)
+  t.is(looper?.notes().length, 2)
+  t.true(
+    await eventually(() => lastFrame()?.includes('the second half a copy'))
+  )
+  press('undo')
+  t.is(looper?.bars, bars)
+  t.is(looper?.notes().length, 1)
+  t.true(await eventually(() => lastFrame()?.includes('again')))
+  unmount()
+})

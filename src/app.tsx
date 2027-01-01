@@ -37,6 +37,7 @@ import { playKey } from '@gfargo/tsoundkit/scales'
 import {
   capturedText,
   copyLoopNow,
+  doubleLoopNow,
   pickedLoopText,
 } from '@gfargo/tsoundkit/loop-text'
 import type { MidiInput, MidiInputEvent } from '@gfargo/tsoundkit/midi-input'
@@ -1390,12 +1391,27 @@ export default function App({
     say(copyLoopNow(playing, to))
   }
 
+  // Make the loop twice as long. `undo` is what takes it back.
+  const doubleLoop = (undo?: string) => {
+    openLast()
+    endAllRecorded()
+    say(looper ? doubleLoopNow(looper, undo) : noLoopText())
+  }
+
   // 1 to 4 pick a loop, or with Shift copy this one there, 6 captures and 7
-  // edits the notes.
+  // edits the notes, or with Shift doubles the loop.
   // Returns whether the key was one of them.
   const numberKey = ({ char, shift }: { char: string; shift: boolean }) => {
     if (char === NOTE_EDIT_KEY) {
-      editNotes()
+      if (shift) {
+        // Held down it types a stream of them: that doubles once.
+        tapFilter.tap('double', () => {
+          doubleLoop()
+        })
+      } else {
+        editNotes()
+      }
+
       return true
     }
 
@@ -1479,6 +1495,11 @@ export default function App({
       say(noLoopText())
     }
   })
+  // Loop held on a controller.
+  const doubleHeld = useEffectEvent(() => {
+    confirm.key(undefined)
+    doubleLoop('Undo')
+  })
   // Quantise held on a controller.
   const nextGrid = useEffectEvent(() => {
     confirm.key(undefined)
@@ -1508,6 +1529,14 @@ export default function App({
           },
           quantize() {
             nextGrid()
+          },
+          // While a take is recorded, Loop ends it as it goes down.
+          get loop() {
+            return looper?.recordingNow
+              ? undefined
+              : () => {
+                  doubleHeld()
+                }
           },
         },
         stop() {
