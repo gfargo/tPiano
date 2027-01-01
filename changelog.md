@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.1](https://github.com/gfargo/tPiano/compare/v0.42.0...v0.42.1) (2027-01-01)
+
+
+### 🐞 Bug Fixes
+
+* draw from the top, and tell tFx this app's fader ([#200](https://github.com/gfargo/tPiano/issues/200)) ([ce548e7](https://github.com/gfargo/tPiano/commit/ce548e7c5f2f626b85179621b84116468a82c6c1))
+
 ## [0.42.0](https://github.com/gfargo/tPiano/compare/v0.41.0...v0.42.0) (2027-01-01)
 
 
