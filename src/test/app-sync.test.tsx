@@ -48,7 +48,7 @@ test.serial(
     t.true(await shows(lastFrame, '110 bpm'))
     link.changeTempo(125, 'tdrums')
     t.true(await shows(lastFrame, '125 bpm'))
-    t.true(lastFrame()?.includes('tdrums set the tempo to 125 BPM'))
+    t.true(lastFrame()?.includes('tDrums set the tempo to 125 BPM'))
     t.deepEqual(link.tempos, [])
     stdin.write('=')
     t.true(await shows(lastFrame, '126 bpm'))
