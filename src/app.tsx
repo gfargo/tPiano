@@ -99,7 +99,13 @@ import {
 } from './notes.js'
 import { BUILT_IN_PIANO, type PianoSamples } from './export.js'
 import { helpFor } from './help.js'
-import { CAPTURE_KEY, KEYS, LOOP_ACTIONS, LOOP_DIGITS } from './keys.js'
+import {
+  CAPTURE_KEY,
+  EDIT_KEY,
+  KEYS,
+  LOOP_ACTIONS,
+  LOOP_DIGITS,
+} from './keys.js'
 import { keyLabel, midiKeyboardNotes, notesInReach, placeOf } from './layout.js'
 import { useControllerShow } from './lights.js'
 import { saveLoop, saveTake } from './save.js'
@@ -1356,6 +1362,21 @@ export default function App({
     redraw()
   }
 
+  // Undo (u) or redo (y) an edit, while notes are edited.
+  const editWith = (char: 'u' | 'y'): boolean => {
+    if (!editor?.active) {
+      return false
+    }
+
+    const result = editor.press({ char })
+    if (result !== 'other' && result.say !== undefined) {
+      say(result.say)
+    }
+
+    redraw()
+    return true
+  }
+
   // The loop from last time, while it's offered, is one of them.
   const pickLoop = (playing: Looper, index: number) => {
     openLast()
@@ -1419,6 +1440,11 @@ export default function App({
       openLast()
       const from = looper.nextLoop ?? looper.loopIndex
       pickLoop(looper, from + (button === 'nextTrack' ? 1 : -1))
+      return
+    }
+
+    // While notes are edited, Undo takes back an edit.
+    if (button === 'undo' && editWith('u')) {
       return
     }
 
@@ -1649,6 +1675,32 @@ export default function App({
     }
   }
 
+  // Ctrl+E edits the loop's notes, or stops, and while it does Ctrl+Y brings
+  // back an edit. Returns whether the key was one of them.
+  const editingControl = (
+    character: string,
+    key: Key,
+    action: ReturnType<typeof actionFor>
+  ): boolean => {
+    if (key.eventType === 'release' || samplePicker.isOpen()) {
+      return false
+    }
+
+    if (action === 'bringBack') {
+      return editWith('y')
+    }
+
+    if (!key.ctrl || character.toLowerCase() !== EDIT_KEY) {
+      return false
+    }
+
+    if (key.eventType !== 'repeat') {
+      editNotes()
+    }
+
+    return true
+  }
+
   useInput((input, key) => {
     for (const [character, characterKey] of splitKeys(input, key)) {
       // Behind the too-small screen only Ctrl+C, Ctrl+Z, Esc and releases
@@ -1692,7 +1744,8 @@ export default function App({
         }
       } else if (
         !offerKey(character, characterKey) &&
-        !editKey(character, characterKey)
+        !editKey(character, characterKey) &&
+        !editingControl(character, characterKey, action)
       ) {
         handleKey(character, characterKey)
       }

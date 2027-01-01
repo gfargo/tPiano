@@ -20,6 +20,12 @@ import {
 } from './layout.js'
 
 /**
+The key, with Ctrl, that edits notes on the piano roll, as in every app that
+has one. 7 does as well.
+*/
+export const EDIT_KEY = 'e'
+
+/**
 The places of the white and the black note keys, by the QWERTY key there.
 */
 const WHITE_PLACES = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'"]
@@ -131,7 +137,7 @@ export const appKeys = (
       label: 'Keep what you just played',
     },
     editNotes: {
-      keys: [{ char: NOTE_EDIT_KEY }],
+      keys: [{ char: EDIT_KEY, ctrl: true }, { char: NOTE_EDIT_KEY }],
       label: "Edit the loop's notes",
     },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
@@ -245,8 +251,8 @@ export const helpGroups = (
         text: 'pick a loop (Shift: copy to it), keep what you played',
       },
       {
-        keys: NOTE_EDIT_KEY,
-        text: "edit the loop's notes, with the keys the last line shows",
+        keys: 'Ctrl+E',
+        text: "edit the loop's notes: move, transpose, copy",
       },
       {
         keys: [['tempoDown', 'tempoUp'], ['tapTempo']],

@@ -101,7 +101,9 @@ const helpText = (): string =>
                    or off (default auto: beside the keyboard in a wide
                    window, below it in a tall one, the loop's lanes in a
                    small one). R changes it and keeps your choice.
-    --sound        What the keys play: piano, grand-piano, electric-piano, organ,
+    --sound        What the keys play: piano, grand-piano, felt-piano,
+                   honky-tonk, electric-piano, reed-piano, clavinet,
+                   harpsichord, vibraphone, music-box, organ, strings,
                    pad or sampled (default piano). V changes it and keeps
                    your choice. The other sounds need a player that streams audio.
     --slices       Play a sample set saved in tSampler, by its name (the
@@ -231,8 +233,9 @@ ${keyRow(`${keysOf('click', ', ')} / ${keysOf('quantize', ', ')}`, 'loop click o
     C                           record a take from your first note; C again
                                 saves it as MIDI (tpiano-take.mid, never over
                                 an existing file), and so does quitting
-    V / Shift+V                 next / previous sound: piano, grand piano,
-                                electric piano, organ, pad and a sample set picked with ${keysOf('sampleSets')}
+    V / Shift+V                 next / previous sound: pianos, electric
+                                pianos, plucked and struck ones, organ,
+                                strings, pad and a sample set picked with ${keysOf('sampleSets')}
 ${keyRow(keysOf('sampleSets', ', '), 'play a sample set from tSampler')}
 ${keyRow(keysOf('exportMidi', ', '), 'save the loop as MIDI and WAV files')}
                                 (tpiano-loop.mid and .wav, never over an

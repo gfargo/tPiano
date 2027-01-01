@@ -222,6 +222,8 @@ test('a loop recorded on two sounds saves each on its own channel', async (t) =>
     stdin.write(kittyKey('a')) // A down, on the organ
     engine.advance(4800)
     stdin.write(kittyKey('a', 'release')) // A up
+    stdin.write(kittyKey('v')) // V down: the strings
+    stdin.write(kittyKey('v', 'release')) // V up
     stdin.write(kittyKey('v')) // V down: the pad
     t.true(await eventually(() => lastFrame()?.includes('pad')))
     stdin.write(kittyKey('v', 'release')) // V up
@@ -361,8 +363,12 @@ test('a take keeps the sound each note was played on', async (t) => {
     t.true(await eventually(() => lastFrame()?.includes('● take')))
     time.now = 500
     stdin.write(kittyKey('a', 'release')) // A up
-    stdin.write(kittyKey('v')) // V down: the grand piano
-    stdin.write(kittyKey('v', 'release')) // V up
+    // The grand, felt and honky-tonk pianos come first.
+    for (let press = 0; press < 3; press++) {
+      stdin.write(kittyKey('v')) // V down
+      stdin.write(kittyKey('v', 'release')) // V up
+    }
+
     stdin.write(kittyKey('v')) // V down: the electric piano
     t.true(await eventually(() => lastFrame()?.includes('electric piano')))
     stdin.write(kittyKey('v', 'release')) // V up

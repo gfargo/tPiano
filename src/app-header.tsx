@@ -114,6 +114,10 @@ const SHORT_LABELS: Record<SoundName, string> = {
   ...SOUND_LABELS,
   'grand-piano': 'grand',
   'electric-piano': 'e-piano',
+  'felt-piano': 'felt',
+  'reed-piano': 'reed',
+  harpsichord: 'harpsi',
+  vibraphone: 'vibes',
 }
 
 type HeaderOptions = {

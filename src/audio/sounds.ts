@@ -1,25 +1,43 @@
-import { grandPiano } from './grand.js'
+import { FELT_PIANO, grandPiano, HONKY_TONK } from './grand.js'
+import {
+  clavinet,
+  harpsichord,
+  musicBox,
+  reedPiano,
+  vibraphone,
+} from './struck.js'
 
 /**
-The sounds tPiano plays besides its piano: a grand piano (grand.ts), and an
-electric piano, an organ and a pad after tBand's Glass Keys, Organ and Warm
-Pad. tBand plays its synths live, voice by voice; tPiano's mixer plays
-rendered notes, so each note here is rendered once, the first time it is
-played, and kept, as the piano's are.
+The sounds tPiano plays besides its piano: a grand piano, a felt and a
+honky-tonk one (grand.ts), struck and plucked ones (struck.ts), and an electric
+piano, an organ, strings and a pad. The electric piano, organ and pad are made
+after tBand's Glass Keys, Organ and Warm Pad. tBand plays its synths live,
+voice by voice; tPiano's mixer plays rendered notes, so each note here is
+rendered once, the first time it is played, and kept, as the piano's are.
 
-The grand and the electric piano die away on their own, like the piano. The
-organ and the pad sound for as long as they are held: each note is an attack,
-then a stretch the mixer repeats until the note is let go. Every partial makes
-a whole number of turns in that stretch, so it repeats without a seam.
+Most die away on their own, like the piano. The organ, the strings and the pad
+sound for as long as they are held: each note is an attack, then a stretch the
+mixer repeats until the note is let go. Every partial makes a whole number of
+turns in that stretch, so it repeats without a seam.
 
 `sampled` plays a sample set saved in tSampler, which the player picks.
+
+V goes through them in this order, which keeps like next to like.
 */
 
 export const SOUNDS = [
   'piano',
   'grand-piano',
+  'felt-piano',
+  'honky-tonk',
   'electric-piano',
+  'reed-piano',
+  'clavinet',
+  'harpsichord',
+  'vibraphone',
+  'music-box',
   'organ',
+  'strings',
   'pad',
   'sampled',
 ] as const
@@ -35,8 +53,16 @@ What the header and messages call each sound.
 export const SOUND_LABELS: Record<SoundName, string> = {
   piano: 'piano',
   'grand-piano': 'grand piano',
+  'felt-piano': 'felt piano',
+  'honky-tonk': 'honky-tonk',
   'electric-piano': 'electric piano',
+  'reed-piano': 'reed piano',
+  clavinet: 'clavinet',
+  harpsichord: 'harpsichord',
+  vibraphone: 'vibraphone',
+  'music-box': 'music box',
   organ: 'organ',
+  strings: 'strings',
   pad: 'pad',
   sampled: 'sampled',
 }
@@ -47,8 +73,16 @@ The General MIDI program a loop is saved with for each sound.
 export const SOUND_PROGRAMS: Record<SoundName, number> = {
   piano: 0, // Acoustic Grand Piano.
   'grand-piano': 0,
+  'felt-piano': 0,
+  'honky-tonk': 3, // Honky-tonk Piano.
   'electric-piano': 4, // Electric Piano 1.
+  'reed-piano': 4,
+  clavinet: 7, // Clavi.
+  harpsichord: 6, // Harpsichord.
+  vibraphone: 11, // Vibraphone.
+  'music-box': 10, // Music Box.
   organ: 16, // Drawbar Organ.
+  strings: 48, // String Ensemble 1.
   pad: 89, // Pad 2 (warm).
   // A MIDI file can't carry the samples: the piano stands in for them.
   sampled: 0,
@@ -60,8 +94,17 @@ How long a note takes to die away after its key comes up, in seconds.
 export const SOUND_RELEASES: Record<SoundName, number> = {
   piano: 0.15,
   'grand-piano': 0.18,
+  'felt-piano': 0.22,
+  'honky-tonk': 0.18,
   'electric-piano': 0.3,
+  'reed-piano': 0.15,
+  clavinet: 0.06,
+  harpsichord: 0.1,
+  vibraphone: 0.45,
+  // Nothing damps a music box.
+  'music-box': 1.5,
   organ: 0.05,
+  strings: 0.4,
   pad: 1.2,
   // A damper's fade, as on the piano: a slice is a one-shot.
   sampled: 0.15,
@@ -74,8 +117,16 @@ when an estimated key release comes, not left to ring.
 export const RINGS_OUT: Record<SoundName, boolean> = {
   piano: true,
   'grand-piano': true,
+  'felt-piano': true,
+  'honky-tonk': true,
   'electric-piano': true,
+  'reed-piano': true,
+  clavinet: true,
+  harpsichord: true,
+  vibraphone: true,
+  'music-box': true,
   organ: false,
+  strings: false,
   pad: false,
   // A slice plays once, to its end, with no stretch to repeat.
   sampled: true,
@@ -279,43 +330,113 @@ const sawTable = (
 }
 
 /**
-Detuned copies of the saw, in cents, and their levels.
+Saws played together that swell in and sound for as long as they are held.
 */
-const PAD_COPIES: ReadonlyArray<readonly [number, number]> = [
-  [0, 1],
-  [9, 0.8],
-  [-12, 0.6],
-]
+type Ensemble = {
+  /**
+  Detuned copies of the saw, in cents, and their levels. The first is the note.
+  */
+  readonly copies: ReadonlyArray<readonly [cents: number, level: number]>
+  /**
+  Where the filter closes: a frequency, and how far it follows the note up.
+  */
+  readonly cutoff: readonly [from: number, follows: number]
+  /**
+  Seconds to full, then seconds to settle, and the level it settles at.
+  */
+  readonly swell: readonly [rise: number, settle: number, level: number]
+  /**
+  How far each copy's own vibrato goes either way, in cents.
+  */
+  readonly vibrato: number
+  readonly peak: number
+}
 
 /**
-A warm pad, after tBand's Warm Pad: detuned saws through a soft filter that
-swell in slowly. It sounds as long as it is held.
+A warm pad, after tBand's Warm Pad: three saws through a soft filter.
 */
-const pad = (midi: number, rate: number): SoundNote => {
+const PAD: Ensemble = {
+  copies: [
+    [0, 1],
+    [9, 0.8],
+    [-12, 0.6],
+  ],
+  cutoff: [1200, 1],
+  swell: [0.45, 0.8, 0.85],
+  vibrato: 0,
+  peak: 0.4,
+}
+
+/**
+A string section: more players, brighter, in sooner, each with a vibrato that
+isn't quite in step with the others'.
+*/
+const STRINGS: Ensemble = {
+  copies: [
+    [0, 1],
+    [6, 0.75],
+    [-7, 0.75],
+    [13, 0.45],
+    [-15, 0.45],
+  ],
+  cutoff: [2300, 1.5],
+  swell: [0.16, 0.5, 0.88],
+  vibrato: 7,
+  peak: 0.4,
+}
+
+/**
+Turns each copy's vibrato makes in the stretch that repeats, which is about
+four seconds: 4.5 to 6 a second.
+*/
+const VIBRATO_TURNS = [21, 19, 23, 18, 24] as const
+
+const ensemble = (
+  midi: number,
+  rate: number,
+  { copies: saws, cutoff, swell: shape, vibrato, peak }: Ensemble
+): SoundNote => {
   const frequency = frequencyOf(midi)
   const nyquist = rate * 0.45
-  const table = sawTable(frequency, 1200 + frequency, nyquist)
+  const table = sawTable(frequency, cutoff[0] + cutoff[1] * frequency, nyquist)
   // Four seconds, so the copies beat slowly against each other.
   const { length: loopLength, turns } = loopFor(frequency, 4, rate)
-  const swell = Math.round(1.3 * rate)
+  const [rise, settle, settled] = shape
+  const swell = Math.round((rise + settle + 0.05) * rate)
   const length = swell + loopLength
   const samples = new Float64Array(length)
-  const copies = PAD_COPIES.map(([cents, level], copy) => {
+  const copies = saws.map(([cents, level], copy) => {
     let copyTurns = copy === 0 ? turns : Math.round(turns * 2 ** (cents / 1200))
     // A copy that rounds onto the note itself would only make it louder.
     if (copyTurns === turns && copy > 0) {
       copyTurns += Math.sign(cents)
     }
 
-    return { turns: copyTurns, level }
+    const wobbles = VIBRATO_TURNS[copy % VIBRATO_TURNS.length]!
+    return {
+      turns: copyTurns,
+      level,
+      wobbles,
+      // How far ahead of itself the vibrato takes the copy, in turns.
+      reach: (turns * (2 ** (vibrato / 1200) - 1)) / (2 * Math.PI * wobbles),
+    }
   })
   for (let index = 0; index < length; index++) {
     // Measured from the start of the repeating stretch, so it repeats exactly.
     const step = (((index - swell) % loopLength) + loopLength) % loopLength
     let value = 0
     for (const copy of copies) {
-      const place =
-        (((step * copy.turns) % loopLength) / loopLength) * TABLE_SIZE
+      let turned = ((step * copy.turns) % loopLength) / loopLength
+      if (copy.reach > 0) {
+        turned +=
+          copy.reach *
+          Math.sin((2 * Math.PI * copy.wobbles * step) / loopLength)
+        turned -= Math.floor(turned)
+        // A hair below nothing rounds to a whole turn, which is past the table.
+        turned %= 1
+      }
+
+      const place = turned * TABLE_SIZE
       const whole = Math.floor(place)
       const part = place - whole
       value +=
@@ -323,15 +444,14 @@ const pad = (midi: number, rate: number): SoundNote => {
     }
 
     const time = index / rate
-    // In over 0.45 s, then settling to 85 % by 1.25 s.
     const level =
-      time < 0.45
-        ? Math.sin(((time / 0.45) * Math.PI) / 2) ** 2
-        : 0.85 + 0.15 * Math.max(0, 1 - (time - 0.45) / 0.8)
+      time < rise
+        ? Math.sin(((time / rise) * Math.PI) / 2) ** 2
+        : settled + (1 - settled) * Math.max(0, 1 - (time - rise) / settle)
     samples[index] = value * level
   }
 
-  return { samples: normalize(samples, 0.4), loopFrom: swell }
+  return { samples: normalize(samples, peak), loopFrom: swell }
 }
 
 const rendered = new Map<string, SoundNote | undefined>()
@@ -357,6 +477,34 @@ export const renderSynthNote = (
       return { samples: grandPiano(midi, rate) }
     }
 
+    case 'felt-piano': {
+      return { samples: grandPiano(midi, rate, FELT_PIANO) }
+    }
+
+    case 'honky-tonk': {
+      return { samples: grandPiano(midi, rate, HONKY_TONK) }
+    }
+
+    case 'reed-piano': {
+      return { samples: reedPiano(midi, rate) }
+    }
+
+    case 'clavinet': {
+      return { samples: clavinet(midi, rate) }
+    }
+
+    case 'harpsichord': {
+      return { samples: harpsichord(midi, rate) }
+    }
+
+    case 'vibraphone': {
+      return { samples: vibraphone(midi, rate) }
+    }
+
+    case 'music-box': {
+      return { samples: musicBox(midi, rate) }
+    }
+
     case 'electric-piano': {
       return { samples: electricPiano(midi, rate) }
     }
@@ -365,8 +513,12 @@ export const renderSynthNote = (
       return organ(midi, rate)
     }
 
+    case 'strings': {
+      return ensemble(midi, rate, STRINGS)
+    }
+
     case 'pad': {
-      return pad(midi, rate)
+      return ensemble(midi, rate, PAD)
     }
   }
 }

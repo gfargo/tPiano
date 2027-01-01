@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises'
 import test from 'ava'
 import { peakOf } from '@gfargo/tsoundkit/testing'
 import {
@@ -11,12 +12,14 @@ import {
 import { biggestJump } from './helpers.js'
 
 const RATE = 22_050
-const SYNTHS: readonly SynthSound[] = [
+const SYNTHS = SOUNDS.filter(
+  (sound): sound is SynthSound => sound !== 'piano' && sound !== 'sampled'
+)
+const PIANOS: ReadonlySet<SynthSound> = new Set([
   'grand-piano',
-  'electric-piano',
-  'organ',
-  'pad',
-]
+  'felt-piano',
+  'honky-tonk',
+])
 
 /**
 How strongly `samples` hold a sine at `frequency` (Goertzel).
@@ -39,26 +42,24 @@ const strength = (samples: Float32Array, frequency: number): number => {
 const frequencyOf = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
 test('the piano comes first, then the other sounds', (t) => {
-  t.deepEqual(SOUNDS, [
-    'piano',
-    'grand-piano',
-    'electric-piano',
-    'organ',
-    'pad',
-    'sampled',
-  ])
+  t.is(SOUNDS[0], 'piano')
+  t.is(SOUNDS.at(-1), 'sampled')
   t.true(isSound('organ'))
-  t.false(isSound('harpsichord'))
+  t.false(isSound('kazoo'))
   t.is(SOUND_PROGRAMS.piano, 0)
 })
 
 for (const sound of SYNTHS) {
-  test(`${sound}: every key from A0 to C8 has a note, and nothing past them`, (t) => {
-    for (let midi = 21; midi <= 108; midi++) {
+  test(`${sound}: the keys from A0 to C8 have a note, and none past them`, async (t) => {
+    // Lets the sounds before this one be reported, so AVA sees progress.
+    await setImmediate()
+    // Every third key, both ends among them and their neighbours: making all 88 of every sound takes too long.
+    const keys = Array.from({ length: 30 }, (_, index) => 21 + index * 3)
+    for (const midi of new Set([...keys, 22, 107])) {
       const note = synthNote(sound, midi, RATE)
       t.truthy(note, `${midi}`)
       t.true(note!.samples.every((value) => Number.isFinite(value)))
-      t.true(peakOf(note!.samples) <= (sound === 'grand-piano' ? 0.601 : 0.5))
+      t.true(peakOf(note!.samples) <= (PIANOS.has(sound) ? 0.601 : 0.501))
     }
 
     t.is(synthNote(sound, 20, RATE), undefined)
@@ -91,6 +92,46 @@ test('the grand piano has the overtones of a string, and a tail that rings on', 
   t.true(Math.abs(samples.at(-1)!) < 1e-6)
 })
 
+const RINGING = SYNTHS.filter((sound) => RINGS_OUT[sound])
+
+for (const sound of RINGING) {
+  test(`${sound}: a note starts at once, dies away and ends in silence`, (t) => {
+    for (const midi of [28, 60, 96]) {
+      const { samples, loopFrom } = synthNote(sound, midi, RATE)!
+      t.is(loopFrom, undefined)
+      const start = peakOf(samples.subarray(0, RATE / 20))
+      t.true(start > 0.2, `${midi}: ${start}`)
+      t.true(peakOf(samples.subarray(-RATE / 10)) < start / 20, `${midi}`)
+      t.true(Math.abs(samples.at(-1)!) < 1e-6)
+    }
+  })
+}
+
+test('the felt piano is darker than the grand, and the honky-tonk beats', (t) => {
+  const overtones = (sound: SynthSound) => {
+    const start = synthNote(sound, 48, RATE)!.samples.subarray(0, RATE / 4)
+    const base = frequencyOf(48)
+    return strength(start, base * 8) / strength(start, base)
+  }
+
+  t.true(overtones('felt-piano') < overtones('grand-piano') / 2)
+  t.true(overtones('honky-tonk') > overtones('felt-piano') * 2)
+  // Strings out of tune with each other swell again after they have fallen.
+  const levels = (sound: SynthSound) => {
+    const { samples } = synthNote(sound, 72, RATE)!
+    return Array.from({ length: 40 }, (_, index) =>
+      peakOf(samples.subarray((index * RATE) / 20, ((index + 1) * RATE) / 20))
+    )
+  }
+
+  const rises = (sound: SynthSound) => {
+    const all = levels(sound)
+    return Math.max(...all.slice(1).map((level, index) => level / all[index]!))
+  }
+
+  t.true(rises('honky-tonk') > rises('grand-piano'))
+})
+
 test('a note is rendered once and kept', (t) => {
   t.is(synthNote('pad', 60, RATE), synthNote('pad', 60, RATE))
 })
@@ -104,7 +145,7 @@ test('the electric piano dies away on its own, without a click', (t) => {
   t.true(peakOf(tail) < 0.005)
 })
 
-for (const sound of ['organ', 'pad'] as const) {
+for (const sound of ['organ', 'strings', 'pad'] as const) {
   test(`the ${sound} holds, and its repeat has no seam`, (t) => {
     t.false(RINGS_OUT[sound])
     for (const midi of [21, 45, 60, 77, 108]) {

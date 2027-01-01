@@ -41,11 +41,81 @@ Where the hammer strikes, as a part of the string's length.
 const STRIKE = 1 / 8
 
 /**
-How much of a partial falls away quickly, while the strings still move
-together, and how many times faster than the rest.
+How many times faster than the rest a partial falls while the strings still
+move together.
 */
-const PROMPT = 0.6
 const PROMPT_SPEED = 2.6
+
+/**
+What sets one piano apart from another, built on the same strings.
+*/
+export type PianoBuild = {
+  /**
+  Where the hammer's felt starts to take the high overtones away: a frequency,
+  and how far it follows the note up. Lower is softer.
+  */
+  readonly felt: number
+  readonly feltFollows: number
+  /**
+  How much of a partial falls away quickly, while the strings still move
+  together. The further the strings are out of tune, the less do.
+  */
+  readonly prompt: number
+  /**
+  How far apart the strings are tuned, as times a grand's.
+  */
+  readonly detune: number
+  /**
+  How long notes ring, as times a grand's.
+  */
+  readonly ring: number
+  /**
+  How loud the knock of the key and the felt are, as times a grand's.
+  */
+  readonly knock: number
+  /**
+  How long the hammer stays on the string, as times a grand's.
+  */
+  readonly attack: number
+}
+
+const GRAND: PianoBuild = {
+  felt: 1700,
+  feltFollows: 1.2,
+  prompt: 0.6,
+  detune: 1,
+  ring: 1,
+  knock: 1,
+  attack: 1,
+}
+
+/**
+An upright with a strip of felt between the hammers and the strings: dark and
+close, with as much of the keys in it as of the strings.
+*/
+export const FELT_PIANO: PianoBuild = {
+  felt: 420,
+  feltFollows: 0.55,
+  prompt: 0.5,
+  detune: 2,
+  ring: 0.55,
+  knock: 2.2,
+  attack: 3.5,
+}
+
+/**
+An old bar-room upright: hard hammers, and the strings of each note well out
+of tune with each other.
+*/
+export const HONKY_TONK: PianoBuild = {
+  felt: 2600,
+  feltFollows: 1.4,
+  prompt: 0.12,
+  detune: 16,
+  ring: 0.6,
+  knock: 1.3,
+  attack: 0.8,
+}
 
 /**
 The soundboard's own notes, heard as the knock under each start: frequency,
@@ -74,7 +144,7 @@ type Partial = {
 /**
 Numbers from -1 to 1 that are the same for a note every time it is made.
 */
-const randomFor = (midi: number): (() => number) => {
+export const randomFor = (midi: number): (() => number) => {
   let seed = midi * 48_611 + 11
   return () => {
     seed = (seed * 16_807) % 2_147_483_647
@@ -92,14 +162,15 @@ const stiffness = (midi: number): number =>
 const partialsOf = (
   midi: number,
   top: number,
-  random: () => number
+  random: () => number,
+  build: PianoBuild
 ): Partial[] => {
   const base = 440 * 2 ** ((midi - 69) / 12)
   const position = (midi - LOWEST) / (HIGHEST - LOWEST)
   const stiff = stiffness(midi)
   // Where the felt starts to take the high overtones away.
-  const felt = 1700 + 1.2 * base
-  const slowest = 1 / (4.5 * Math.exp(-2.7 * position ** 1.7))
+  const felt = build.felt + build.feltFollows * base
+  const slowest = 1 / (4.5 * build.ring * Math.exp(-2.7 * position ** 1.7))
   const first = Math.sqrt(1 + stiff)
   const partials: Partial[] = []
   for (let number = 1; number <= MOST_PARTIALS; number++) {
@@ -147,7 +218,7 @@ Add a sine that starts from nothing and dies away, by turning a complex number
 a little each sample rather than calling `sin` and `exp`. It stops once it is
 `quiet`.
 */
-const addSine = (
+export const addSine = (
   samples: Float64Array,
   { frequency, amplitude, decay }: Sine,
   rate: number,
@@ -183,17 +254,18 @@ up. No two are as loud, so they never cancel each other out, and the higher
 the note the closer they are tuned, so the tail doesn't flutter.
 */
 const stringsOf = (
-  midi: number
+  midi: number,
+  detune: number
 ): ReadonlyArray<{ readonly cents: number; readonly share: number }> => {
-  const spread = Math.min(1, 2 ** ((60 - midi) / 16))
+  const spread = detune * Math.min(1, 2 ** ((60 - midi) / 16))
   if (midi < 34) {
     return [{ cents: 0, share: 1 }]
   }
 
   return midi < 48
     ? [
-        { cents: -0.3, share: 0.62 },
-        { cents: 0.4, share: 0.38 },
+        { cents: -0.3 * detune, share: 0.62 },
+        { cents: 0.4 * detune, share: 0.38 },
       ]
     : [
         { cents: 0.1 * spread, share: 0.52 },
@@ -203,19 +275,25 @@ const stringsOf = (
 }
 
 /**
-A note of the grand piano at `rate`, from its hammer until it has died away.
+A note of the grand piano, or of another built like it, at `rate`, from its
+hammer until it has died away.
 */
-export const grandPiano = (midi: number, rate: number): Float32Array => {
-  const partials = partialsOf(midi, rate * 0.45, randomFor(midi))
+export const grandPiano = (
+  midi: number,
+  rate: number,
+  build: PianoBuild = GRAND
+): Float32Array => {
+  const { prompt } = build
+  const partials = partialsOf(midi, rate * 0.45, randomFor(midi), build)
   const loudest = Math.max(
     ...partials.map(({ amplitude }) => Math.abs(amplitude))
   )
   const quiet = loudest * LET_GO
-  const strings = stringsOf(midi)
+  const strings = stringsOf(midi, build.detune)
   const longest = Math.max(
     ...partials.map(
       ({ amplitude, decay }) =>
-        decay * Math.log((Math.abs(amplitude) * (1 - PROMPT)) / quiet)
+        decay * Math.log((Math.abs(amplitude) * (1 - prompt)) / quiet)
     )
   )
   const total = Math.round(Math.min(LONGEST, Math.max(0.4, longest)) * rate)
@@ -225,7 +303,7 @@ export const grandPiano = (midi: number, rate: number): Float32Array => {
       samples,
       {
         frequency,
-        amplitude: amplitude * PROMPT,
+        amplitude: amplitude * prompt,
         decay: decay / PROMPT_SPEED,
       },
       rate,
@@ -236,7 +314,7 @@ export const grandPiano = (midi: number, rate: number): Float32Array => {
         samples,
         {
           frequency: frequency * 2 ** (cents / 1200),
-          amplitude: amplitude * (1 - PROMPT) * share,
+          amplitude: amplitude * (1 - prompt) * share,
           decay,
         },
         rate,
@@ -249,7 +327,7 @@ export const grandPiano = (midi: number, rate: number): Float32Array => {
   const knockRandom = randomFor(midi + HIGHEST)
   // Heard most where the strings are short and quick to fade.
   const position = (midi - LOWEST) / (HIGHEST - LOWEST)
-  const knock = loudest * (0.05 + 0.13 * position)
+  const knock = loudest * (0.05 + 0.13 * position) * build.knock
   for (const [frequency, level, decay] of KNOCK) {
     addSine(
       samples,
@@ -273,7 +351,7 @@ export const grandPiano = (midi: number, rate: number): Float32Array => {
   }
 
   // The bass hammers are heavier and stay on the string longer.
-  const attack = Math.round((0.0025 - 0.0017 * position) * rate)
+  const attack = Math.round((0.0025 - 0.0017 * position) * build.attack * rate)
   for (let index = 0; index < attack; index++) {
     samples[index]! *= Math.sin(((index / attack) * Math.PI) / 2) ** 2
   }
