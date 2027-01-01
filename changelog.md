@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/gfargo/tPiano/compare/v0.41.0...v0.42.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* run two tPianos at once, each with its own loops ([#198](https://github.com/gfargo/tPiano/issues/198)) ([9005f92](https://github.com/gfargo/tPiano/commit/9005f920260d773a552c85baa36aa28c2b884bba))
+
 ## [0.41.0](https://github.com/gfargo/tPiano/compare/v0.40.0...v0.41.0) (2026-12-31)
 
 
