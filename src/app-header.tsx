@@ -1,4 +1,5 @@
 import React from 'react'
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import { NOTE_EDIT_HINTS } from '@gfargo/tsoundkit/note-edit'
 import { cellWidth } from '@gfargo/tsoundkit/text'
 import {
@@ -176,7 +177,7 @@ export const pianoHeader = ({
 }: HeaderOptions): HeaderPart[] => {
   const named = sound === 'sampled' && sampled !== undefined
   return headerParts([
-    { text: 'tPiano', bold: true, color: 'cyan', drop: 3 },
+    { text: copyTitle('tPiano'), bold: true, color: 'cyan', drop: 3 },
     { text: `octave ${octave}` },
     sustain && { text: 'sustain', bold: true, color: 'yellow' },
     taking !== 'off' && {

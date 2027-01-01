@@ -1,3 +1,4 @@
+import { copyTitle } from '@gfargo/tsoundkit/copies'
 import type { LooperState } from '@gfargo/tsoundkit/looper'
 import { useEffect } from 'react'
 import {
@@ -30,7 +31,7 @@ export const controllerShow = ({
   */
   readonly loops?: readonly string[]
 }): MidiShow => ({
-  screen: appScreen('tPiano', {
+  screen: appScreen(copyTitle('tPiano'), {
     recording: loop === 'first' || loop === 'overdub',
     playing: loop === 'playing',
     muted,

@@ -202,7 +202,7 @@ At the next start the status line offers it, for example `Your last loop is kept
 
 Start with `--last-loop` to open it straight away (stopped: `Space` plays it), or with `--fresh` to start on an empty loop without the offer (with all four in use, recording then replaces them). A `--tempo`, `--quantize` or `--no-click` you type wins over the loop's own. A loop keeps its own beats to a bar, so a 3/4 loop opens in 3/4 whatever `--beats-per-bar` says; clearing it with `\` goes back to the setting. Following another app with `--sync`, the loop opens at the leader's tempo, with `Space` as with `--last-loop`.
 
-Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Until you record something new, `Backspace` (or `Delete`) brings a cleared loop back and `Ctrl+Y` clears it again, so the kept one stays as it was until then, or until you quit. Only one tPiano keeps the loop at a time: a second one started while the first is open says so and keeps nothing, so neither loses the other's loop. A `loop.json` that tPiano can't read is named on the status line and kept aside as `loop.broken-` and the date (such as `loop.broken-20261218-093005.json`, with `-2` and so on rather than replacing an earlier copy) before a new loop replaces it. A `loop.json` that can't be read at all, such as for lack of permission, is left alone and no new loop is kept over it.
+Clearing the loop with `\` (or taking it all back) clears the kept one too, so it isn't offered again. Until you record something new, `Backspace` (or `Delete`) brings a cleared loop back and `Ctrl+Y` clears it again, so the kept one stays as it was until then, or until you quit. A second tPiano started while the first is open is `tPiano 2`, and keeps its own loops in `loop-2.json`, so neither loses the other's. A `loop.json` that tPiano can't read is named on the status line and kept aside as `loop.broken-` and the date (such as `loop.broken-20261218-093005.json`, with `-2` and so on rather than replacing an earlier copy) before a new loop replaces it. A `loop.json` that can't be read at all, such as for lack of permission, is left alone and no new loop is kept over it.
 
 #### Playing with tDrums, tBand and tBass
 
@@ -217,6 +217,8 @@ Start tPiano with `--sync`, and tDrums, tBand, tBass, tSynth or tFx with `--sync
 If tPiano can't link up, it says `Couldn't reach the other apps to sync, so tPiano plays on its own`. Without `--sync` nothing changes.
 
 Notes keep the length you played them, the sustain pedal included, and each one is recorded where you heard the loop when you played it: tPiano allows for how late the sound player plays, so notes played in time with the loop stay in time when it repeats. The line under the keyboard shows where the loop is, how many bars and layers it has, and what `Enter` does next. Looping needs a player that streams audio (see [Sound](#sound)); with the file fallback, tPiano says what to install, and with `--output none` (and `--no-fx`) it says that sound is off.
+
+You can play two of them: start tPiano again in another terminal and it is `tPiano 2`, on its screen, in the other apps and in tFx, and keeps its own loops, in `loop-2.json`. Each takes the lowest free number as it starts, so the one you start first is always plain tPiano.
 
 #### Playing through tFx
 
