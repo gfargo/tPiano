@@ -9,6 +9,7 @@ import {
   nothingSavedText,
   wavLengthProblem,
 } from '@gfargo/tsoundkit/wav-export'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import { CHANNELS } from './audio/mixer.js'
 import { noteSoundOf, type SetLookup } from './audio/note-sound.js'
 import { DEFAULT_SAMPLE_RATE } from './audio/output.js'
@@ -81,7 +82,7 @@ export const saveLoop = (
       { flag: 'wx' }
     )
   } catch (error) {
-    say(`Couldn't save the loop: ${(error as Error).message}`)
+    say(`Couldn't save the loop: ${fileReason(error)}`)
     return undefined
   }
 

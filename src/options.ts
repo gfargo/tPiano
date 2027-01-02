@@ -16,6 +16,7 @@ import {
   updateSettings,
 } from '@gfargo/tsoundkit/settings'
 import { DEFAULT_UNDO_STEPS, undoBudgetReason } from '@gfargo/tsoundkit/undo'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import { DEFAULT_SAMPLE_RATE, type SampleRate } from './audio/rate.js'
 import type { SampleMode } from './audio/sample-sets.js'
 import type { SoundName } from './audio/sounds.js'
@@ -391,7 +392,7 @@ export const keepSettings = (
   } catch (error) {
     return {
       saved: false,
-      text: `Couldn't save it to ${file}: ${(error as Error).message}`,
+      text: `Couldn't save it to ${file}: ${fileReason(error)}`,
     }
   }
 }
