@@ -2,6 +2,7 @@ import path from 'node:path'
 import { exportTarget, writeExportFile } from '@gfargo/tsoundkit/export-file'
 import type { SampledInstrument } from '@gfargo/tsoundkit/instrument'
 import { wavLengthProblem } from '@gfargo/tsoundkit/wav-export'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import {
   noteSoundOf,
   playedSound,
@@ -228,7 +229,7 @@ export const runExport = ({
   } catch (error) {
     return {
       ok: false,
-      text: `Couldn't write ${file}: ${(error as Error).message}`,
+      text: `Couldn't write ${file}: ${fileReason(error)}`,
     }
   }
 

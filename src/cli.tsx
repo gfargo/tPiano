@@ -30,6 +30,7 @@ import { startApp } from '@gfargo/tsoundkit/start'
 import { endProcess } from '@gfargo/tsoundkit/terminal'
 import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { createAudioWorker } from '@gfargo/tsoundkit/worker'
+import { fileReason } from '@gfargo/tsoundkit/text'
 import App, { type StartProblem } from './app.js'
 import { openOutput } from './audio/output.js'
 import { setKey } from './audio/note-sound.js'
@@ -740,7 +741,8 @@ Keep a sample set picked with I, and how it plays, as the sound.
                   },
                   {
                     id: 'keep',
-                    text: (error) => `Couldn't keep the loop: ${error.message}`,
+                    text: (error) =>
+                      `Couldn't keep the loop: ${fileReason(error)}`,
                     onSave(_file, saves) {
                       if (saves === 1) {
                         report.note(

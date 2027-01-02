@@ -2,7 +2,11 @@ import type { JamButton } from '@gfargo/tsoundkit/jam'
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { SNAP_GRID } from '@gfargo/tsoundkit/looper'
 import type { Quantize } from '@gfargo/tsoundkit/quantize'
-import { capturedText } from '@gfargo/tsoundkit/loop-text'
+import {
+  capturedText,
+  doubledAgainText,
+  undoubledText,
+} from '@gfargo/tsoundkit/loop-text'
 import { clearedMessage, unclearedMessage } from '@gfargo/tsoundkit/undo'
 import { KEYS } from './keys.js'
 import type { Looper } from './looper.js'
@@ -37,6 +41,10 @@ const undoLast = (looper: Looper): string | undefined => {
 
     case 'unremoved': {
       return `Brought back ${noteLabel(undone.note.midi)}`
+    }
+
+    case 'undoubled': {
+      return undoubledText(undone.bars)
     }
 
     case 'uncleared': {
@@ -182,6 +190,10 @@ const bringBackLast = (looper: Looper): string => {
       return `Removed ${noteLabel(back.note.midi)} again`
     }
 
+    case 'doubled': {
+      return doubledAgainText(back.bars)
+    }
+
     case 'cleared': {
       return clearedMessage('the loop')
     }
@@ -245,6 +257,11 @@ export const pressLoopButton = (
     }
 
     case 'undo': {
+      const bars = looper.undoDouble()
+      if (bars !== undefined) {
+        return undoubledText(bars)
+      }
+
       const unsnapped = looper.undoSnap()
       if (unsnapped !== undefined) {
         return `Put ${notesText(unsnapped)} back where you played ${unsnapped === 1 ? 'it' : 'them'}`

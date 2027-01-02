@@ -137,8 +137,15 @@ export const appKeys = (
       label: 'Keep what you just played',
     },
     editNotes: {
-      keys: [{ char: EDIT_KEY, ctrl: true }, { char: NOTE_EDIT_KEY }],
+      keys: [
+        { char: EDIT_KEY, ctrl: true },
+        { char: NOTE_EDIT_KEY, shift: false },
+      ],
       label: "Edit the loop's notes",
+    },
+    double: {
+      keys: [{ char: NOTE_EDIT_KEY, shift: true }],
+      label: 'Make the loop twice as long',
     },
     take: { keys: bindingsAt(['c'], layout), label: 'Record a take as MIDI' },
     sound: {
@@ -251,8 +258,8 @@ export const helpGroups = (
         text: 'pick a loop (Shift: copy to it), keep what you played',
       },
       {
-        keys: 'Ctrl+E',
-        text: "edit the loop's notes: move, transpose, copy",
+        keys: 'Ctrl+E  &',
+        text: "edit the loop's notes, make the loop twice as long",
       },
       {
         keys: [['tempoDown', 'tempoUp'], ['tapTempo']],
