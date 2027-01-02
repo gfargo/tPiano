@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/gfargo/tPiano/compare/v0.43.0...v0.44.0) (2027-01-02)
+
+
+### 🌟 New Features
+
+* double the loop with & or by holding Loop ([#204](https://github.com/gfargo/tPiano/issues/204)) ([3ec92a7](https://github.com/gfargo/tPiano/commit/3ec92a727925a4f7ab21b04a5915a3457944536b))
+
 ## [0.43.0](https://github.com/gfargo/tPiano/compare/v0.42.1...v0.43.0) (2027-01-01)
 
 
